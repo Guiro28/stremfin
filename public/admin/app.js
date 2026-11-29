@@ -1534,7 +1534,8 @@ PAGES['settings/playback'] = async (main) => {
       <div class="setting"><div class="text"><b>${t('Proxy externe')}</b><span>${t('Pour les addons en mode « Proxy externe » (ex. Cloudflare WARP en SOCKS5), ainsi que pour les catalogues et les manifests.')}</span></div>
         <div class="control"><select name="upMode"><option value="direct">${t('Aucun')}</option><option value="socks">SOCKS5</option><option value="http">${t('Proxy HTTP')}</option></select></div></div>
       <div class="setting" id="upUrlRow"><div class="text"><b>${t('Adresse du proxy de sortie')}</b><span>${t('Ex. {a} ou {b}.', { a: '<code>socks5://127.0.0.1:40000</code>', b: '<code>http://user:pass@hote:port</code>' })}</span></div>
-        <div class="control wide"><input name="upUrl" type="text" value="${esc(s.upstream.url)}" placeholder="socks5://127.0.0.1:40000"></div></div>
+        <div class="control wide"><div class="row" style="flex-wrap:nowrap"><input name="upUrl" type="text" value="${esc(s.upstream.url)}" placeholder="socks5://127.0.0.1:40000" style="flex:1;min-width:0"><button class="btn" type="button" id="upTest">${t('Tester')}</button></div>
+          <div class="small" id="upResult" style="margin-top:6px"></div></div></div>
       <div class="setting"><div class="text"><b>${t('Serveur de streaming Stremio')}</b><span>${t('Pour lire les sources torrent sans débrideur. Vide : torrents ignorés.')}</span></div>
         <div class="control wide"><input name="torrentServer" type="url" value="${esc(s.torrentServer)}" placeholder="http://stremio-server:11470"></div></div>
       <div class="setting"><div class="text"><b>${t('Attente max des addons de sources')}</b><span>${t('Au-delà, un addon trop lent est ignoré pour cette recherche.')}</span></div>
@@ -1546,7 +1547,27 @@ PAGES['settings/playback'] = async (main) => {
   f.upMode.value = s.upstream.mode;
   const syncUp = () => $('#upUrlRow').classList.toggle('hidden', f.upMode.value === 'direct');
   syncUp();
-  f.upMode.onchange = syncUp;
+  f.upMode.onchange = () => {
+    syncUp();
+    $('#upResult').innerHTML = '';
+  };
+  f.upUrl.oninput = () => ($('#upResult').innerHTML = '');
+  // Test de l'adresse saisie (enregistree ou non) : la sortie doit repondre par une autre IP.
+  $('#upTest').onclick = async () => {
+    const out = $('#upResult');
+    out.innerHTML = '';
+    const r = await busy($('#upTest'), () => api('POST', '/settings/upstream/test', { mode: f.upMode.value, url: f.upUrl.value }));
+    if (!r) return;
+    if (!r.ok) {
+      out.innerHTML = `<span class="badge bad">${t('Échec')}</span> ${esc(t(r.error || 'erreur inconnue'))}`;
+      return;
+    }
+    const where = [r.loc, r.colo].filter(Boolean).join(' · ');
+    const parts = [t('IP de sortie {ip}', { ip: esc(r.ip) }), where ? esc(where) : null, `${r.ms} ms`, r.warp ? t('WARP actif') : null].filter(Boolean);
+    out.innerHTML = r.sameIp
+      ? `<span class="badge warn">${t('Même IP que le serveur')}</span> ${parts.join(' · ')}<br><span class="muted">${t('Le proxy répond, mais la sortie ne change pas : les addons verront l’IP du serveur.')}</span>`
+      : `<span class="badge ok">${t('Fonctionne')}</span> ${parts.join(' · ')}`;
+  };
   $('#mode').onclick = (e) => {
     const b = e.target.closest('[data-v]');
     if (!b) return;

@@ -3,7 +3,16 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
-## 0.2.10-dev.7 — en développement (branche `dev`, image `ghcr.io/guiro28/stremfin:dev`)
+## 0.2.10-dev.8 — en développement (branche `dev`, image `ghcr.io/guiro28/stremfin:dev`)
+
+### Ajouts
+- **Bouton « Tester » du proxy externe** (Réglages › Lecture et réseau) : essaie l'adresse saisie,
+  enregistrée ou non, en passant par le proxy comme les addons. Affiche l'IP de sortie, le lieu,
+  le temps de réponse et si WARP est actif ; signale une sortie par la même IP que le serveur, et
+  en cas d'échec la raison (connexion refusée, hôte introuvable, pas de réponse, identifiants
+  refusés). Une adresse invalide n'est plus testée en passant discrètement par l'IP du serveur.
+
+## 0.2.10-dev.7
 
 ### Corrections
 - **Jellyfin Android TV 0.20** : l'app plantait à l'ouverture d'une bibliothèque (champ

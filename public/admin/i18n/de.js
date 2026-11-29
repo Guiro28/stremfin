@@ -1142,5 +1142,19 @@ UI.add({
   "Une catégorie désactivée disparaît de la bibliothèque et de la recherche de secours. Elle reste désactivée aux prochaines mises à jour.": "Eine deaktivierte Kategorie verschwindet aus der Mediathek und aus der Ersatzsuche. Sie bleibt bei späteren Aktualisierungen deaktiviert.",
   "La bibliothèque n’est pas affichée dans les apps (onglet Résumé) : ces catégories servent seulement à la recherche de secours.": "Die Mediathek wird in den Apps nicht angezeigt (Reiter Übersicht): diese Kategorien dienen nur der Ersatzsuche.",
   "{n} film(s)": "{n} Film(e)",
-  "{n} série(s)": "{n} Serie(n)"
+  "{n} série(s)": "{n} Serie(n)",
+  "Tester": "Testen",
+  "Échec": "Fehlgeschlagen",
+  "erreur inconnue": "unbekannter Fehler",
+  "Fonctionne": "Funktioniert",
+  "Même IP que le serveur": "Gleiche IP wie der Server",
+  "IP de sortie {ip}": "Ausgangs-IP {ip}",
+  "Choisissez SOCKS5 ou Proxy HTTP": "SOCKS5 oder HTTP-Proxy wählen",
+  "Un proxy SOCKS5 commence par socks5:// (ou socks5h://)": "Ein SOCKS5-Proxy beginnt mit socks5:// (oder socks5h://)",
+  "Un proxy HTTP commence par http:// (ou https://)": "Ein HTTP-Proxy beginnt mit http:// (oder https://)",
+  "connexion refusée (proxy arrêté ou mauvais port)": "Verbindung abgelehnt (Proxy gestoppt oder falscher Port)",
+  "hôte du proxy introuvable": "Proxy-Host nicht gefunden",
+  "pas de réponse en 10 s": "keine Antwort innerhalb von 10 s",
+  "identifiants refusés par le proxy": "Zugangsdaten vom Proxy abgelehnt",
+  "Le proxy répond, mais la sortie ne change pas : les addons verront l’IP du serveur.": "Der Proxy antwortet, aber der Ausgang ändert sich nicht: Addons sehen die IP des Servers."
 });

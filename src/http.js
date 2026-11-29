@@ -22,7 +22,8 @@ function follow(urlStr, opts, redirectsLeft, resolve, reject) {
   }
 
   const lib = u.protocol === 'https:' ? https : http;
-  const agent = getAgent(u, opts.upstream);
+  // opts.agents : agents imposes (test d'un proxy), sinon ceux de la config upstream.
+  const agent = opts.agents ? opts.agents[u.protocol === 'https:' ? 'https' : 'http'] : getAgent(u, opts.upstream);
 
   const req = lib.request(
     u,

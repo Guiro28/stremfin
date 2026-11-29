@@ -1142,5 +1142,19 @@ UI.add({
   "Une catégorie désactivée disparaît de la bibliothèque et de la recherche de secours. Elle reste désactivée aux prochaines mises à jour.": "Una categoria disattivata scompare dalla libreria e dalla ricerca di riserva. Resta disattivata ai prossimi aggiornamenti.",
   "La bibliothèque n’est pas affichée dans les apps (onglet Résumé) : ces catégories servent seulement à la recherche de secours.": "La libreria non è mostrata nelle app (scheda Riepilogo): queste categorie servono solo alla ricerca di riserva.",
   "{n} film(s)": "{n} film",
-  "{n} série(s)": "{n} serie"
+  "{n} série(s)": "{n} serie",
+  "Tester": "Prova",
+  "Échec": "Non riuscito",
+  "erreur inconnue": "errore sconosciuto",
+  "Fonctionne": "Funziona",
+  "Même IP que le serveur": "Stesso IP del server",
+  "IP de sortie {ip}": "IP di uscita {ip}",
+  "Choisissez SOCKS5 ou Proxy HTTP": "Scegli SOCKS5 o proxy HTTP",
+  "Un proxy SOCKS5 commence par socks5:// (ou socks5h://)": "Un proxy SOCKS5 inizia con socks5:// (o socks5h://)",
+  "Un proxy HTTP commence par http:// (ou https://)": "Un proxy HTTP inizia con http:// (o https://)",
+  "connexion refusée (proxy arrêté ou mauvais port)": "connessione rifiutata (proxy fermo o porta errata)",
+  "hôte du proxy introuvable": "host del proxy non trovato",
+  "pas de réponse en 10 s": "nessuna risposta entro 10 s",
+  "identifiants refusés par le proxy": "credenziali rifiutate dal proxy",
+  "Le proxy répond, mais la sortie ne change pas : les addons verront l’IP du serveur.": "Il proxy risponde, ma l’uscita non cambia: gli addon vedranno l’IP del server."
 });

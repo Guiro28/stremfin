@@ -1142,5 +1142,19 @@ UI.add({
   "Une catégorie désactivée disparaît de la bibliothèque et de la recherche de secours. Elle reste désactivée aux prochaines mises à jour.": "A disabled category disappears from the library and from the fallback search. It stays disabled on later updates.",
   "La bibliothèque n’est pas affichée dans les apps (onglet Résumé) : ces catégories servent seulement à la recherche de secours.": "The library is not shown in the apps (Summary tab): these categories are only used by the fallback search.",
   "{n} film(s)": "{n} movie(s)",
-  "{n} série(s)": "{n} series"
+  "{n} série(s)": "{n} series",
+  "Tester": "Test",
+  "Échec": "Failed",
+  "erreur inconnue": "unknown error",
+  "Fonctionne": "Working",
+  "Même IP que le serveur": "Same IP as the server",
+  "IP de sortie {ip}": "Exit IP {ip}",
+  "Choisissez SOCKS5 ou Proxy HTTP": "Choose SOCKS5 or HTTP proxy",
+  "Un proxy SOCKS5 commence par socks5:// (ou socks5h://)": "A SOCKS5 proxy starts with socks5:// (or socks5h://)",
+  "Un proxy HTTP commence par http:// (ou https://)": "An HTTP proxy starts with http:// (or https://)",
+  "connexion refusée (proxy arrêté ou mauvais port)": "connection refused (proxy stopped or wrong port)",
+  "hôte du proxy introuvable": "proxy host not found",
+  "pas de réponse en 10 s": "no response within 10 s",
+  "identifiants refusés par le proxy": "credentials rejected by the proxy",
+  "Le proxy répond, mais la sortie ne change pas : les addons verront l’IP du serveur.": "The proxy responds, but the exit does not change: addons will see the server’s IP."
 });

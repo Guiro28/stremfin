@@ -37,4 +37,17 @@ function getAgent(urlObj, upstream) {
   return urlObj.protocol === 'https:' ? cache.agents.https : cache.agents.http;
 }
 
-module.exports = { getAgent };
+/**
+ * Agents neufs pour un proxy donne, sans cache ni repli en direct : une adresse invalide leve une
+ * erreur (bouton "Tester" des reglages, qui ne doit pas reussir en passant par l'IP du serveur).
+ */
+function makeAgents(upstream) {
+  if (upstream.mode === 'socks') {
+    const a = new SocksProxyAgent(upstream.url);
+    return { http: a, https: a };
+  }
+  if (upstream.mode === 'http') return { http: new HttpProxyAgent(upstream.url), https: new HttpsProxyAgent(upstream.url) };
+  throw new Error('Type de proxy inconnu');
+}
+
+module.exports = { getAgent, makeAgents };

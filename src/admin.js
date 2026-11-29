@@ -23,6 +23,7 @@ const addons = require('./addons');
 const xperience = require('./xperience');
 const noSource = require('./noSource');
 const { request, readAll } = require('./http');
+const upstream = require('./upstream');
 const { verifyPassword } = require('./security');
 
 const router = express.Router();
@@ -292,6 +293,54 @@ async function traceVia(upstream) {
   proxyChecks.set(key, { at: Date.now(), value });
   return value;
 }
+
+/** Adresse de proxy sans identifiants (messages d'erreur, journal). */
+const hideCreds = (s) => String(s || '').replace(/(\w+:\/\/)[^@\s/]*@/g, '$1***@');
+
+/** Page trace de Cloudflare par des agents donnes (ou en direct) : ip, lieu, WARP, temps. */
+async function traceWith(agents) {
+  const t0 = Date.now();
+  const { res } = await request('https://www.cloudflare.com/cdn-cgi/trace', { agents, timeout: 10000 });
+  const text = (await readAll(res)).toString('utf8');
+  const field = (k) => new RegExp(`^${k}=(.*)$`, 'm').exec(text)?.[1]?.trim() || null;
+  if (res.statusCode !== 200 || !field('ip')) throw new Error(`Réponse inattendue (HTTP ${res.statusCode})`);
+  const warp = field('warp') || 'off';
+  return { ip: field('ip'), loc: field('loc'), colo: field('colo'), warp: warp === 'on' || warp === 'plus', ms: Date.now() - t0 };
+}
+
+// Test du proxy externe saisi dans les reglages (avant ou apres l'enregistrement) : la sortie
+// doit repondre, et par une autre IP que celle du serveur.
+router.post('/api/settings/upstream/test', adminOnly, async (req, res) => {
+  const mode = String(req.body?.mode || '');
+  const url = String(req.body?.url || '').trim();
+  if (!['socks', 'http'].includes(mode)) return fail(res, 400, 'Choisissez SOCKS5 ou Proxy HTTP');
+  if (!/^(socks5h?|socks4|https?):\/\/[^\s]+$/i.test(url)) return fail(res, 400, 'URL du proxy de sortie invalide');
+  if (mode === 'socks' && !/^socks/i.test(url)) return fail(res, 400, 'Un proxy SOCKS5 commence par socks5:// (ou socks5h://)');
+  if (mode === 'http' && !/^https?:/i.test(url)) return fail(res, 400, 'Un proxy HTTP commence par http:// (ou https://)');
+  let agents;
+  try {
+    agents = upstream.makeAgents({ mode, url });
+  } catch (e) {
+    return res.json({ ok: false, error: hideCreds(e.message) });
+  }
+  const [via, direct] = await Promise.allSettled([traceWith(agents), traceWith(null)]);
+  if (via.status === 'rejected') {
+    const e = via.reason || {};
+    // Code de l'erreur, ou dans son texte (l'agent SOCKS ne garde que le message).
+    const sig = `${e.code || ''} ${e.message || ''}`;
+    const why = /ECONNREFUSED/.test(sig) ? 'connexion refusée (proxy arrêté ou mauvais port)'
+      : /ENOTFOUND|EAI_AGAIN/.test(sig) ? 'hôte du proxy introuvable'
+      : /timeout|ETIMEDOUT/i.test(sig) ? 'pas de réponse en 10 s'
+      : /407|auth/i.test(sig) ? 'identifiants refusés par le proxy'
+      : hideCreds(e.message || 'erreur inconnue');
+    return res.json({ ok: false, error: why });
+  }
+  const v = via.value;
+  const serverIp = direct.status === 'fulfilled' ? direct.value.ip : null;
+  // Tableau de bord : statut recalcule avec ce resultat si c'est le proxy enregistre.
+  proxyChecks.delete(`${mode}|${url}`);
+  res.json({ ok: true, ...v, sameIp: !!serverIp && serverIp === v.ip });
+});
 
 router.get('/api/overview/proxies', adminOnly, async (req, res) => {
   const c = config.get();
