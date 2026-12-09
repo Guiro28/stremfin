@@ -153,6 +153,12 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS epg_programs_stop ON epg_programs (guide, channel, stop);
 
+  -- Apps Plex : numero stable (ratingKey, numero de bibliotheque) de chaque id de la table ids.
+  CREATE TABLE IF NOT EXISTS plex_keys (
+    n    INTEGER PRIMARY KEY AUTOINCREMENT,
+    uuid TEXT NOT NULL UNIQUE
+  );
+
   -- Sessions de l'interface d'administration (seul le hache du jeton est stocke).
   CREATE TABLE IF NOT EXISTS admin_sessions (
     token_hash TEXT PRIMARY KEY,

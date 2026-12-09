@@ -273,7 +273,8 @@ const NAV_ADMIN = [
       { id: 'settings/playback', label: 'Lecture et réseau', icon: 'play' },
       { id: 'settings/metadata', label: 'Métadonnées', icon: 'film' },
       { id: 'settings/tracking', label: 'Suivi', icon: 'refresh' },
-      { id: 'settings/web', label: 'Client web', icon: 'globe' }
+      { id: 'settings/web', label: 'Client web', icon: 'globe' },
+      { id: 'plex', label: 'Apps Plex', icon: 'devices' }
     ]
   },
   { group: 'Système', items: [{ id: 'backups', label: 'Sauvegardes', icon: 'archive' }, { id: 'maintenance', label: 'Maintenance', icon: 'wrench' }, { id: 'security', label: 'Sécurité', icon: 'shield' }] }

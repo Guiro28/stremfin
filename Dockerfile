@@ -45,6 +45,8 @@ ENV PORT=8096
 ENV DATA_DIR=/app/data
 EXPOSE 8096
 EXPOSE 7359/udp
+# Apps Plex (si activees dans l'admin, page Apps Plex)
+EXPOSE 32400
 
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "--disable-warning=ExperimentalWarning", "server.js"]

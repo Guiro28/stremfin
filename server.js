@@ -154,4 +154,6 @@ server.listen(PORT, () => {
   require('./src/transcode/ffmpeg').refresh();
   // Historiques Trakt / Simkl / Nuvio importes toutes les 6 h.
   require('./src/tracking').start();
+  // Apps Plex : serveur Plex (port a part) et lien avec plex.tv, si active.
+  require('./src/plex').start();
 });

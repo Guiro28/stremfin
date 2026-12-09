@@ -48,6 +48,7 @@ services:
     ports:
       - "8096:8096"        # API Jellyfin + interface Stremfin (racine)
       - "7359:7359/udp"    # decouverte automatique sur le reseau local
+      - "32400:32400"      # apps Plex (a activer dans l'admin, page Apps Plex)
     environment:
       - PORT=8096
       - DATA_DIR=/app/data

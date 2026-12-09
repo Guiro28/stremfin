@@ -492,6 +492,40 @@ async function catalog(type, id, extra = {}) {
   return { metas: (r.results || []).map((x) => previewOf(x, type)) };
 }
 
+// ---- Filmographie d'une personne -----------------------------------------------------------
+
+// Emissions ou la personne passe en invitee (talk-shows, actualites, telerealite) : pas sa filmographie.
+const GUEST_GENRES = new Set([10767, 10763, 10764]);
+
+/**
+ * Films et series d'une personne (acteur, realisation, scenario), les plus connus d'abord, d'apres
+ * son nom (les fiches de Stremfin ne gardent que le nom et la photo des personnes).
+ * Renvoie { person: { id, name, photo, bio } | null, metas: [meta] }.
+ */
+async function personCredits(name) {
+  if (!enabled() || !name) return { person: null, metas: [] };
+  const s = await get('/search/person', { query: name }, { ttl: 7 * DAY, stale: 30 * DAY });
+  const p = (s.results || []).find((x) => String(x.name).toLowerCase() === String(name).toLowerCase()) || (s.results || [])[0];
+  if (!p) return { person: null, metas: [] };
+  const [c, d] = await Promise.all([get(`/person/${p.id}/combined_credits`, {}, { ttl: DAY, stale: 7 * DAY }), get(`/person/${p.id}`, {}, { ttl: 7 * DAY, stale: 30 * DAY }).catch(() => ({}))]);
+  const crewJobs = new Set(['Director', 'Writer', 'Screenplay', 'Creator', 'Novel']);
+  const seen = new Set();
+  const list = [...(c.cast || []), ...(c.crew || []).filter((x) => crewJobs.has(x.job))]
+    .filter((x) => (x.media_type === 'movie' || x.media_type === 'tv') && !(x.genre_ids || []).some((g) => GUEST_GENRES.has(g)))
+    .filter((x) => {
+      const k = `${x.media_type}|${x.id}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))
+    .slice(0, 80);
+  return {
+    person: { id: p.id, name: p.name, photo: img(p.profile_path, 'w185'), bio: d.biography || undefined },
+    metas: list.map((x) => previewOf(x, x.media_type === 'tv' ? 'series' : 'movie'))
+  };
+}
+
 // ---- Sources des collections Nuvio ---------------------------------------------------------
 
 // Champs de "filters" deja traites a part (les autres passent tels quels a /discover).
@@ -627,4 +661,4 @@ async function spotlight(limit = 10) {
   return metas.filter(Boolean);
 }
 
-module.exports = { searchId, ADDON_URL, enabled, spotlight, collectionSource, checkKey, resolve, imdbIdOf, meta, previewMeta, released, collection, catalog, addons, warm };
+module.exports = { personCredits, searchId, ADDON_URL, enabled, spotlight, collectionSource, checkKey, resolve, imdbIdOf, meta, previewMeta, released, collection, catalog, addons, warm };

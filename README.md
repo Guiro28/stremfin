@@ -381,6 +381,30 @@ Page **TV en direct** de l'interface (admin), et onglet **TV en direct** de chaq
 
 Sur le réseau local, les apps trouvent aussi le serveur toutes seules (découverte UDP 7359).
 
+## Se connecter depuis une app Plex
+
+Les apps Plex (Android, Android TV, iOS, Apple TV, Windows, TV connectées) voient Stremfin
+comme un serveur Plex : bibliothèques, fiches, accueil, recherche, choix de la version,
+pistes audio et sous-titres, reprise, passer l'intro.
+
+1. Admin › **Apps Plex** : active-les. Le serveur Plex écoute sur un port à part
+   (32400 par défaut ; en Docker, publie `32400:32400`).
+2. **Lier à mon compte Plex** : valide le code sur la page plex.tv qui s'ouvre. Stremfin
+   apparaît alors dans tes apps Plex, connecté à ton compte.
+3. Pour d'autres personnes : partage le serveur avec leur compte Plex depuis Plex
+   (Paramètres › Gestion des utilisateurs), puis choisis leur profil Stremfin dans l'admin.
+4. Hors de chez toi : ajoute ton adresse publique (reverse proxy ou IP + port) dans
+   « Adresses en plus ».
+
+Règles de Plex, que Stremfin ne contourne pas :
+
+- chaque spectateur a besoin d'un compte Plex (gratuit) ;
+- chez soi (même réseau), la lecture est gratuite ; hors de chez soi, Plex demande un
+  Plex Pass sur le compte du propriétaire, ou un Remote Watch Pass pour le spectateur.
+
+Limites : pas de TV en direct dans les apps Plex ; l'app web Plex (app.plex.tv) ne lit que
+les vidéos lisibles telles quelles (pas de DASH).
+
 ## Variables d'environnement
 
 Elles ne servent qu'au **premier démarrage** (valeurs initiales) ; ensuite tout se modifie
@@ -389,6 +413,7 @@ dans l'admin. Seuls `PORT` et `DATA_DIR` restent des réglages de déploiement.
 | Variable | Rôle |
 | --- | --- |
 | `PORT` | Port HTTP (défaut 8096) |
+| `PLEX_PORT` | Port des apps Plex au premier démarrage (défaut 32400, modifiable dans l'admin) |
 | `DATA_DIR` | Dossier des données (défaut `./data`) |
 | `AUTH_USER` / `AUTH_PASS` | Compte admin initial (sinon créé depuis l'interface au premier accès) |
 | `UPSTREAM_MODE` / `UPSTREAM_URL` | Proxy externe initial : `direct` (aucun), `socks` (WARP) ou `http` |

@@ -163,6 +163,28 @@ function newProfile(name) {
   };
 }
 
+/**
+ * Reglages Plex. serverToken = jeton du serveur donne par plex.tv au rattachement (jamais envoye a
+ * l'interface). accounts = { idComptePlex: idProfil }.
+ */
+function defaultPlex() {
+  return {
+    enabled: false,
+    port: Number(process.env.PLEX_PORT) || 32400,
+    machineId: hex(20),
+    appClientId: hex(16),
+    // Cle des signatures des adresses de flux (/library/parts) : un numero de version se devine.
+    partSecret: hex(32),
+    serverToken: '',
+    ownerId: 0,
+    ownerName: '',
+    ownerThumb: '',
+    claimedAt: null,
+    extraUrls: [],
+    accounts: {}
+  };
+}
+
 let state = null;
 
 function load() {
@@ -185,7 +207,9 @@ function load() {
     // Sources IPTV (voir iptvSources.js) : owner = null (serveur) ou id du profil (source privee).
     iptv: Array.isArray(raw.iptv) ? raw.iptv : [],
     // Corrections de donnees deja faites (une seule fois chacune) : ["scrob-utc", ...].
-    migrations: Array.isArray(raw.migrations) ? raw.migrations : []
+    migrations: Array.isArray(raw.migrations) ? raw.migrations : [],
+    // Apps Plex (voir src/plex) : rattachement a plex.tv et comptes Plex associes aux profils.
+    plex: { ...defaultPlex(), ...(raw.plex && typeof raw.plex === 'object' ? raw.plex : {}) }
   };
   state.settings.upstream = { ...defaultSettings().upstream, ...(state.settings.upstream || {}) };
   migratePlatforms();

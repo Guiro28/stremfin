@@ -376,6 +376,86 @@ router.get('/api/stats', (req, res) => {
   res.json(r);
 });
 
+// ---- Apps Plex ---------------------------------------------------------------------------
+// Serveur Plex (port a part) et lien avec plex.tv. Le jeton du serveur ne sort jamais d'ici.
+
+function plexView() {
+  const plex = require('./plex');
+  const auth = require('./plex/auth');
+  return {
+    ...plex.status(),
+    accounts: auth.listAccounts(),
+    profiles: config.get().profiles.map((p) => ({ id: p.id, name: p.name, disabled: !!p.disabled }))
+  };
+}
+
+router.get('/api/plex', adminOnly, (req, res) => res.json(plexView()));
+
+router.put('/api/plex', adminOnly, async (req, res) => {
+  const b = req.body || {};
+  const patch = {};
+  if (b.enabled !== undefined) patch.enabled = !!b.enabled;
+  if (b.port !== undefined) {
+    const port = Number(b.port);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) return fail(res, 400, 'Port invalide (1024 à 65535)');
+    if (port === (Number(process.env.PORT) || 8096)) return fail(res, 400, 'Ce port est déjà celui de Stremfin');
+    patch.port = port;
+  }
+  if (b.extraUrls !== undefined) {
+    const list = (Array.isArray(b.extraUrls) ? b.extraUrls : String(b.extraUrls).split(/[\s,]+/)).map((u) => String(u).trim().replace(/\/+$/, '')).filter(Boolean);
+    const bad = list.find((u) => !/^https?:\/\/[^\s/]+(:\d+)?$/i.test(u));
+    if (bad) return fail(res, 400, `Adresse invalide : ${bad} (ex. https://plex.mondomaine.com ou http://1.2.3.4:32400)`);
+    patch.extraUrls = [...new Set(list)].slice(0, 10);
+  }
+  const plex = require('./plex');
+  plex.savePlex(patch);
+  await plex.apply();
+  if (patch.extraUrls || patch.port) plex.publish();
+  res.json(plexView());
+});
+
+router.post('/api/plex/link', adminOnly, async (req, res) => {
+  try {
+    res.json(await require('./plex').startLink());
+  } catch (e) {
+    fail(res, 502, e.message);
+  }
+});
+
+router.get('/api/plex/link', adminOnly, async (req, res) => {
+  try {
+    const r = await require('./plex').pollLink();
+    res.json({ ...r, view: r.state === 'linked' ? plexView() : undefined });
+  } catch (e) {
+    fail(res, 502, e.message);
+  }
+});
+
+router.delete('/api/plex/link', adminOnly, async (req, res) => {
+  const r = await require('./plex').unlink();
+  res.json({ ...r, view: plexView() });
+});
+
+router.post('/api/plex/refresh', adminOnly, async (req, res) => {
+  await require('./plex/auth').sync();
+  await require('./plex').publish();
+  res.json(plexView());
+});
+
+// Profil Stremfin d'un compte Plex : un id de profil, "none" (refuse) ou null (par defaut).
+router.put('/api/plex/accounts/:id', adminOnly, (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return fail(res, 400, 'Compte invalide');
+  const v = req.body?.profileId ?? null;
+  if (v !== null && v !== 'none' && !config.getProfile(v)) return fail(res, 400, 'Profil introuvable');
+  const plex = require('./plex');
+  const accounts = { ...(config.get().plex.accounts || {}) };
+  if (v === null) delete accounts[id];
+  else accounts[id] = v;
+  plex.savePlex({ accounts });
+  res.json(plexView());
+});
+
 // ---- Reglages du serveur ---------------------------------------------------------------
 
 router.get('/api/settings', adminOnly, (req, res) => res.json(publicSettings(config.get().settings)));
