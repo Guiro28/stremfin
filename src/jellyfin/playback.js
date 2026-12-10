@@ -208,11 +208,17 @@ function sourcesFor(profile, uuid) {
   const rec = { pending: true, at: 0, count: null, promise: findSources(profile, uuid) };
   searches.set(key, rec);
   rec.promise.then(
-    (list) => Object.assign(rec, { pending: false, at: Date.now(), count: list.length }),
+    (list) => Object.assign(rec, { pending: false, at: Date.now(), count: list.length, list }),
     () => searches.delete(key)
   );
   for (const [k, r] of searches) if (!fresh(r)) searches.delete(k);
   return rec.promise;
+}
+
+/** Sources de la derniere recherche si elle est terminee et encore fraiche, sinon null. */
+function knownSources(profile, uuid) {
+  const r = searches.get(searchKey(profile, uuid));
+  return r && !r.pending && fresh(r) ? r.list || null : null;
 }
 
 /** Une recherche recente (avec les addons actuels) n'a trouve aucune source pour cet element ? */
@@ -291,20 +297,22 @@ async function subtitlesFor(profile, uuid) {
 }
 
 // ---- Qualites -----------------------------------------------------------------
-// Mode "qualites" : l'app propose 3 "versions" (4K, 1080p, 720p), chacune lance la meilleure
-// source de cette qualite, ou a defaut la plus proche disponible.
+// Mode "qualites" : l'app propose une "version" par qualite trouvee par les addons (4K, 1080p,
+// 720p, SD), chacune lance la meilleure source de cette qualite.
 // Mode "releases" : jusqu'a 5 releases par qualite, chacune etant une "version" a part.
 
 const QUALITIES = [
   { key: '2160', name: '4K' },
   { key: '1080', name: '1080p' },
-  { key: '720', name: '720p' }
+  { key: '720', name: '720p' },
+  { key: '480', name: 'SD' }
 ];
 const QUALITY_NAME = { 2160: '4K', 1080: '1080p', 720: '720p', 480: 'SD', unknown: '?' };
 const FALLBACK = {
   2160: ['2160', '1080', '720', '480', 'unknown'],
   1080: ['1080', '720', '2160', '480', 'unknown'],
-  720: ['720', '1080', '480', '2160', 'unknown']
+  720: ['720', '1080', '480', '2160', 'unknown'],
+  480: ['480', '720', '1080', '2160', 'unknown']
 };
 
 function bucketOf(text) {
@@ -372,7 +380,7 @@ function defaultQuality(profile) {
 }
 
 const RELEASES_PER_QUALITY = 5;
-// Une fiche n'attend pas les addons plus longtemps : au-dela, elle affiche les 3 qualites
+// Une fiche n'attend pas les addons plus longtemps : au-dela, elle affiche les qualites
 // (la recherche continue et sert a la prochaine ouverture, les reponses etant en cache).
 const RELEASES_WAIT = 8000;
 
@@ -382,7 +390,7 @@ function orderedQualities(profile) {
   return [...QUALITIES].sort((a, b) => (a.key === def ? -1 : b.key === def ? 1 : 0));
 }
 
-// Une fiche en mode "3 qualites" attend les addons au plus 4 s pour savoir s'il y a des sources.
+// Une fiche en mode "qualites" attend les addons au plus 4 s pour savoir lesquelles proposer.
 const QUALITY_WAIT = 4000;
 
 // Selecteur de version quand aucun addon ne fournit la video (langue des libelles du serveur).
@@ -409,11 +417,27 @@ function iptvSource(itemUuid, src) {
   return { ...placeholderSource(itemUuid), Id: src ? src.id : itemUuid, Name: src ? `IPTV · ${src.addon}` : 'IPTV', Container: src?.container || 'mkv' };
 }
 
-/** Les 3 versions affichees sur la fiche (qualite par defaut du profil en premier). */
-function qualitySources(profile, itemUuid) {
+/**
+ * Qualites a proposer d'apres les sources trouvees (qualite par defaut du profil en premier).
+ * Sources pas encore connues : toutes. Sources sans qualite reconnue : une seule version "Auto".
+ */
+function foundQualities(profile, sources) {
+  const all = orderedQualities(profile);
+  if (!sources) return all;
+  const buckets = new Set(sources.map((s) => s.bucket));
+  const found = all.filter((q) => buckets.has(q.key));
+  return found.length ? found : [{ key: defaultQuality(profile), name: 'Auto' }];
+}
+
+/**
+ * Versions affichees sur la fiche : une par qualite trouvee par les addons. sources : liste
+ * deja obtenue, sinon celle de la derniere recherche si elle est encore fraiche.
+ */
+function qualitySources(profile, itemUuid, sources) {
   if (isIptvItem(itemUuid)) return [iptvSource(itemUuid)];
   if (knownEmpty(profile, itemUuid)) return noSource(itemUuid, profile);
-  return orderedQualities(profile).map((q) => ({ ...placeholderSource(itemUuid), Id: qualityId(itemUuid, q.key), Name: q.name }));
+  const list = sources || knownSources(profile, itemUuid);
+  return foundQualities(profile, list).map((q) => ({ ...placeholderSource(itemUuid), Id: qualityId(itemUuid, q.key), Name: q.name }));
 }
 
 /**
@@ -435,8 +459,8 @@ function topReleases(profile, sources) {
 }
 
 /**
- * Versions d'une fiche selon le profil : 3 qualites, ou les releases trouvees par les
- * addons (mode "releases"). Sans release a temps, on revient aux 3 qualites.
+ * Versions d'une fiche selon le profil : les qualites trouvees, ou les releases trouvees par les
+ * addons (mode "releases"). Sans release a temps, on revient aux qualites.
  */
 async function versionSources(profile, itemUuid) {
   const releases = profile.versionMode === 'releases';
@@ -445,16 +469,16 @@ async function versionSources(profile, itemUuid) {
   const sources = await Promise.race([sourcesFor(profile, itemUuid).catch(() => null), timeout]);
   if (sources && !sources.length) return noSource(itemUuid, profile);
   // Seulement des versions IPTV (bibliotheque VOD, ou secours sans addon) : elles-memes, sans
-  // les 3 qualites (leur qualite est rarement connue).
+  // les qualites (leur qualite est rarement connue).
   // Ids : l'element lui-meme pour une seule version, sinon une "release" enregistree (le client
   // web ouvre chaque version comme un element : un id inconnu = 404 et lecture impossible).
   if (sources && sources.every((s) => s.iptv)) {
     if (sources.length === 1) return [{ ...iptvSource(itemUuid, sources[0]), Id: itemUuid }];
     return sources.map((s) => ({ ...iptvSource(itemUuid, s), Id: releaseId(itemUuid, s.bucket, s) }));
   }
-  if (!releases) return qualitySources(profile, itemUuid);
+  if (!releases) return qualitySources(profile, itemUuid, sources);
   const top = sources ? topReleases(profile, sources) : [];
-  if (!top.length) return qualitySources(profile, itemUuid);
+  if (!top.length) return qualitySources(profile, itemUuid, sources);
   return top.map(({ q, src }) => ({
     ...placeholderSource(itemUuid),
     Id: releaseId(itemUuid, q, src),

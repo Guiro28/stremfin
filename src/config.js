@@ -459,7 +459,7 @@ function updateProfile(id, patch) {
   }
   if (typeof patch.hideWatched === 'boolean') p.hideWatched = patch.hideWatched;
   if (typeof patch.onlyReleased === 'boolean') p.onlyReleased = patch.onlyReleased;
-  if (['2160', '1080', '720'].includes(String(patch.defaultQuality))) p.defaultQuality = String(patch.defaultQuality);
+  if (['2160', '1080', '720', '480'].includes(String(patch.defaultQuality))) p.defaultQuality = String(patch.defaultQuality);
   if (['quality', 'releases'].includes(patch.versionMode)) p.versionMode = patch.versionMode;
   if (typeof patch.customCss === 'string') {
     if (patch.customCss.length > 100000) throw new Error('CSS trop long (100 Ko max.)');

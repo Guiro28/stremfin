@@ -740,7 +740,7 @@ router.get(['/Users/:u/Items/:id', '/Items/:id', '/UserItems/:id'], async (req, 
   const item = (await library.itemDto(req.profile, req.params.id)) || livetv.itemFor(req.profile, req.params.id);
   if (!item) return res.status(404).send('Item not found');
   const out = decorate([item], lq(req), req.profile, true)[0];
-  // Fiche d'un film ou episode : versions selon le profil (3 qualites ou releases).
+  // Fiche d'un film ou episode : versions selon le profil (qualites trouvees ou releases).
   if (out.Type === 'Movie' || out.Type === 'Episode') out.MediaSources = await playback.versionSources(req.profile, out.Id);
   // Apps Emby : "Passer l'intro / le generique" via les marqueurs de chapitres.
   if (isEmby(req) && (out.Type === 'Movie' || out.Type === 'Episode')) out.Chapters = await playback.embyChapters(out.Id);

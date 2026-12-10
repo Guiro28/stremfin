@@ -52,18 +52,23 @@ un film n'apparaît que si TMDB connaît une sortie numérique, physique ou TV d
 (ou, à défaut, une sortie en salle de plus de 6 mois) ; une série, que si sa diffusion a
 commencé. S'applique aux bibliothèques, à la recherche, aux sagas et aux Similaires.
 
-### Qualité : 4K, 1080p, 720p
+### Versions : par qualité ou par release
 
-Chaque film et épisode propose trois **versions** dans l'app (sélecteur « Version ») :
-4K, 1080p et 720p. Chacune lance la meilleure source de cette qualité, ou à défaut la plus
-proche disponible (4K → 1080p → 720p ; 1080p → 720p → 4K ; 720p → 1080p → SD). Les
-langues préférées du profil passent avant la qualité : une VF en 1080p est préférée à
-une VO en 4K. La qualité lancée par défaut se règle par profil dans l'admin.
+Deux modes par profil (*Préférences → Versions proposées*) :
 
-Option par profil (*Préférences → Versions proposées*) : au lieu des 3 qualités, la fiche
-peut lister les **5 meilleures releases de chaque qualité** trouvées par les addons (jusqu'à
-15 versions, qualité par défaut en tête). Si les addons ne répondent pas dans les 8 s,
-la fiche affiche les 3 qualités ; les réponses restent en cache pour la prochaine ouverture.
+- **Par qualité** (par défaut) : chaque film et épisode propose dans l'app (sélecteur
+  « Version ») une version par qualité **trouvée par les addons**, parmi 4K, 1080p, 720p et
+  SD. S'il n'y a que de la 4K et du 1080p, la fiche ne propose que ces deux-là. Chacune lance
+  la meilleure source de cette qualité. Si les addons ne répondent pas dans les 4 s, la fiche
+  propose les quatre qualités, et chacune lance à défaut la plus proche disponible.
+  Sources sans qualité reconnue : une seule version, « Auto ».
+- **Par release** : la fiche liste les **5 meilleures releases de chaque qualité** trouvées
+  par les addons (qualité par défaut en tête). Si les addons ne répondent pas dans les 8 s,
+  la fiche propose les qualités ; les réponses restent en cache pour la prochaine ouverture.
+
+Les langues préférées du profil passent avant la qualité : une VF en 1080p est préférée à
+une VO en 4K. La qualité lancée par défaut (4K, 1080p, 720p ou SD) se règle par profil
+dans l'admin.
 
 Quand aucun addon ne fournit la vidéo, le sélecteur de version affiche « 😕 Aucune source
 disponible » et « 🔄 Réessaie un peu plus tard » (dans la langue des libellés du serveur) au
