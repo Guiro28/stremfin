@@ -53,7 +53,7 @@ function serverAttrs(req) {
     myPlexSubscription: false,
     myPlexUsername: p.ownerName || '',
     offlineTranscode: 0,
-    ownerFeatures: '',
+    ownerFeatures: claimed ? require('./auth').ownerFeatures().join(',') : '',
     platform: { win32: 'Windows', darwin: 'MacOSX', linux: 'Linux' }[process.platform] || 'Linux',
     platformVersion: os.release(),
     pluginHost: false,

@@ -474,19 +474,19 @@ function routes(app) {
     const id = crypto.randomInt(1, 2 ** 31 - 1);
     const queue = { id, profileId: p.id, uri: q.uri || '', items: items.map((d) => ({ itemId: nextQueueItem++, uuid: d.Id })), selected };
     queues.set(String(id), queue);
-    sendQueue(req, res, queue, items);
+    await sendQueue(req, res, queue, items);
   }));
   app.get('/playQueues/:id', wrap(async (req, res) => {
     const queue = queues.get(req.params.id);
     if (!queue || queue.profileId !== req.profile.id) return res.status(404).end();
     const items = await Promise.all(queue.items.map((x) => jlib.itemDto(req.profile, x.uuid)));
-    sendQueue(req, res, queue, items);
+    await sendQueue(req, res, queue, items);
   }));
   app.put(['/playQueues/:id', '/playQueues/:id/items/:item/move', '/playQueues/:id/shuffle', '/playQueues/:id/unshuffle'], wrap(async (req, res) => {
     const queue = queues.get(req.params.id);
     if (!queue) return res.status(404).end();
     const items = await Promise.all(queue.items.map((x) => jlib.itemDto(req.profile, x.uuid)));
-    sendQueue(req, res, queue, items);
+    await sendQueue(req, res, queue, items);
   }));
   app.delete(['/playQueues/:id', '/playQueues/:id/items/:item'], (req, res) => res.status(200).end());
 
@@ -503,11 +503,22 @@ function routes(app) {
   app.get('/library/metadata/:n/subtitles', (req, res) => send(req, res, { Stream: [] }));
 }
 
-function sendQueue(req, res, queue, items) {
+// Marqueurs ajoutes aux elements de la file autour de l'element lu (le lecteur des apps Plex les
+// prend dans la file de lecture, pas dans la fiche).
+const QUEUE_MARKERS = 3;
+
+async function sendQueue(req, res, queue, items) {
   const L = lib();
+  const c = req.query?.center;
+  const center = queue.items.findIndex((x) => String(x.itemId) === String(Array.isArray(c) ? c[0] : c));
+  const from = center >= 0 ? center : queue.selected;
+  const markers = await Promise.all(items.map((d, i) => (d && i >= from && i < from + QUEUE_MARKERS && (d.Type === 'Episode' || d.Type === 'Movie') ? markersOf(d.Id).catch(() => []) : [])));
   const metas = items.map((d, i) => {
     const m = L.toMetas(req.profile, [d])[0];
-    if (m) m.playQueueItemID = queue.items[i].itemId;
+    if (m) {
+      m.playQueueItemID = queue.items[i].itemId;
+      if (markers[i].length) m.Marker = markers[i];
+    }
     return m;
   }).filter(Boolean);
   const sel = queue.items[queue.selected] || queue.items[0];
@@ -567,7 +578,7 @@ async function markersOf(uuid, maxWait = 1500) {
       type: s.Type === 'Intro' ? 'intro' : 'credits',
       startTimeOffset: Math.round(s.StartTicks / TICKS_PER_MS),
       endTimeOffset: Math.round(s.EndTicks / TICKS_PER_MS),
-      final: i === lastOutro ? true : undefined
+      final: i === lastOutro
     }));
 }
 

@@ -132,6 +132,13 @@ async function checkPin(plex, name, pin) {
   return p?.authToken || null;
 }
 
+/** Fonctions du compte (identifiants puis noms, l'ordre de PMS pour ownerFeatures). */
+async function features(ident, token) {
+  const l = json(await call('GET', `${BASE}/api/v2/features`, { ident, token }));
+  const list = Array.isArray(l) ? l : [];
+  return [...list.map((f) => f.uuid), ...list.map((f) => f.id)].filter(Boolean).map(String);
+}
+
 async function user(ident, token) {
   const u = json(await call('GET', `${BASE}/api/v2/user`, { ident, token }));
   if (!u?.id) throw new PlexTvError(0, 'Compte Plex illisible');
@@ -335,7 +342,7 @@ function presence(getPlex, name, onMessage) {
 
 const newMachineId = () => crypto.randomBytes(20).toString('hex');
 
-module.exports = {
+module.exports = { features,
   PMS_VERSION,
   PlexTvError,
   redact,

@@ -59,6 +59,13 @@ function sync() {
       byToken = t;
       accounts = a;
       lastError = '';
+      // Fonctions du compte proprietaire, telles que plex.tv les donne (annoncees aux apps comme le
+      // fait PMS dans ownerFeatures). Rien n'est ajoute : un compte sans Plex Pass reste sans.
+      try {
+        ownerFeatureList = await plextv.features(serverIdent(p), p.serverToken);
+      } catch (e) {
+        log('fonctions du compte Plex illisibles :', e.message || e.status);
+      }
     } catch (e) {
       lastError = String(e.message || '').trim() || `HTTP ${e.status || '?'}`;
       log('liste des comptes Plex illisible :', lastError);
@@ -94,6 +101,14 @@ function profileFor(acc) {
   return null;
 }
 
+let ownerFeatureList = [];
+const serverIdent = (p) => ({ product: 'Plex Media Server', version: plextv.PMS_VERSION, clientId: p.machineId, name: serverName(), provides: 'server' });
+
+/** Fonctions du compte Plex proprietaire (liste de plex.tv). */
+function ownerFeatures() {
+  return ownerFeatureList;
+}
+
 /** Compte Plex d'un jeton, ou null. */
 async function accountOf(token) {
   if (!token) return null;
@@ -112,7 +127,7 @@ async function accountOf(token) {
     if (acc) return acc;
   }
   try {
-    const u = await plextv.user({ product: 'Plex Media Server', version: plextv.PMS_VERSION, clientId: p.machineId, name: serverName(), provides: 'server' }, token);
+    const u = await plextv.user(serverIdent(p), token);
     acc = accounts.get(u.id) || (u.id === p.ownerId ? { id: u.id, username: u.username, title: u.title, thumb: u.thumb, home: true, owner: true } : null);
     identified.set(h, { id: acc ? u.id : 0, acc, until: Date.now() + (acc ? 6 * 3600000 : 60000) });
     if (!acc) refused.set(u.id, { id: u.id, username: u.username, title: u.title, thumb: u.thumb, at: Date.now(), noAccess: true });
@@ -198,7 +213,8 @@ function reset() {
   accounts = new Map();
   identified.clear();
   refused.clear();
+  ownerFeatureList = [];
   lastSync = 0;
 }
 
-module.exports = { attach, required, plexInfo, sync, startSync, listAccounts, status, reset, profileFor, accountOf };
+module.exports = { ownerFeatures, attach, required, plexInfo, sync, startSync, listAccounts, status, reset, profileFor, accountOf };
