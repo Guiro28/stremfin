@@ -265,7 +265,7 @@ const state = { authed: false, setup: false, role: null, username: '', profileId
 const NAV_ADMIN = [
   { group: null, items: [{ id: 'dashboard', label: 'Tableau de bord', icon: 'dashboard' }, { id: 'stats', label: 'Statistiques', icon: 'chart' }] },
   { group: 'Utilisateurs', items: [{ id: 'profiles', label: 'Profils', icon: 'users' }, { id: 'devices', label: 'Appareils', icon: 'devices' }] },
-  { group: 'Bibliothèque', items: [{ id: 'library', label: 'Addons', icon: 'puzzle' }, { id: 'collections', label: 'Collections', icon: 'layers' }, { id: 'iptv', label: 'TV en direct', icon: 'tv' }, { id: 'recordings', label: 'Enregistrements', icon: 'film' }] },
+  { group: 'Bibliothèque', items: [{ id: 'libraries', label: 'Bibliothèques', icon: 'layers' }, { id: 'home', label: 'Accueil', icon: 'dashboard' }, { id: 'library', label: 'Addons', icon: 'puzzle' }, { id: 'collections', label: 'Collections', icon: 'layers' }, { id: 'iptv', label: 'TV en direct', icon: 'tv' }, { id: 'recordings', label: 'Enregistrements', icon: 'film' }] },
   {
     group: 'Réglages',
     items: [
@@ -594,10 +594,95 @@ PAGES.profiles = async (main, parts) => {
         <div class="small muted">${t('Dernière activité : {when}', { when: ago(p.lastSeen) })}</div>
       </a>`).join('')}
       <button class="card profile-card new" id="newProfile2">${icon('plus')}<span>${t('Ajouter un profil')}</span></button>
-    </div>`;
+    </div>
+    <div id="invitesWrap" style="margin-top:16px"></div>`;
   $('#newProfile').onclick = newProfileDialog;
   $('#newProfile2').onclick = newProfileDialog;
+  drawInvites();
 };
+
+// ---- Liens d'invitation (page Profils) ---------------------------------------------------------
+// La personne cree elle-meme son profil Stremfin (apps Jellyfin, Emby et Plex), puis lie son
+// compte Plex si les apps Plex sont actives.
+
+const INVITE_STATES = { pending: ['', 'En attente'], used: ['ok', 'Utilisé'], expired: ['warn', 'Expiré'] };
+
+function inviteWhen(ts) {
+  return ts ? new Date(ts).toLocaleString(UI.locale, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+}
+
+function invitesCard(list, fresh) {
+  const rows = (list || [])
+    .map((i) => {
+      const [cls, label] = INVITE_STATES[i.state] || ['', i.state];
+      const detail =
+        i.state === 'used'
+          ? t('Profil créé : {name}', { name: esc(i.profile || '?') })
+          : i.state === 'pending'
+            ? t('Valable jusqu’au {date}', { date: inviteWhen(i.expiresAt) })
+            : t('Expiré le {date}', { date: inviteWhen(i.expiresAt) });
+      const tpl = i.template ? ' · ' + t('Copie de {name}', { name: esc(i.template) }) : '';
+      return `<div class="setting"><div class="text"><b>${esc(i.note || t('Invitation'))} <span class="badge ${cls}">${t(label)}</span></b><span>${detail}${tpl}</span></div>
+        <div class="control">${i.state === 'pending' ? `<button class="btn sm danger" type="button" data-invite-revoke="${esc(i.id)}">${t('Révoquer')}</button>` : `<button class="btn sm ghost" type="button" data-invite-revoke="${esc(i.id)}">${t('Retirer')}</button>`}</div></div>`;
+    })
+    .join('');
+  const freshBox = fresh
+    ? `<div class="setting"><div class="text"><b>${t('Lien créé')}</b><span>${t('Copie-le maintenant : il ne sera plus affiché ensuite.')}</span>
+        <input type="text" readonly id="inviteFresh" value="${esc(`${serverAddress()}/invite/${fresh}`)}" style="margin-top:6px;font-family:var(--mono)"></div>
+        <div class="control"><button class="btn primary" type="button" id="inviteCopy">${t('Copier')}</button></div></div>`
+    : '';
+  return `<div class="card" id="invites">
+    <div class="card-head"><div><h2>${t('Invitations')}</h2><p>${t('Un lien à usage unique : la personne crée elle-même son profil Stremfin, pour les apps Jellyfin, Emby et Plex. Si les apps Plex sont actives, elle lie aussi son compte Plex, qui rejoint ton foyer Plex.')}</p></div>
+      <button class="btn primary" type="button" id="inviteNew">${icon('plus')}${t('Créer un lien')}</button></div>
+    ${freshBox}
+    ${rows || `<p class="small muted">${t('Aucune invitation.')}</p>`}
+  </div>`;
+}
+
+function inviteDialog() {
+  const profiles = (state.profiles || []).filter((p) => !p.disabled);
+  return modal({
+    title: t('Nouveau lien d’invitation'),
+    body: `<div class="stack"><div class="field"><label>${t('Profil modèle')}</label>
+        <select name="template"><option value="">${t('Profil par défaut (Mes médias TMDB, sagas)')}</option>${profiles.map((p) => `<option value="${esc(p.id)}">${t('Copie de {name} (addons, bibliothèques, accueil, préférences)', { name: esc(p.name) })}</option>`).join('')}</select></div>
+      <div class="field"><label>${t('Validité')}</label>
+        <select name="days"><option value="1">${t('1 jour')}</option><option value="7" selected>${t('7 jours')}</option><option value="30">${t('30 jours')}</option></select></div>
+      <div class="field"><label>${t('Note (facultatif)')}</label><input name="note" type="text" maxlength="60" placeholder="${esc(t('Pour Julie'))}"></div></div>`,
+    okLabel: t('Créer'),
+    onOk: (f) => api('POST', '/invites', { template: f.template.value || null, days: Number(f.days.value), note: f.note.value })
+  });
+}
+
+async function drawInvites(list, fresh) {
+  const wrap = $('#invitesWrap');
+  if (!wrap) return;
+  if (!list) list = await api('GET', '/invites').catch(() => []);
+  wrap.innerHTML = invitesCard(list, fresh);
+  $('#inviteNew').onclick = async () => {
+    const r = await inviteDialog();
+    if (r) drawInvites(r.invites, r.token);
+  };
+  const copy = $('#inviteCopy');
+  if (copy)
+    copy.onclick = async () => {
+      const input = $('#inviteFresh');
+      try {
+        await navigator.clipboard.writeText(input.value);
+      } catch {
+        input.select();
+        document.execCommand('copy');
+      }
+      toast(t('Lien copié'));
+    };
+  for (const b of $$('[data-invite-revoke]', wrap)) {
+    b.onclick = async () => {
+      const pending = b.classList.contains('danger');
+      if (pending && !(await confirmDialog(t('Révoquer ce lien ?'), t('Il ne permettra plus de créer un profil.'), t('Révoquer'), true))) return;
+      const r = await busy(b, () => api('DELETE', `/invites/${b.dataset.inviteRevoke}`), pending ? t('Lien révoqué') : null);
+      if (r) drawInvites(r);
+    };
+  }
+}
 
 async function newProfileDialog() {
   const others = state.profiles.length ? state.profiles : await api('GET', '/profiles');
@@ -644,7 +729,7 @@ async function profilePage(main, id, tab, self) {
   const p = (state.profile = await api('GET', `/profiles/${id}`));
   p.self = self;
   const base = self ? '#/me/' : `#/profiles/${p.id}/`;
-  const counts = { addons: p.addons.length, libraries: p.catalogs.filter((c) => c.enabled && c.browsable).length, iptv: (p.iptv || []).length, devices: p.devices.length };
+  const counts = { addons: p.addons.length, libraries: p.librariesCount, iptv: (p.iptv || []).length, devices: p.devices.length };
   main.innerHTML = `${self ? '' : `<div class="row" style="margin-bottom:14px"><a class="btn ghost sm" href="#/profiles">${t('← Profils')}</a></div>`}
     <div class="profile-hero">
       <button class="avatar-edit" id="avatarBtn" title="${esc(t("Changer l'avatar"))}" aria-label="${esc(t("Changer l'avatar"))}">${avatar(p, 'l')}<span class="overlay">${icon('camera')}</span></button>
@@ -811,6 +896,7 @@ function tabLogin(el, p) {
         <div class="row between"><div><b>${t('Mot de passe')}</b><div class="small ${p.hasPassword ? 'muted' : ''}" style="${p.hasPassword ? '' : 'color:var(--warn)'}">${p.hasPassword ? t('Défini.') : t('Aucun : ce profil ne peut pas se connecter.')}</div></div>
           <button class="btn sm ${p.hasPassword ? '' : 'primary'}" id="pwSet">${p.hasPassword ? t('Changer') : t('Définir')}</button></div>
       </div>
+      ${plexAccountCard(p)}
       ${p.self ? '' : `<div class="card">
         <div class="card-head"><div><h2>${t('Accès')}</h2></div></div>
         <div class="setting"><div class="text"><b>${t('Visible à la connexion')}</b><span>${t("Le profil apparaît sur l'écran « Qui regarde ? » de tous les appareils (sinon, seulement sur ceux déjà connectés).")}</span></div>
@@ -850,6 +936,121 @@ function tabLogin(el, p) {
     if (!/^\d{6}$/.test(code)) return toast(t('Le code fait 6 chiffres'), true);
     if (await busy($('#qcForm button'), () => api('POST', '/quickconnect', { code, profileId: p.id }), t('Appareil approuvé'))) e.target.reset();
   };
+  bindPlexAccount(el, p, () => tabLogin(el, p));
+}
+
+// ---- Compte Plex d'un profil (onglet Connexion) ------------------------------------------------
+// La personne se connecte elle-meme a plex.tv (code PIN) ; son compte rejoint le foyer Plex du
+// serveur et regarde avec ce profil dans les apps Plex.
+
+let plexAccountTimer = null;
+
+const PLEX_LINK_WARNINGS = {
+  invite: "Compte lié. L'invitation dans le foyer Plex n'a pas pu être acceptée : elle reste à accepter depuis Plex.",
+  refused: 'Compte lié, mais plex.tv a refusé l’ajout au foyer Plex : ajoute-le depuis Plex (Paramètres › Plex Home).'
+};
+
+function plexAccountCard(p, linking = null) {
+  if (!p.plexAccounts) return '';
+  const admin = state.role === 'admin';
+  const rows = p.plexAccounts
+    .map((a) => {
+      const badge = a.owner
+        ? `<span class="badge">${t('Propriétaire')}</span>`
+        : a.home
+          ? `<span class="badge ok">${t('Foyer Plex')}</span>`
+          : `<span class="badge warn">${t('Pas encore dans le foyer')}</span>`;
+      const canUnlink = admin || !a.owner;
+      return `<div class="setting"><div class="text"><b class="row" style="gap:8px">${a.thumb ? `<img src="${esc(a.thumb)}" alt="" width="24" height="24" style="border-radius:50%">` : ''}${esc(a.name)} ${badge}</b></div>
+        <div class="control">${canUnlink ? `<button class="btn sm danger" type="button" data-plex-unlink="${a.id}" data-owner="${a.owner ? 1 : ''}" data-home="${a.home ? 1 : ''}">${t('Délier')}</button>` : ''}</div></div>`;
+    })
+    .join('');
+  const wait = linking
+    ? `<div class="setting"><div class="text"><b>${t('En attente de validation')}</b><span>${t('Connecte-toi au compte Plex sur la page plex.tv qui vient de s’ouvrir, puis valide.')}</span></div>
+        <div class="control"><a class="btn" href="${esc(linking.url)}" target="_blank" rel="noopener">${t('Ouvrir plex.tv')}</a></div></div>`
+    : '';
+  const ownerHere = p.plexAccounts.some((a) => a.owner);
+  return `<div class="card" id="plexAccount">
+    <div class="card-head"><div><h2>${t('Compte Plex')}</h2><p>${p.self ? t('Lie ton compte Plex : Stremfin apparaîtra dans tes apps Plex, avec ce profil.') : t('Le compte Plex qui regarde avec ce profil dans les apps Plex. Il rejoint ton foyer Plex.')}</p></div></div>
+    ${rows || `<p class="small muted">${t('Aucun compte Plex lié.')}</p>`}
+    ${wait}
+    <div class="row end" style="margin-top:8px;gap:8px;flex-wrap:wrap">
+      ${admin && !ownerHere ? `<button class="btn" type="button" id="plexOwnerBtn">${t('Associer mon compte Plex (propriétaire)')}</button>` : ''}
+      <button class="btn primary" type="button" id="plexAccLink">${t('Lier un compte Plex')}</button></div>
+  </div>`;
+}
+
+function bindPlexAccount(el, p, redraw) {
+  const card = $('#plexAccount', el);
+  if (!card) return;
+  const base = `/profiles/${p.id}/plex`;
+  const update = (accounts) => {
+    p.plexAccounts = accounts;
+    redraw();
+  };
+  const stop = () => {
+    clearInterval(plexAccountTimer);
+    plexAccountTimer = null;
+  };
+  const poll = () => {
+    stop();
+    plexAccountTimer = setInterval(async () => {
+      if (!document.body.contains($('#plexAccount'))) return stop();
+      let r;
+      try {
+        r = await api('GET', `${base}/link`);
+      } catch (e) {
+        stop();
+        toast(e.message, true);
+        return redraw();
+      }
+      if (r.state === 'waiting') return;
+      stop();
+      if (r.state === 'linked') {
+        toast(r.warning ? t(PLEX_LINK_WARNINGS[r.warning]) : t('Compte Plex lié'), !!r.warning);
+        update(r.accounts);
+      } else if (r.state === 'error') {
+        toast(t(r.error), true);
+        redraw();
+      } else {
+        toast(t('Le code a expiré, recommence'), true);
+        redraw();
+      }
+    }, 2000);
+  };
+  $('#plexAccLink', card).onclick = async (e) => {
+    // Fenetre ouverte tout de suite (sinon bloquee par le navigateur), adresse donnee ensuite.
+    const w = window.open('about:blank', '_blank');
+    const r = await busy(e.currentTarget, () => api('POST', `${base}/link`));
+    if (!r) return w?.close();
+    if (w) w.location.href = r.url;
+    card.outerHTML = plexAccountCard(p, r);
+    bindPlexAccount(el, p, redraw);
+    poll();
+  };
+  const ownerBtn = $('#plexOwnerBtn', card);
+  if (ownerBtn)
+    ownerBtn.onclick = async () => {
+      const r = await busy(ownerBtn, () => api('POST', `${base}/owner`), t('Ton compte Plex regarde avec ce profil'));
+      if (r) update(r.accounts);
+    };
+  for (const b of $$('[data-plex-unlink]', card)) {
+    b.onclick = async () => {
+      const owner = !!b.dataset.owner;
+      const canRemove = state.role === 'admin' && !owner && !!b.dataset.home;
+      const ok = await modal({
+        title: t('Délier ce compte Plex ?'),
+        lead: owner ? t('Ton compte Plex reviendra au profil par défaut.') : t('Il ne pourra plus regarder avec ce profil dans les apps Plex.'),
+        body: canRemove ? `<label class="row" style="gap:8px"><input type="checkbox" name="home"> ${t('Retirer aussi de mon foyer Plex')}</label>` : '',
+        okLabel: t('Délier'),
+        okClass: 'danger solid',
+        onOk: (f) => ({ home: !!f.home?.checked })
+      });
+      if (!ok) return;
+      const r = await busy(b, () => api('DELETE', `${base}/accounts/${b.dataset.plexUnlink}${ok.home ? '?home=1' : ''}`), t('Compte Plex délié'));
+      if (r) update(r.accounts);
+    };
+  }
 }
 
 // Langues audio (libelles traduits a l'affichage).
@@ -888,10 +1089,10 @@ function tabPrefs(el, p) {
     <div class="setting"><div class="text"><b>${t("Lire automatiquement l'épisode suivant")}</b><span>${t("À la fin d'un épisode, les apps lancent le suivant. Aussi réglable dans les paramètres de lecture des apps.")}</span></div>
       <div class="control">${toggle('id="pbNextEp"', p.playback.nextEpisodeAutoPlay !== false)}</div></div>
     <div class="setting"><div class="text"><b>${t('Afficher les épisodes à venir')}</b><span>${t("Les épisodes pas encore diffusés apparaissent grisés dans les saisons. Aussi réglable dans les apps (« Afficher les épisodes manquants »).")}</span></div>
-      <div class="control">${toggle('id="displayMissingEpisodes"', p.displayMissingEpisodes)}</div></div>
+      <div class="control">${toggle('id="displayMissingEpisodes"', p.displayMissingEpisodes && !p.onlyReleased, p.onlyReleased)}</div></div>
     <div class="setting"><div class="text"><b>${t('Masquer les titres vus des ajouts récents')}</b><span>${t("Les rangées des bibliothèques sur l'accueil ne montrent que ce qui reste à voir. Aussi réglable dans les apps (Paramètres → Accueil).")}</span></div>
       <div class="control">${toggle('id="hidePlayedInLatest"', p.hidePlayedInLatest)}</div></div>
-    <div class="setting"><div class="text"><b>${t('Seulement ce qui est sorti')}</b><span>${t('Masque films et séries pas encore disponibles en VOD, DVD ou à la TV.')}${tmdbOn ? '' : ` ${t('Nécessite une clé TMDB.')}`}</span></div>
+    <div class="setting"><div class="text"><b>${t('Seulement ce qui est sorti')}</b><span>${t('Pour tout le profil : films, séries et épisodes pas encore disponibles (VOD, DVD ou TV) sont masqués partout — bibliothèques, collections, listes, recherche et accueil.')}${tmdbOn ? '' : ` ${t('Nécessite une clé TMDB.')}`}</span></div>
       <div class="control">${toggle('id="onlyReleased"', p.onlyReleased, !tmdbOn)}</div></div>
   </div>
   <div class="card" style="margin-top:16px">
@@ -936,198 +1137,19 @@ function tabPrefs(el, p) {
   for (const k of ['hideWatched', 'onlyReleased', 'displayMissingEpisodes', 'hidePlayedInLatest']) {
     $('#' + k).onchange = async (e) => {
       if (!(await patchProfile(p, { [k]: e.target.checked }))) e.target.checked = !e.target.checked;
+      // "Seulement ce qui est sorti" masque aussi les episodes a venir : l'autre reglage suit.
+      else if (k === 'onlyReleased') tabPrefs(el, state.profile);
     };
   }
 }
 
-// Accueil des apps Jellyfin : sections (homesection0..9) et rangees "ajouts recents" par bibliotheque.
-const SECTIONS = [
-  ['smalllibrarytiles', 'Mes médias (grandes vignettes)'],
-  ['librarybuttons', 'Mes médias (boutons)'],
-  ['resume', 'Continuer à regarder'],
-  ['nextup', 'À suivre (épisodes)'],
-  ['latestmedia', 'Rangées des bibliothèques (« ajouts récents »)']
-];
-const RECOMMENDED_HOME = ['smalllibrarytiles', 'resume', 'latestmedia', 'nextup'];
-
-function tabHome(el, p) {
-  let sections = p.homeSections ? [...p.homeSections] : null;
-  const original = JSON.stringify(sections);
-  const dirty = () => JSON.stringify(sections) !== original;
-  const excluded = new Set(p.latestExcludes);
-  const hiddenFromMyMedia = new Set(p.myMediaExcludes || []);
-
-  /** Applique une reponse du serveur (profil a jour) en gardant les sections non enregistrees. */
-  const apply = (r) => {
-    if (!r) return;
-    r.self = p.self;
-    state.profile = r;
-    p.libraries = r.libraries;
-    p.latestExcludes = r.latestExcludes;
-    excluded.clear();
-    r.latestExcludes.forEach((k) => excluded.add(k));
-    p.myMediaExcludes = r.myMediaExcludes || [];
-    hiddenFromMyMedia.clear();
-    p.myMediaExcludes.forEach((k) => hiddenFromMyMedia.add(k));
-    draw();
-  };
-
-  const draw = () => {
-    el.innerHTML = `<div class="grid grid-2">
-      <div class="card">
-        <div class="card-head"><div><h2>${t("Sections de l'accueil")}</h2><p>${t("Ordre des blocs sur la page d'accueil des apps Jellyfin.")}</p></div></div>
-        <div class="segmented" id="mode" style="margin-bottom:14px"><button type="button" data-m="app" class="${sections ? '' : 'on'}">${t("Laisser l'app décider")}</button><button type="button" data-m="custom" class="${sections ? 'on' : ''}">${t('Personnaliser')}</button></div>
-        ${sections ? `<div class="list" id="secList">${sections.map((s, i) => `<div class="item" data-key="${i}">${handleBtn(sections.length < 2)}
-            <div class="body"><select data-sec="${i}">${SECTIONS.map(([v, l]) => `<option value="${v}" ${v === s ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select></div>
-            <div class="actions"><button class="btn ghost icon-only" data-rmsec="${i}" title="${esc(t('Retirer'))}">${icon('trash')}</button></div></div>`).join('')}</div>
-          <div class="row" style="margin-top:10px">${sections.length < 10 ? `<button class="btn sm" id="addSec">${icon('plus')}${t('Ajouter une section')}</button>` : ''}<button class="btn sm ghost" id="preset">${t('Disposition recommandée')}</button></div>`
-        : `<p class="muted">${t("Chaque app garde sa propre disposition (réglable dans l'app : Paramètres → Accueil).")}</p>`}
-        <p class="small faint" style="margin-top:12px">${t("Les apps appliquent la disposition au prochain chargement de l'accueil. Si l'utilisateur la change dans l'app, elle est reprise ici.")}</p>
-      </div>
-      <div class="card">
-        <div class="card-head"><div><h2>${t('Mes médias et rangées')}</h2><p>${t("Tuiles de « Mes médias » et rangées de l'accueil, dans cet ordre (Jellyfin utilise le même ordre pour les deux).")}</p></div></div>
-        ${p.libraries.length ? `<div class="list" id="libOrder">${p.libraries.map((l) => `<div class="item" data-key="${esc(l.key)}">${handleBtn(p.libraries.length < 2)}
-            <div style="width:96px;height:54px;border-radius:6px;overflow:hidden;flex:none;background:var(--input);display:grid;place-items:center">${l.preview ? `<img src="${esc(l.preview)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">` : icon('layers')}</div>
-            <div class="body"><div class="title">${esc(l.name)}</div><div class="meta"><span class="badge">${esc(typeLabel(l.type))}</span>${l.image ? `<span class="badge accent">${t('image perso')}</span>` : ''}</div></div>
-            <div class="actions"><button class="btn ghost icon-only" data-img="${esc(l.key)}" title="${esc(t("Changer l'image de la tuile"))}" aria-label="${esc(t("Changer l'image"))}">${icon('camera')}</button>
-              <label class="row small muted" style="gap:6px" title="${esc(t("Tuile dans « Mes médias » et bibliothèque dans le menu des apps"))}">${t('Mes médias')} ${toggle(`data-mymedia="${esc(l.key)}" aria-label="${esc(t('Dans « Mes médias »'))}"`, !hiddenFromMyMedia.has(l.key))}</label>
-              <label class="row small muted" style="gap:6px" title="${esc(t("Rangée « ajouts récents » sur l'accueil"))}">${t('Rangée')} ${toggle(`data-latest="${esc(l.key)}" aria-label="${esc(t("Rangée sur l'accueil"))}"`, !excluded.has(l.key))}</label></div></div>`).join('')}</div>`
-          : `<div class="empty">${icon('layers')}<p>${t('Aucune bibliothèque active.')}</p></div>`}
-        <input type="file" id="libImgFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-      </div>
-    </div>
-    <div class="savebar ${dirty() ? '' : 'hidden'}" id="homeSave"><span>${t('Sections non enregistrées')}</span><div class="row"><button class="btn ghost" id="homeCancel">${t('Annuler')}</button><button class="btn primary" id="homeDo">${t('Enregistrer')}</button></div></div>`;
-
-    // ---- Sections ----
-    $('#mode').onclick = (e) => {
-      const b = e.target.closest('[data-m]');
-      if (!b) return;
-      sections = b.dataset.m === 'custom' ? sections || [...RECOMMENDED_HOME] : null;
-      draw();
-    };
-    const list = $('#secList');
-    if (list) {
-      sortable(list, (keys) => {
-        sections = keys.map((k) => sections[Number(k)]);
-        draw();
-      });
-      list.addEventListener('change', (e) => {
-        const i = e.target.dataset.sec;
-        if (i !== undefined) {
-          sections[Number(i)] = e.target.value;
-          draw();
-        }
-      });
-      list.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-rmsec]');
-        if (!b) return;
-        sections.splice(Number(b.dataset.rmsec), 1);
-        draw();
-      });
-    }
-    if ($('#addSec')) $('#addSec').onclick = () => {
-      sections.push(SECTIONS.find(([v]) => !sections.includes(v))?.[0] || 'latestmedia');
-      draw();
-    };
-    if ($('#preset')) $('#preset').onclick = () => {
-      sections = [...RECOMMENDED_HOME];
-      draw();
-    };
-    $('#homeCancel').onclick = () => {
-      sections = original === 'null' ? null : JSON.parse(original);
-      draw();
-    };
-    $('#homeDo').onclick = async (e) => {
-      const r = await busy(e.currentTarget, () => api('PATCH', `/profiles/${p.id}`, { homeSections: sections }), t('Accueil enregistré'));
-      if (r) {
-        r.self = p.self;
-        state.profile = r;
-        tabHome(el, r);
-      }
-    };
-
-    // ---- Mes medias et rangees (enregistre aussitot) ----
-    const libs = $('#libOrder');
-    if (!libs) return;
-    sortable(libs, async (keys) => apply(await busy(null, () => api('PUT', `/profiles/${p.id}/libraries/order`, { keys }), t('Ordre enregistré'))));
-    libs.addEventListener('change', async (e) => {
-      const shown = e.target.dataset.mymedia;
-      if (shown) {
-        if (e.target.checked) hiddenFromMyMedia.delete(shown);
-        else hiddenFromMyMedia.add(shown);
-        const r = await busy(null, () => api('PATCH', `/profiles/${p.id}`, { myMediaExcludes: [...hiddenFromMyMedia] }), e.target.checked ? t('Affichée dans « Mes médias »') : t('Retirée de « Mes médias »'));
-        if (r) apply(r);
-        else draw();
-        return;
-      }
-      const key = e.target.dataset.latest;
-      if (!key) return;
-      if (e.target.checked) excluded.delete(key);
-      else excluded.add(key);
-      const r = await busy(null, () => api('PATCH', `/profiles/${p.id}`, { latestExcludes: [...excluded] }), e.target.checked ? t('Rangée affichée') : t('Rangée masquée'));
-      if (r) apply(r);
-      else draw();
-    });
-    libs.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-img]');
-      if (b) imageDialog(p.libraries.find((l) => l.key === b.dataset.img));
-    });
-  };
-
-  /** Image d'une tuile : fichier, adresse, ou retour a l'image automatique. */
-  const imageDialog = async (lib) => {
-    const enc = encodeURIComponent(lib.key);
-    const done = modal({
-      title: t('Image de « {name} »', { name: lib.name }),
-      lead: t('Format conseillé : paysage 16:9 (par exemple 1280 × 720). PNG, JPEG, WebP ou GIF, 3 Mo max.'),
-      okLabel: t("Enregistrer l'adresse"),
-      body: `<div class="stack">
-        ${lib.preview ? `<img src="${esc(lib.preview)}" alt="" style="width:100%;aspect-ratio:16/9;border-radius:10px;object-fit:cover;background:var(--input)">` : ''}
-        <p class="small muted" style="margin:0">${t('Sans image choisie, Stremfin génère la tuile avec les jaquettes de la bibliothèque et son nom.')}</p>
-        <div class="row"><button type="button" class="btn primary" id="imgGen">${icon('refresh')}${t("Générer l'image")}</button>
-          <button type="button" class="btn" id="imgUpload">${icon('camera')}${t('Envoyer une image')}</button>
-          ${lib.image ? `<button type="button" class="btn ghost" id="imgAuto">${t("Revenir à l'image automatique")}</button>` : ''}</div>
-        <div class="field"><label>${t("Ou adresse d'une image")}</label><input name="url" type="url" placeholder="https://…/image.jpg" value="${esc(lib.image && /^https?:/.test(lib.image) ? lib.image : '')}"></div>
-      </div>`,
-      onOk: async (f) => {
-        if (!f.url.value.trim()) throw new Error(t('Indique une adresse, ou envoie une image'));
-        return api('PUT', `/profiles/${p.id}/library-image?key=${enc}`, { url: f.url.value.trim() });
-      }
-    });
-    const close = () => $('.backdrop [data-close]')?.click();
-    $('#imgGen').onclick = async (e) => {
-      const r = await busy(e.currentTarget, () => api('POST', `/profiles/${p.id}/library-image/generate?key=${enc}`), t('Image générée'));
-      if (r) {
-        close();
-        apply(r);
-      }
-    };
-    $('#imgUpload').onclick = () => $('#libImgFile').click();
-    $('#libImgFile').onchange = async (ev) => {
-      const file = ev.target.files[0];
-      ev.target.value = '';
-      if (!file) return;
-      if (file.size > 3 * 1024 * 1024) return toast(t('Image trop lourde (3 Mo max.)'), true);
-      const r = await busy($('#imgUpload'), () => api('PUT', `/profiles/${p.id}/library-image?key=${enc}`, file), t('Image enregistrée'));
-      if (r) {
-        close();
-        apply(r);
-      }
-    };
-    if ($('#imgAuto')) $('#imgAuto').onclick = async () => {
-      const r = await busy($('#imgAuto'), () => api('DELETE', `/profiles/${p.id}/library-image?key=${enc}`), t('Image automatique'));
-      if (r) {
-        close();
-        apply(r);
-      }
-    };
-    const r = await done;
-    if (r && r !== true) {
-      toast(t('Image enregistrée'));
-      apply(r);
-    }
-  };
-  draw();
+function tabHome(host, p) {
+  // Accueil des apps Jellyfin/Emby puis des apps Plex (libs.js), chacun dans son bloc.
+  host.innerHTML = `<div id="jfHomeBox"></div><div id="plexHomeBox" style="margin-top:16px"></div>
+    <div class="card" style="margin-top:16px"><div class="card-head"><div><h2>${t('Bibliothèques et rangées')}</h2><p>${t("Ordre des bibliothèques, rangées de l'accueil, images et rangées de chaque bibliothèque : onglet Bibliothèques.")}</p></div></div>
+      <a class="btn" href="${p.self ? '#/me/libraries' : `#/profiles/${p.id}/libraries`}">${icon('layers')}${t('Régler les bibliothèques')}</a></div>`;
+  jfHomeEditor(host.querySelector('#jfHomeBox'), p.id);
+  plexHomeEditor(host.querySelector('#plexHomeBox'), p.id);
 }
 
 function tabAddons(el, p) {
@@ -1208,107 +1230,9 @@ function tabAddons(el, p) {
 const TYPE_LABEL = { movie: 'Films', series: 'Séries', collection: 'Sagas', nuviocol: 'Collection' };
 const typeLabel = (type) => (TYPE_LABEL[type] ? t(TYPE_LABEL[type]) : type);
 
+// Onglet Bibliotheques : l'editeur de la page Bibliotheques (libs.js), pour ce profil.
 function tabLibraries(el, p) {
-  // Copie de travail : rien n'est envoye avant "Enregistrer".
-  let rows = p.catalogs.map((c) => ({ ...c }));
-  const original = JSON.stringify(rows.map((r) => [r.key, r.enabled, r.name]));
-  let filter = { q: '', status: 'all', source: '' };
-  const sourceOf = (r) => (r.builtin ? t('TMDB intégré') : r.type === 'nuviocol' ? t('Collections') : r.addonName);
-  const sources = [...new Set(rows.map(sourceOf))];
-
-  const dirty = () => JSON.stringify(rows.map((r) => [r.key, r.enabled, r.name])) !== original;
-  const visible = (r) =>
-    (filter.status === 'all' || (filter.status === 'on' ? r.enabled : !r.enabled)) &&
-    (!filter.source || sourceOf(r) === filter.source) &&
-    (!filter.q || `${r.name || r.defaultName} ${r.addonName}`.toLowerCase().includes(filter.q.toLowerCase()));
-  const filtered = () => filter.q || filter.status !== 'all' || filter.source;
-
-  el.innerHTML = `<div class="card">
-    <div class="card-head"><div><h2>${t('Bibliothèques')}</h2><p>${t('Catalogues affichés comme bibliothèques dans les apps, dans cet ordre. Les catalogues « recherche » servent seulement à la recherche.')}</p></div></div>
-    <div class="toolbar">
-      <input type="search" id="libSearch" placeholder="${esc(t('Rechercher…'))}">
-      <div class="segmented" id="libStatus"><button type="button" data-s="all" class="on">${t('Toutes')}</button><button type="button" data-s="on">${t('Actives')}</button><button type="button" data-s="off">${t('Inactives')}</button></div>
-      <select id="libSource" style="width:auto"><option value="">${t('Toutes les sources')}</option>${sources.map((s) => `<option>${esc(s)}</option>`).join('')}</select>
-      <span class="grow"></span>
-      <button class="btn sm" id="libAllOn">${t('Tout activer')}</button><button class="btn sm" id="libAllOff">${t('Tout désactiver')}</button>
-    </div>
-    <p class="small faint" id="libHint" style="margin:-4px 0 10px"></p>
-    <div class="list" id="libList"></div>
-    <div id="libEmpty"></div>
-  </div>
-  <div class="savebar hidden" id="libSave"><span>${t('Modifications non enregistrées')}</span><div class="row"><button class="btn ghost" id="libCancel">${t('Annuler')}</button><button class="btn primary" id="libDo">${t('Enregistrer')}</button></div></div>`;
-
-  const draw = () => {
-    const list = $('#libList');
-    const shown = rows.filter(visible);
-    list.innerHTML = shown.map((r) => `<div class="item ${r.enabled ? '' : 'off'}" data-key="${esc(r.key)}">
-        ${handleBtn(filtered())}
-        ${toggle(`data-on="${esc(r.key)}" aria-label="${esc(t('Activer'))}"`, r.enabled)}
-        <div class="body"><input class="inline-name" data-name="${esc(r.key)}" value="${esc(r.name)}" placeholder="${esc(r.defaultName)}" maxlength="60" aria-label="${esc(t('Nom affiché'))}">
-          <div class="meta"><span class="badge ${r.builtin ? 'accent' : ''}">${esc(sourceOf(r))}</span><span class="badge">${esc(typeLabel(r.type))}</span>${r.browsable ? '' : `<span class="badge warn">${t('Recherche')}</span>`}</div></div>
-      </div>`).join('');
-    $('#libEmpty').innerHTML = shown.length ? '' : `<div class="empty">${icon('layers')}<p>${t('Aucun catalogue ne correspond.')}</p></div>`;
-    $('#libHint').textContent = filtered() ? t('Retire les filtres pour réordonner par glisser-déposer.') : t("Glisse les poignées pour changer l'ordre. Clique sur un nom pour le renommer.");
-    $('#libSave').classList.toggle('hidden', !dirty());
-  };
-  draw();
-
-  sortable($('#libList'), (keys) => {
-    rows.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
-    draw();
-  });
-  $('#libList').addEventListener('change', (e) => {
-    const key = e.target.dataset.on;
-    if (key) {
-      rows.find((r) => r.key === key).enabled = e.target.checked;
-      draw();
-    }
-  });
-  $('#libList').addEventListener('input', (e) => {
-    const key = e.target.dataset.name;
-    if (key) {
-      rows.find((r) => r.key === key).name = e.target.value;
-      $('#libSave').classList.toggle('hidden', !dirty());
-    }
-  });
-  $('#libSearch').oninput = (e) => {
-    filter.q = e.target.value;
-    draw();
-  };
-  $('#libStatus').onclick = (e) => {
-    const b = e.target.closest('[data-s]');
-    if (!b) return;
-    filter.status = b.dataset.s;
-    $$('#libStatus button').forEach((x) => x.classList.toggle('on', x === b));
-    draw();
-  };
-  $('#libSource').onchange = (e) => {
-    filter.source = e.target.value;
-    draw();
-  };
-  const setAll = (v) => {
-    rows.filter(visible).forEach((r) => (r.enabled = v));
-    draw();
-  };
-  $('#libAllOn').onclick = () => setAll(true);
-  $('#libAllOff').onclick = () => setAll(false);
-  $('#libCancel').onclick = () => tabLibraries(el, state.profile);
-  $('#libDo').onclick = async (e) => {
-    const catalogs = {};
-    for (const r of rows) {
-      catalogs[r.key] = { enabled: r.enabled };
-      if (r.name.trim()) catalogs[r.key].name = r.name.trim();
-    }
-    const res = await busy(e.currentTarget, () => api('PATCH', `/profiles/${p.id}`, { catalogs, catalogOrder: rows.map((r) => r.key) }), t('Bibliothèques enregistrées'));
-    if (res) {
-      res.self = p.self;
-      state.profile = res;
-      tabLibraries(el, res);
-      const count = res.catalogs.filter((c) => c.enabled && c.browsable).length;
-      const badge = $('.tab.active .count');
-      if (badge) badge.textContent = count;
-    }
-  };
+  return librariesEditor(el, p.id);
 }
 
 function deviceRows(devices, withProfile) {
@@ -1827,7 +1751,7 @@ PAGES['settings/metadata'] = async (main) => {
         <div class="control">${toggle('name="hideUnreleased"', s.hideUnreleased)}</div></div>
       <div class="setting"><div class="text"><b>${t('Titres gardés par catalogue')}</b><span>${t("Le préchauffage charge chaque catalogue jusqu'à ce nombre de titres et les garde en base ; ceux affichés plus loin ou trouvés par une recherche s'y ajoutent. Les listes s'ouvrent tout de suite, même après un redémarrage, et se mettent à jour en arrière-plan. Rien n'est retiré de la base.")}</span></div>
         <div class="control"><input name="maxItems" type="number" min="100" max="10000" step="100" value="${s.catalogMaxItems}" style="width:100px"></div></div>
-      <div class="setting"><div class="text"><b>${t("Passer l'intro et le générique")}</b><span>${t("Boutons dans les apps Jellyfin, d'après la base communautaire TheIntroDB.")}</span></div>
+      <div class="setting"><div class="text"><b>${t("Passer l'intro et le générique")}</b><span>${t("Boutons « Passer l'intro » et « Passer le générique » dans les apps Jellyfin, Emby et Plex, d'après la base communautaire TheIntroDB.")}</span></div>
         <div class="control">${toggle('name="introSkip"', s.introSkip)}</div></div>
       <div class="row end" style="margin-top:8px">${s.tmdbApiKey ? `<button class="btn danger" type="button" id="keyDel">${t('Retirer la clé')}</button>` : ''}<button class="btn primary" type="submit">${t('Enregistrer')}</button></div>
     </form>`;
@@ -1940,7 +1864,6 @@ PAGES.collections = async (main) => {
     profiles.map((p) => `<button type="button" class="chip ${on(p) ? 'on' : ''}" data-p="${esc(p.id)}" aria-pressed="${on(p)}" ${attrs}>${esc(p.name)}</button>`).join('');
   // Dossier : image modifiable ; sous-dossiers (un par source) seulement s'il a plusieurs sources.
   const folderBlock = (c, f) => `<div class="col-folder"><div class="row"><b>${esc(f.title)}</b><span class="badge">${t(SHAPE_LABEL[f.shape] || f.shape)}</span>${f.image ? `<span class="badge accent">${t('image perso')}</span>` : ''}<span class="grow"></span><button type="button" class="btn ghost icon-only sm" data-img="${esc(f.id)}" data-col="${esc(c.id)}" title="${esc(t('Changer l\'image'))}" aria-label="${esc(t('Changer l\'image'))}">${icon('camera')}</button></div>
-    ${f.subfolders ? '' : `<p class="small faint">${t('Une seule source : ses titres sont directement dans le dossier.')}</p>`}
     <ul>${f.sources.map((src) => `<li>${f.subfolders ? `<button type="button" class="btn ghost icon-only sm" data-img="${esc(`${f.id}:${src.index}`)}" data-col="${esc(c.id)}" title="${esc(t('Changer l\'image'))}" aria-label="${esc(t('Changer l\'image'))}">${icon('camera')}</button>` : ''}<span class="badge ${src.broken || src.needsKey ? 'warn' : ''}">${esc(SOURCE_LABEL[src.provider] || src.provider)}</span><span>${esc(src.label)}</span>${src.type ? `<span class="small faint">${esc(typeLabel(src.type))}</span>` : ''}${src.needsKey ? `<span class="small faint">${t("application Trakt à configurer (Réglages → Suivi)")}</span>` : ''}${src.broken ? `<span class="small faint">${t('addon introuvable')}</span>` : ''}${src.image ? `<span class="badge accent">${t('image perso')}</span>` : ''}</li>`).join('') || `<li class="faint">${t('Aucune source')}</li>`}</ul></div>`;
   const item = (c) => {
     const sources = c.folders.reduce((n, f) => n + f.sources.length, 0);
@@ -1958,11 +1881,11 @@ PAGES.collections = async (main) => {
 
   main.innerHTML = `${head(
     t('Collections'),
-    t('Collections au format Nuvio / Xperience (fichier .json) : chacune devient une bibliothèque dans les apps, et ses dossiers des sous-dossiers. Ajoute-les une fois ici, puis choisis les profils qui les voient.'),
+    t('Collections au format Nuvio / Xperience (fichier .json) : chacune donne une ou deux bibliothèques à thème dans les apps (films, séries), et ses dossiers des collections. Ajoute-les une fois ici, puis choisis les profils qui les voient.'),
     `${list.some((c) => c.origin.kind === 'url') ? `<button class="btn" id="cRefresh">${icon('refresh')}${t('Mettre à jour')}</button>` : ''}<button class="btn primary" id="cAdd">${icon('plus')}${t('Ajouter des collections')}</button>`
   )}
     <div class="card">
-      <div class="card-head"><div><h2>${t('Bibliothèque de collections')}</h2><p>${t("Celles ajoutées par une adresse sont relues toutes les 6 h ; pour un fichier, renvoie-le pour les mettre à jour. L'ordre, le nom et l'activation se règlent ensuite dans l'onglet Bibliothèques de chaque profil.")}</p></div></div>
+      <div class="card-head"><div><h2>${t('Bibliothèque de collections')}</h2><p>${t("Celles ajoutées par une adresse sont relues toutes les 6 h ; pour un fichier, renvoie-le pour les mettre à jour. Nom, ordre et rangées de leurs bibliothèques se règlent ensuite dans la page Bibliothèques.")}</p></div></div>
       ${list.length ? `<div class="list" id="colList">${list.map(item).join('')}</div>` : `<div class="empty">${icon('layers')}<p>${t("Aucune collection pour l'instant : ajoute un fichier .json de collections.")}</p></div>`}
     </div>`;
 

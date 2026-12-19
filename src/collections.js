@@ -317,14 +317,14 @@ function sourceView(c, folderId, i, src) {
   return null;
 }
 
-/** Sources utilisables d'un dossier, sans doublons : [{ index, src, view }]. */
-function folderCatalogs(c, folderId) {
+/** Sources utilisables d'un dossier (d'un type, si donne), sans doublons : [{ index, src, view }]. */
+function folderCatalogs(c, folderId, type) {
   const f = (c.data.folders || []).find((x) => fid(x) === folderId);
   const out = [];
   const seen = new Set();
   (f?.sources || []).forEach((src, index) => {
     const view = sourceView(c, folderId, index, src);
-    if (view && !seen.has(view.key)) {
+    if (view && !seen.has(view.key) && (!type || view.type === type)) {
       seen.add(view.key);
       out.push({ index, src, view });
     }
@@ -332,7 +332,7 @@ function folderCatalogs(c, folderId) {
   return out;
 }
 
-const folderSources = (c, folderId) => folderCatalogs(c, folderId).map((x) => x.view);
+const folderSources = (c, folderId, type) => folderCatalogs(c, folderId, type).map((x) => x.view);
 
 /** Nom d'un catalogue de source (nom du manifest de l'addon de preference). */
 function catalogName(c, src) {
@@ -411,10 +411,19 @@ function addon(profile) {
   ];
 }
 
-/** Catalogue d'un dossier (sous-dossier d'une collection dans les apps). */
-function folderView(colId, folderId) {
+/**
+ * Catalogue d'un dossier (sous-dossier d'une collection dans les apps). Avec un type : seulement
+ * ses sources de ce type (rangee d'une bibliotheque a theme, voir libraries.js).
+ */
+function folderView(colId, folderId, type) {
   const c = byId(colId);
+  if (type) return { key: `colt|${colId}|${c?.rev || ''}|${folderId}|${type}`, addonUrl: ADDON_URL, type, catId: `colt:${colId}:${folderId}:${type}`, hasSkip: true };
   return { key: `colf|${colId}|${c?.rev || ''}|${folderId}`, addonUrl: ADDON_URL, type: 'movie', catId: `colf:${colId}:${folderId}`, hasSkip: true };
+}
+
+/** Dossiers d'une collection qui ont des sources de ce type : [{ id, title }]. */
+function typedFolders(c, type) {
+  return (c.data.folders || []).filter((f) => folderCatalogs(c, fid(f), type).length).map((f) => ({ id: fid(f), title: String(f.title || '') }));
 }
 
 /** Dossiers d'une collection, avec leur image. */
@@ -534,29 +543,8 @@ function warmViews(c) {
  * Contenu d'un dossier : ses sources fusionnees en alternance, sans doublons.
  * partial : une source n'a rien donne (addon qui prepare encore sa liste), a refaire bientot.
  */
-async function folderPage(c, folderId, skip) {
-  const { slice } = require('./catalog');
-  const views = folderSources(c, folderId);
-  if (!views.length) return { metas: [] };
-  const want = skip + PAGE;
-  let per = Math.ceil(want / views.length) + 10;
-  for (;;) {
-    const lists = await Promise.all(views.map((v) => slice(v, 0, per).then((r) => r.metas, () => [])));
-    const merged = [];
-    const seen = new Set();
-    const longest = Math.max(...lists.map((l) => l.length));
-    for (let i = 0; i < longest; i++) {
-      for (const l of lists) {
-        const m = l[i];
-        if (!m?.id || seen.has(m.id)) continue;
-        seen.add(m.id);
-        merged.push(m);
-      }
-    }
-    // Assez de titres, ou toutes les sources epuisees : on rend la page.
-    if (merged.length >= want || lists.every((l) => l.length < per) || per >= maxItems()) return { metas: merged.slice(skip, want), partial: lists.some((l) => !l.length) };
-    per = Math.min(maxItems(), per * 2);
-  }
+function folderPage(c, folderId, skip, type) {
+  return require('./catalog').mergeViews(folderSources(c, folderId, type), skip, { pageSize: PAGE, max: maxItems() });
 }
 
 /** Point d'entree de l'addon virtuel (appele par stremio.catalog). */
@@ -567,6 +555,8 @@ async function catalog(type, id, extra = {}) {
   if (!c) return { metas: [] };
   if (kind === 'col') return { metas: skip ? [] : await folderMetas(c) };
   if (kind === 'colf') return folderPage(c, folderId, skip);
+  // Dossier limite a un type (rangee d'une bibliotheque a theme) : index = movie | series.
+  if (kind === 'colt') return folderPage(c, folderId, skip, index === 'series' ? 'series' : 'movie');
   if (kind === 'src') {
     const src = (c.data.folders || []).find((f) => fid(f) === folderId)?.sources?.[Number(index)];
     if (src?.provider === 'tmdb') return require('./tmdb').collectionSource(src, skip);
@@ -638,4 +628,4 @@ function imageTarget(c, target) {
   return index === undefined || (list.length > 1 && list.some((x) => x.index === Number(index)));
 }
 
-module.exports = { ADDON_URL, imageTarget, list, preview, importFrom, refresh, remove, assign, start, addon, folderView, subfolders, sourceViewOf, warmViews, catalog, byId, imageOf, generationSpec };
+module.exports = { ADDON_URL, imageTarget, list, preview, importFrom, refresh, remove, assign, start, addon, folderView, typedFolders, folderMetas, subfolders, sourceViewOf, warmViews, catalog, byId, imageOf, generationSpec };

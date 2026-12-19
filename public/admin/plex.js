@@ -82,7 +82,7 @@ function accountsCard(v) {
     .join('');
   return `<div class="card" id="plexAccounts">
     <h2>${t('Comptes Plex')}</h2>
-    <p class="muted">${t('Chaque compte Plex qui a accès au serveur regarde avec un profil Stremfin. Pour donner accès à quelqu’un : dans Plex, Paramètres › Gestion des utilisateurs, partage le serveur avec lui ; il apparaît ici ensuite.')}</p>
+    <p class="muted">${t('Chaque compte Plex qui a accès au serveur regarde avec un profil Stremfin. Pour ajouter quelqu’un : crée-lui un lien d’invitation (page Profils), ou lie son compte Plex dans l’onglet Connexion de son profil.')}</p>
     ${rows || `<p class="muted">${t('Aucun compte pour l’instant.')}</p>`}
   </div>`;
 }

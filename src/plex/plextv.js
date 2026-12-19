@@ -238,6 +238,55 @@ async function removeDevice(plex, name) {
   await call('DELETE', `${BASE}/devices/${encodeURIComponent(plex.machineId)}`, { ident: serverIdent(plex, name), token: plex.serverToken, accept: 'application/xml' });
 }
 
+// --- Foyer Plex (Plex Home) ----------------------------------------------------------------------
+// Appels du proprietaire faits avec le jeton du serveur ; l'invite accepte avec son propre jeton,
+// recu par code PIN et oublie aussitot apres.
+
+const ownerOpts = (plex, name) => ({ ident: serverIdent(plex, name), token: plex.serverToken, accept: 'application/xml' });
+
+/** Membres du foyer du proprietaire. */
+async function homeUsers(plex, name) {
+  const text = await call('GET', `${BASE}/api/home/users`, ownerOpts(plex, name));
+  return xmlElements(text, 'User').map(({ attrs: a }) => ({
+    id: Number(a.id) || 0,
+    username: a.username || a.title || '',
+    title: a.title || a.username || '',
+    thumb: a.thumb || '',
+    admin: a.admin === '1',
+    restricted: a.restricted === '1'
+  }));
+}
+
+/** Invite un compte Plex existant (nom d'utilisateur ou e-mail) dans le foyer. */
+async function inviteHome(plex, name, username) {
+  await call('POST', `${BASE}/api/home/users`, { ...ownerOpts(plex, name), query: { invitedEmail: username } });
+}
+
+/** L'invite accepte l'invitation du proprietaire dans son foyer. Renvoie true si une a ete acceptee. */
+async function acceptHomeInvite(plex, name, userToken, ownerId) {
+  const opts = { ident: appIdent(plex, name), token: userToken, accept: 'application/xml' };
+  const list = xmlElements(await call('GET', `${BASE}/api/invites/requests`, opts), 'Invite').map((x) => x.attrs).filter((a) => a.home === '1');
+  const inv = list.find((a) => Number(a.id) === Number(ownerId)) || (list.length === 1 ? list[0] : null);
+  if (!inv) return false;
+  await call('PUT', `${BASE}/api/invites/requests/${encodeURIComponent(inv.id)}`, {
+    ...opts,
+    query: { friend: inv.friend === '1' ? 1 : 0, home: 1, server: inv.server === '1' ? 1 : 0 }
+  });
+  return true;
+}
+
+/** Retire un membre du foyer. */
+async function removeHomeUser(plex, name, id) {
+  await call('DELETE', `${BASE}/api/home/users/${encodeURIComponent(id)}`, ownerOpts(plex, name));
+}
+
+/** Retire du compte de l'invite l'appareil "Stremfin (liaison)" cree par le code PIN. */
+async function forgetLinkDevice(plex, name, userToken) {
+  const opts = { ident: appIdent(plex, name), token: userToken, accept: 'application/xml' };
+  const dev = xmlElements(await call('GET', `${BASE}/devices.xml`, opts), 'Device').map((x) => x.attrs).find((a) => a.clientIdentifier === plex.appClientId);
+  if (dev?.id) await call('DELETE', `${BASE}/devices/${encodeURIComponent(dev.id)}.xml`, opts);
+}
+
 // --- Presence (flux pubsub) --------------------------------------------------------------------
 
 /**
@@ -342,7 +391,7 @@ function presence(getPlex, name, onMessage) {
 
 const newMachineId = () => crypto.randomBytes(20).toString('hex');
 
-module.exports = { features,
+module.exports = { homeUsers, inviteHome, acceptHomeInvite, removeHomeUser, forgetLinkDevice, appIdent, serverIdent, features,
   PMS_VERSION,
   PlexTvError,
   redact,

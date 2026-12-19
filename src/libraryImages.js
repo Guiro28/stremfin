@@ -17,9 +17,23 @@ function entry(profile, key) {
   return profile.catalogs[key];
 }
 
-/** Supprime le fichier local d'une image (si c'en est un). */
+/** Nombre de reglages qui utilisent cette image (profils, organisation par defaut, collections). */
+function uses(url) {
+  const base = String(url).split('?')[0];
+  const s = config.get();
+  let n = 0;
+  const count = (v) => {
+    if (typeof v === 'string' && v.split('?')[0] === base) n++;
+  };
+  for (const h of [...s.profiles, s.libraryDefaults].filter(Boolean)) for (const e of Object.values(h.catalogs || {})) count(e?.image);
+  return n;
+}
+
+/** Supprime le fichier local d'une image (si c'en est un), sauf s'il sert encore ailleurs. */
 function dropFile(url) {
   if (typeof url !== 'string' || !url.startsWith(PREFIX)) return;
+  // Image du defaut recopiee dans un profil personnalise : gardee tant qu'elle sert.
+  if (uses(url) > 1) return;
   const file = path.join(DIR, path.basename(url.slice(PREFIX.length).split('?')[0]));
   try { fs.unlinkSync(file); } catch {}
 }
@@ -105,9 +119,10 @@ async function draw(view, name, poster = false) {
 }
 
 /** Genere l'image d'une bibliotheque du profil (jaquettes + nom) et la garde comme image de sa tuile. */
-async function generate(profile, view) {
+async function generate(profile, view, list = null) {
   const e = entry(profile, view.key);
-  storeFile(e, `${profile.id}-${hash(view.key)}`, await draw(view, view.name));
+  // list : liste de titres a utiliser (bibliotheque), sinon celle de la vue (catalogue).
+  storeFile(e, `${profile.id}-${hash(view.key)}`, await draw(list || view, view.name));
   if (e.card?.source) dropFile(PREFIX + e.card.source);
   delete e.card;
   config.save();
@@ -239,7 +254,7 @@ function file(name) {
 
 /** Image choisie pour une bibliotheque du profil (ou undefined). */
 function custom(profile, key) {
-  return profile?.catalogs?.[key]?.image || undefined;
+  return require('./layout').of(profile)?.catalogs?.[key]?.image || undefined;
 }
 
-module.exports = { saveFile, setUrl, clear, saveCollectionFile, setCollectionUrl, clearCollection, clearCollectionAll, file, custom, generate, autoImage, autoCollectionImage, generateCollection };
+module.exports = { storeFile, storeUrl, dropFile, saveFile, setUrl, clear, saveCollectionFile, setCollectionUrl, clearCollection, clearCollectionAll, file, custom, generate, autoImage, autoCollectionImage, generateCollection };

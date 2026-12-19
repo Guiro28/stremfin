@@ -4,6 +4,9 @@
 const ids = require('../ids');
 const config = require('../config');
 const catalog = require('../catalog');
+const libraries = require('../libraries');
+const home = require('../home');
+const noSource = require('../noSource');
 const jlib = require('../jellyfin/library');
 const playback = require('../jellyfin/playback');
 const keys = require('./keys');
@@ -51,22 +54,23 @@ function paging(req, def = DEFAULT_PAGE) {
 
 // ---- Bibliotheques ---------------------------------------------------------------------------
 
-function sectionType(view) {
-  return view.type === 'series' ? 'show' : 'movie';
-}
-
-/** Bibliotheques Plex du profil (catalogues affiches), avec leur numero stable. */
+/**
+ * Bibliotheques Plex du profil (voir src/libraries.js) : Films, Series, puis une bibliotheque a
+ * theme par collection Nuvio et par type. Chacune a des rangees (onglet Recommande) et des
+ * collections ; son contenu est l'union de ses rangees. Numero stable par profil et bibliotheque.
+ */
 function sectionsFor(profile) {
-  const hidden = new Set(profile.myMediaExcludes || []);
-  return catalog
-    .views(profile)
-    .filter((v) => !hidden.has(v.key))
-    .map((v) => ({ key: keys.keyOf(v.uuid), uuid: uuidDashed(v.uuid), type: sectionType(v), title: v.name, view: v }));
+  return libraries.visible(profile).map((lib) => {
+    const id = libraries.uuidOf(profile, lib);
+    // Version de l'image dans son adresse : une image changee dans l'admin n'attend pas la fin du cache.
+    const ts = require('crypto').createHash('sha1').update(String(lib.image || '')).digest('hex').slice(0, 8);
+    return { key: keys.keyOf(id), id, ts, uuid: uuidDashed(id), type: lib.type === 'series' ? 'show' : 'movie', title: lib.name, lib, view: libraries.libraryView(profile, lib) };
+  });
 }
 
 function sectionByKey(profile, n) {
   const uuid = keys.uuidOf(n);
-  return uuid ? sectionsFor(profile).find((s) => s.view.uuid === uuid) || null : null;
+  return uuid ? sectionsFor(profile).find((s) => s.id === uuid) || null : null;
 }
 
 function sectionDir(s) {
@@ -74,11 +78,11 @@ function sectionDir(s) {
   const show = s.type === 'show';
   return {
     allowSync: false,
-    art: `/library/sections/${s.key}/art/1`,
-    composite: `/library/sections/${s.key}/composite/1`,
+    art: `/library/sections/${s.key}/art/${s.ts || 1}`,
+    composite: `/library/sections/${s.key}/composite/${s.ts || 1}`,
     filters: true,
     refreshing: false,
-    thumb: `/library/sections/${s.key}/thumb/1`,
+    thumb: `/library/sections/${s.key}/thumb/${s.ts || 1}`,
     key: String(s.key),
     type: s.type,
     title: s.title,
@@ -113,8 +117,10 @@ function tags(list, mapper = (x) => ({ tag: x })) {
 
 /** Medias d'un film ou episode (une entree par version : les apps proposent le choix). */
 function mediaOf(d, sources) {
-  const dur = d.RunTimeTicks ? Math.round(d.RunTimeTicks / TICKS_PER_MS) : undefined;
+  const itemDur = d.RunTimeTicks ? Math.round(d.RunTimeTicks / TICKS_PER_MS) : undefined;
   return (sources || []).map((s, i) => {
+    // Clip "aucune source" : sa propre duree (quelques secondes), pas celle du film.
+    const dur = noSource.isClip(s.Id) && s.RunTimeTicks ? Math.round(s.RunTimeTicks / TICKS_PER_MS) : itemDur;
     const n = keys.keyOf(s.Id);
     const container = s.Container || 'mkv';
     const streams = s.MediaStreams || [];
@@ -277,10 +283,18 @@ function toMeta(d, opts = {}) {
   return m;
 }
 
-/** Plusieurs fiches (listes) : versions factices pour que les apps sachent qu'elles se lisent. */
+/** Collection (saga, dossier) : jamais montree aux apps Plex. */
+function isCollection(d) {
+  return !PLEX_TYPE[d.Type] && (d.IsFolder || d.Type === 'BoxSet' || d.Type === 'Folder' || d.Type === 'CollectionFolder');
+}
+
+/**
+ * Plusieurs fiches (listes) : versions factices pour que les apps sachent qu'elles se lisent.
+ * Les collections sont retirees.
+ */
 function toMetas(profile, items, opts = {}) {
   return items
-    .filter(Boolean)
+    .filter((d) => d && !isCollection(d))
     .map((d) => toMeta(d, { ...opts, sources: d.Type === 'Movie' || d.Type === 'Episode' ? playback.qualitySources(profile, d.Id).slice(0, 1) : undefined }))
     .filter(Boolean);
 }
@@ -318,7 +332,8 @@ async function personList(req, res, n, type, section) {
   const e = uuid && ids.get(uuid);
   if (!e || e.kind !== 'person') return send(req, res, { identifier: LIB_ID, Metadata: [] });
   const { metas } = await require('../tmdb').personCredits(e.data.name).catch(() => ({ metas: [] }));
-  let items = jlib.metasToDtos(req.profile, (metas || []).filter((m) => !type || (type === 'Series' ? m.type === 'series' : m.type === 'movie')));
+  const wanted = (metas || []).filter((m) => !type || (type === 'Series' ? m.type === 'series' : m.type === 'movie'));
+  let items = jlib.metasToDtos(req.profile, await jlib.keepReleased(req.profile, wanted));
   items = items.filter(Boolean);
   const { start, limit } = paging(req, 0);
   const page = limit ? items.slice(start, start + limit) : items.slice(start);
@@ -334,20 +349,20 @@ function playedFilter(req) {
 async function sectionItems(req, res, section) {
   const p = req.profile;
   const { start, limit } = paging(req);
-  const { items, total } = await jlib.children(p, section.view.uuid, { start, limit: limit || DEFAULT_PAGE, genre: genreOf(section, req), sort: sortOf(req) });
+  const { items, total } = await jlib.viewItems(p, section.view, { start, limit: limit || DEFAULT_PAGE, genre: genreOf(section, req), sort: sortOf(req) });
   await jlib.withSeriesCounts(p, items);
   const f = playedFilter(req);
   const shown = f ? items.filter(f) : items;
   send(req, res, {
     allowSync: false,
-    art: `/library/sections/${section.key}/art/1`,
+    art: `/library/sections/${section.key}/art/${section.ts || 1}`,
     identifier: LIB_ID,
     librarySectionID: section.key,
     librarySectionTitle: section.title,
     librarySectionUUID: section.uuid,
     mediaTagPrefix: '/system/bundle/media/flags/',
     mediaTagVersion: 1700000000,
-    thumb: `/library/sections/${section.key}/thumb/1`,
+    thumb: `/library/sections/${section.key}/thumb/${section.ts || 1}`,
     title1: section.title,
     title2: 'All',
     viewGroup: section.type,
@@ -355,6 +370,65 @@ async function sectionItems(req, res, section) {
     offset: start,
     Metadata: toMetas(p, shown, { section })
   });
+}
+
+// ---- Collections -----------------------------------------------------------------------------
+
+/** Collection au format Plex (rangee d'une bibliotheque, dossier de collection Nuvio, saga). */
+function collectionMeta(c, section, index) {
+  const n = keys.keyOf(c.uuid);
+  const now = Math.floor(Date.now() / 1000);
+  const m = {
+    ratingKey: String(n),
+    key: `/library/collections/${n}/children`,
+    guid: `collection://${c.uuid}`,
+    type: 'collection',
+    subtype: section?.type || (c.type === 'series' ? 'show' : 'movie'),
+    title: c.name,
+    titleSort: c.name,
+    summary: c.summary || '',
+    index,
+    smart: '1',
+    addedAt: now - 86400,
+    updatedAt: now,
+    ...sectionAttrs(section)
+  };
+  if (c.poster) m.thumb = `/library/metadata/${n}/thumb/${stamp(require('crypto').createHash('md5').update(c.poster).digest('hex'))}`;
+  if (c.background || c.poster) m.art = `/library/metadata/${n}/art/${stamp(require('crypto').createHash('md5').update(c.background || c.poster).digest('hex'))}`;
+  if (Number.isFinite(c.count)) m.childCount = c.count;
+  if (m.thumb || m.art) {
+    m.Image = [];
+    if (m.thumb) m.Image.push({ alt: c.name, type: 'coverPoster', url: m.thumb });
+    if (m.art) m.Image.push({ alt: c.name, type: 'background', url: m.art });
+  }
+  m._el = 'Directory';
+  return m;
+}
+
+/** Collection d'un identifiant (rangee "libcol" ou saga TMDB), avec sa bibliotheque. */
+function collectionOf(profile, entry) {
+  if (!entry) return null;
+  const sections = sectionsFor(profile);
+  if (entry.kind === 'libcol') {
+    const section = sections.find((s) => s.lib.id === entry.data.libId) || null;
+    return { c: { uuid: entry.uuid, name: entry.data.name, type: entry.data.type, poster: entry.data.poster, background: entry.data.background }, section };
+  }
+  if (entry.kind === 'collection') {
+    const section = sections.find((s) => s.lib.main && s.type === 'movie') || null;
+    return { c: { uuid: entry.uuid, name: entry.data.name, type: 'movie', poster: entry.data.poster, background: entry.data.background, summary: entry.data.overview || entry.data.description }, section };
+  }
+  return null;
+}
+
+/** Titres d'une collection, presentes dans une bibliotheque (filtre collection=<n> de /all). */
+async function collectionList(req, res, n, section) {
+  const p = req.profile;
+  const uuid = keys.uuidOf(String(n).split(',')[0]);
+  if (!uuid || !ids.get(uuid)) return send(req, res, { identifier: LIB_ID, Metadata: [] });
+  const { start, limit } = paging(req);
+  const { items, total } = await jlib.children(p, uuid, { start, limit: limit || DEFAULT_PAGE });
+  await jlib.withSeriesCounts(p, items);
+  send(req, res, { identifier: LIB_ID, librarySectionID: section.key, title1: section.title, title2: ids.get(uuid).data.name, viewGroup: section.type, offset: start, totalSize: total ?? start + items.length, Metadata: toMetas(p, items, { section }) });
 }
 
 /** Bibliotheque d'un element (pour les attributs librarySection*), si on la retrouve. */
@@ -374,7 +448,7 @@ async function continueItems(profile, limit = 20) {
   return out.slice(0, limit);
 }
 
-function hub({ key, hubKey, title, type, id, items, more = true, context, size }) {
+function hub({ key, hubKey, title, type, id, items, more = true, context, size, style = 'shelf' }) {
   return {
     hubKey,
     key,
@@ -384,7 +458,7 @@ function hub({ key, hubKey, title, type, id, items, more = true, context, size }
     context: context || `hub.${id}`,
     size: size ?? items.length,
     more,
-    style: 'shelf',
+    style,
     promoted: true,
     Metadata: items
   };
@@ -393,10 +467,33 @@ function hub({ key, hubKey, title, type, id, items, more = true, context, size }
 async function homeHubs(req, count = 12) {
   const p = req.profile;
   const out = [];
-  const cont = await continueItems(p, count);
-  out.push(hub({ key: '/hubs/home/continueWatching', title: t().continue, type: 'mixed', id: 'home.continue', items: toMetas(p, cont), more: false }));
-  for (const s of sectionsFor(p)) {
-    const { items } = await jlib.children(p, s.view.uuid, { start: 0, limit: count }).catch(() => ({ items: [] }));
+  // Rangees reglees (accueil par defaut ou celui du profil, voir src/home.js), chargees en
+  // parallele avec la meme limite de temps : une rangee encore froide apparait a l'ouverture suivante.
+  const specs = await inTime(home.hubsFor(p), ROW_BUDGET_MS).then((x) => x || home.hubsFor({ ...p, plexHome: { rows: home.rowsOf(p).filter((r) => r.type !== 'because') } }));
+  const loaded = await Promise.all(
+    specs.map(async (h) => {
+      if (h.special === 'continue') return { h, hubs: [hub({ key: '/hubs/home/continueWatching', title: h.title, type: 'mixed', id: 'home.continue', items: toMetas(p, await continueItems(p, count)), more: false, style: h.style })] };
+      if (h.special === 'libraries') return { h, hubs: await libraryHubs(p, count) };
+      const r = await inTime(h.load(0, count).catch(() => null));
+      const items = r?.items || [];
+      if (!items.length) return { h, hubs: [] };
+      await jlib.withSeriesCounts(p, items);
+      const section = h.lib ? sectionsFor(p).find((s) => s.lib.key === h.lib.key) : undefined;
+      return { h, hubs: [hub({ key: `/hubs/stremfin/${encodeURIComponent(h.id)}`, title: h.title, type: h.type, id: `home.stremfin.${h.id}`, context: 'hub.home.stremfin', items: toMetas(p, items, { section }), size: items.length, more: (r.total ?? 0) > items.length, style: h.style })] };
+    })
+  );
+  for (const x of loaded) out.push(...x.hubs);
+  return out;
+}
+
+/** Une rangee par bibliotheque (celles dont la rangee d'accueil est active, admin ou app). */
+async function libraryHubs(p, count) {
+  const out = [];
+  const sections = sectionsFor(p).filter((s) => s.lib.latest !== false);
+  const loaded = await Promise.all(sections.map((s) => inTime(jlib.viewItems(p, s.view, { start: 0, limit: count }).catch(() => ({ items: [] })))));
+  for (const [i, s] of sections.entries()) {
+    const items = loaded[i]?.items;
+    if (!items?.length) continue;
     await jlib.withSeriesCounts(p, items);
     out.push(
       hub({
@@ -413,14 +510,44 @@ async function homeHubs(req, count = 12) {
   return out;
 }
 
+// Temps maximal pour une rangee : une liste encore froide (juste apres un demarrage) est laissee de
+// cote pour cet affichage, continue de se charger, et apparait au suivant. Les apps abandonnent
+// (et tournent en rond) si la reponse tarde trop.
+const ROW_BUDGET_MS = 4000;
+const inTime = (promise, ms = ROW_BUDGET_MS) => Promise.race([promise, new Promise((r) => setTimeout(() => r(null), ms))]);
+
+/** Onglet Recommande : "Reprendre", puis une rangee par source de la bibliotheque (comme Ether). */
 async function sectionHubs(req, section, count = 12) {
   const p = req.profile;
-  const { items } = await jlib.children(p, section.view.uuid, { start: 0, limit: count });
-  await jlib.withSeriesCounts(p, items);
   const out = [];
-  const cont = (await continueItems(p, count)).filter((d) => (section.type === 'show' ? d.Type === 'Episode' : d.Type === 'Movie'));
-  if (cont.length) out.push(hub({ key: `/hubs/sections/${section.key}/continueWatching/items`, title: t().continue, type: section.type === 'show' ? 'episode' : 'movie', id: `${section.type === 'show' ? 'tv' : 'movie'}.inprogress.${section.key}`, items: toMetas(p, cont), more: false }));
-  out.push(hub({ key: `/library/sections/${section.key}/all`, title: t().popular(section.title), type: section.type, id: `${section.type === 'show' ? 'tv' : 'movie'}.popular.${section.key}`, items: toMetas(p, items, { section }) }));
+  // Comme Ether : pas de "Reprendre" dans une bibliotheque (il est sur l'accueil), seulement ses rangees.
+  const rows = await Promise.all(
+    section.lib.rows.map((row) =>
+      inTime(
+        (async () => {
+          const { items } = await jlib.viewItems(p, row.view, { start: 0, limit: count }).catch(() => ({ items: [] }));
+          await jlib.withSeriesCounts(p, items);
+          return { row, items };
+        })()
+      )
+    )
+  );
+  for (const { row, items } of rows.filter(Boolean)) {
+    const metas = toMetas(p, items, { section });
+    if (!metas.length) continue;
+    const n = keys.keyOf(libraries.rowUuid(p, section.lib, row));
+    // Comme Ether : "Tout voir" ouvre la bibliotheque filtree sur la collection de la rangee.
+    const h = hub({
+      key: `/library/sections/${section.key}/all?collection=${n}`,
+      title: row.name,
+      type: section.type,
+      id: `stremfin.row.${section.key}.${n}`,
+      context: `hub.${section.type}.collection`,
+      items: metas
+    });
+    delete h.promoted;
+    out.push(h);
+  }
   return out;
 }
 
@@ -500,7 +627,9 @@ function routes(app) {
             feature('promoted', '/hubs/promoted'),
             feature('imagetranscoder', '/photo/:/transcode')
           ]
-        }
+        },
+        // TV en direct : fournisseur de guide, si le profil a des chaines (voir livetv.js).
+        ...(require('./livetv').enabledFor(req.profile) ? [require('./livetv').provider(req)] : [])
       ]
     });
   });
@@ -514,7 +643,7 @@ function routes(app) {
     if (!s) return notFound(res);
     send(req, res, {
       allowSync: false,
-      art: `/library/sections/${s.key}/art/1`,
+      art: `/library/sections/${s.key}/art/${s.ts || 1}`,
       content: 'secondary',
       identifier: LIB_ID,
       librarySectionID: s.key,
@@ -526,6 +655,7 @@ function routes(app) {
         { key: 'unwatched', title: 'Unplayed' },
         { key: 'newest', title: 'Recently Released' },
         { key: 'recentlyAdded', title: 'Recently Added' },
+        { key: 'collection', title: 'By Collection', secondary: true },
         { key: 'genre', title: 'By Genre', secondary: true }
       ]
     });
@@ -537,6 +667,9 @@ function routes(app) {
     // Filtre par personne (acteur, realisateur, scenariste) : sa filmographie, de ce type.
     const who = qp(req, 'actor') || qp(req, 'director') || qp(req, 'writer');
     if (who) return personList(req, res, who, s.type === 'show' ? 'Series' : 'Movie', s);
+    // Filtre par collection : ses titres.
+    const col = qp(req, 'collection');
+    if (col) return collectionList(req, res, col, s);
     const sub = req.path.split('/').pop();
     if (sub === 'unwatched') req.query.unwatched = '1';
     if (sub === 'newest' || sub === 'recentlyAdded') req.query.sort = req.query.sort || 'originallyAvailableAt:desc';
@@ -580,7 +713,46 @@ function routes(app) {
       ]
     })
   );
-  app.get(['/library/sections/:n/filters', '/library/sections/:n/firstCharacter', '/library/sections/:n/collections', '/library/sections/:n/categories'], (req, res) => send(req, res, { Directory: [] }));
+  // Collections d'une bibliotheque (onglet Collections) : dossiers, puis sagas pour Films.
+  app.get('/library/sections/:n/collections', wrap(async (req, res) => {
+    const s = sectionByKey(req.profile, req.params.n);
+    if (!s) return notFound(res);
+    const { start, limit } = paging(req);
+    const { items, total } = await libraries.collectionsOf(req.profile, s.lib, { start, limit: limit || DEFAULT_PAGE });
+    send(req, res, { allowSync: false, identifier: LIB_ID, librarySectionID: s.key, librarySectionTitle: s.title, librarySectionUUID: s.uuid, title1: s.title, title2: 'Collections', viewGroup: 'collection', offset: start, totalSize: total, Metadata: items.map((c, i) => collectionMeta(c, s, start + i)) });
+  }));
+  // "Par collection" : la liste des collections, chacune filtrant la bibliotheque.
+  app.get('/library/sections/:n/collection', wrap(async (req, res) => {
+    const s = sectionByKey(req.profile, req.params.n);
+    if (!s) return notFound(res);
+    const { items } = await libraries.collectionsOf(req.profile, s.lib, { start: 0, limit: 300 });
+    send(req, res, {
+      allowSync: false,
+      content: 'secondary',
+      identifier: LIB_ID,
+      librarySectionID: s.key,
+      title1: s.title,
+      title2: 'By Collection',
+      viewGroup: 'secondary',
+      Directory: items.map((c) => ({ fastKey: `/library/sections/${s.key}/all?collection=${keys.keyOf(c.uuid)}`, key: String(keys.keyOf(c.uuid)), title: c.name, type: 'collection' }))
+    });
+  }));
+  app.get('/library/sections/:n/filters', (req, res) => {
+    const s = sectionByKey(req.profile, req.params.n);
+    if (!s) return notFound(res);
+    const list = [{ filter: 'collection', filterType: 'string', key: `/library/sections/${s.key}/collection`, title: 'Collection', type: 'filter' }];
+    if (s.view.genres?.length) list.unshift({ filter: 'genre', filterType: 'string', key: `/library/sections/${s.key}/genre`, title: 'Genre', type: 'filter' });
+    send(req, res, { Directory: list });
+  });
+  app.get(['/library/sections/:n/firstCharacter', '/library/sections/:n/categories'], (req, res) => send(req, res, { Directory: [] }));
+
+  // Fiche d'une collection.
+  app.get('/library/collections/:n', wrap(async (req, res) => {
+    const uuid = keys.uuidOf(req.params.n);
+    const found = uuid && collectionOf(req.profile, ids.get(uuid));
+    if (!found) return notFound(res);
+    send(req, res, { allowSync: false, identifier: LIB_ID, librarySectionID: found.section?.key, librarySectionTitle: found.section?.title, Metadata: [collectionMeta(found.c, found.section, 0)] });
+  }));
   app.get('/library/sections/:n/prefs', (req, res) => send(req, res, { Setting: [] }));
 
   // Images d'une bibliotheque : celle de la vue Stremfin (tuile "Mes medias").
@@ -597,6 +769,9 @@ function routes(app) {
   app.get('/library/metadata/:n', wrap(async (req, res) => {
     const uuid = keys.uuidOf(req.params.n);
     const p = req.profile;
+    // Collection (rangee, dossier, saga) : sa fiche de collection.
+    const col = uuid && collectionOf(p, ids.get(uuid));
+    if (col) return send(req, res, { allowSync: false, identifier: LIB_ID, librarySectionID: col.section?.key, librarySectionTitle: col.section?.title, Metadata: [collectionMeta(col.c, col.section, 0)] });
     const d = uuid && (await jlib.itemDto(p, uuid));
     if (!d) return notFound(res);
     const entry = ids.get(uuid);
@@ -606,6 +781,16 @@ function routes(app) {
     // Ordre des versions retenu : l'app designe ensuite la sienne par son rang (mediaIndex).
     if (sources) require('./playback').rememberVersions(p, d.Id, sources);
     const m = toMeta(d, { full: true, section: sectionOf(p, entry), sources });
+    // Film d'une saga TMDB : balise Collection (lien vers la saga, collection de Films).
+    if (d.Type === 'Movie' && entry?.data?.sid) {
+      const full = await jlib.metaFor(p, 'movie', entry.data.sid).catch(() => null);
+      const c = full?.collection;
+      if (c?.id) {
+        const [saga] = jlib.registerMetas([{ id: `tmdbcol:${c.id}`, type: 'collection', name: c.name, poster: c.poster, background: c.background }]);
+        const films = sectionsFor(p).find((x) => x.lib.main && x.type === 'movie');
+        if (saga) m.Collection = [{ id: keys.keyOf(saga.uuid), tag: c.name, key: `/library/collections/${keys.keyOf(saga.uuid)}/children`, filter: films ? `collection=${keys.keyOf(saga.uuid)}` : undefined }];
+      }
+    }
     if (playable) {
       const pb = require('./playback');
       const [markers] = await Promise.all([pb.markersOf(d.Id).catch(() => []), m.Media?.length ? pb.fillStreams(p, d, m.Media, sources).catch(() => {}) : null]);
@@ -623,8 +808,9 @@ function routes(app) {
     const { start, limit } = paging(req, 0);
     const { items, total } = await jlib.children(p, uuid, { start, limit: limit || undefined });
     await jlib.withSeriesCounts(p, items);
-    const parent = await jlib.itemDto(p, uuid);
-    const pm = parent ? toMeta(parent, {}) : {};
+    const col = collectionOf(p, entry);
+    const parent = col ? null : await jlib.itemDto(p, uuid);
+    const pm = col ? collectionMeta(col.c, col.section, 0) : parent ? toMeta(parent, {}) : {};
     const mc = {
       allowSync: false,
       art: pm.art,
@@ -636,8 +822,8 @@ function routes(app) {
       thumb: pm.thumb,
       totalSize: total ?? items.length,
       offset: start,
-      viewGroup: entry.kind === 'series' ? 'season' : entry.kind === 'season' ? 'episode' : 'movie',
-      Metadata: toMetas(p, items, { section: sectionOf(p, entry) })
+      viewGroup: entry.kind === 'series' ? 'season' : entry.kind === 'season' ? 'episode' : col?.section?.type || 'movie',
+      Metadata: toMetas(p, items, { section: col ? col.section : sectionOf(p, entry) })
     };
     if (entry.kind === 'series') {
       Object.assign(mc, { parentTitle: pm.title, parentYear: pm.year, summary: pm.summary, title2: pm.title, leafCount: pm.leafCount, viewedLeafCount: pm.viewedLeafCount });
@@ -698,6 +884,17 @@ function routes(app) {
     const count = Math.min(int(qp(req, 'count'), 12), 50);
     send(req, res, { allowSync: false, identifier: LIB_ID, Hub: await homeHubs(req, count) });
   }));
+  // "Tout voir" d'une rangee de l'accueil (src/home.js), pagine.
+  app.get(['/hubs/stremfin/:id', '/hubs/stremfin/:id/items'], wrap(async (req, res) => {
+    const p = req.profile;
+    const h = (await home.hubsFor(p)).find((x) => x.id === req.params.id && x.load);
+    if (!h) return notFound(res);
+    const { start, limit } = paging(req, 50);
+    const r = await h.load(start, limit || 50).catch(() => ({ items: [] }));
+    await jlib.withSeriesCounts(p, r.items);
+    const section = h.lib ? sectionsFor(p).find((s) => s.lib.key === h.lib.key) : undefined;
+    send(req, res, { identifier: LIB_ID, title1: h.title, offset: start, totalSize: r.total ?? start + r.items.length, Metadata: toMetas(p, r.items, { section }) });
+  }));
   const continueRoute = wrap(async (req, res) => {
     const { start, limit } = paging(req, 20);
     const items = await continueItems(req.profile, start + (limit || 20));
@@ -710,13 +907,13 @@ function routes(app) {
     const type = qp(req, 'type') === '2' ? 'show' : 'movie';
     const s = sectionsFor(req.profile).find((x) => x.type === type);
     if (!s) return send(req, res, { Metadata: [] });
-    const { items } = await jlib.children(req.profile, s.view.uuid, { start: 0, limit: Math.min(int(qp(req, 'count'), 20), 50) });
+    const { items } = await jlib.viewItems(req.profile, s.view, { start: 0, limit: Math.min(int(qp(req, 'count'), 20), 50) });
     send(req, res, { Metadata: toMetas(req.profile, items, { section: s }) });
   }));
   app.get('/library/recentlyAdded', wrap(async (req, res) => {
     const out = [];
     for (const s of sectionsFor(req.profile).slice(0, 4)) {
-      const { items } = await jlib.children(req.profile, s.view.uuid, { start: 0, limit: 10 }).catch(() => ({ items: [] }));
+      const { items } = await jlib.viewItems(req.profile, s.view, { start: 0, limit: 10 }).catch(() => ({ items: [] }));
       out.push(...toMetas(req.profile, items, { section: s }));
     }
     send(req, res, { Metadata: out });
@@ -724,7 +921,7 @@ function routes(app) {
   app.get(['/hubs/sections/:n', '/hubs/sections/:n/promoted'], wrap(async (req, res) => {
     const s = sectionByKey(req.profile, req.params.n);
     if (!s) return notFound(res);
-    send(req, res, { allowSync: false, identifier: LIB_ID, librarySectionID: s.key, librarySectionTitle: s.title, Hub: await sectionHubs(req, s, Math.min(int(qp(req, 'count'), 12), 50)) });
+    send(req, res, { allowSync: false, identifier: LIB_ID, librarySectionID: s.key, librarySectionTitle: s.title, librarySectionUUID: s.uuid, Hub: await sectionHubs(req, s, Math.min(int(qp(req, 'count'), 12), 50)) });
   }));
   // Apps TV qui demandent les rangees d'une bibliotheque par son seul numero (/4?libraryHubsOnly=1).
   app.get(/^\/(\d+)$/, wrap(async (req, res) => {

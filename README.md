@@ -21,7 +21,7 @@ App Jellyfin  ──►  Stremfin (API Jellyfin)  ──►  addons Stremio (cat
 | --- | --- |
 | Bibliothèques (« Films », « Séries ») | Catalogues de tes addons (activables, renommables, ordonnables) |
 | Rangées « Derniers ajouts » de l'accueil | Première page de chaque catalogue |
-| Fiche film / série, saisons, épisodes | Ressource `meta` (Cinemeta, TMDB…) |
+| Fiche film / série, saisons, épisodes | TMDB intégré, sinon ressource `meta` d'un addon |
 | Choix de version à la lecture | Toutes les sources `stream`, langues préférées en premier |
 | Sous-titres externes | Ressource `subtitles` (OpenSubtitles…) |
 | Recherche, genres | Catalogues avec `search` / `genre` |
@@ -37,11 +37,11 @@ l'admin ou via `TMDB_API_KEY` :
 - **Fiches dans ta langue** pour tous les identifiants `tt…` et `tmdb:…`, quel que soit
   l'addon d'origine : titre, résumé, accroche, logo, classification (TP, 12, 16…),
   studios, bande-annonce, casting avec photos, et saisons/épisodes traduits.
-- **Traduction en arrière-plan** des éléments venant d'addons en anglais (ex. Cinemeta).
+- **Traduction en arrière-plan** des éléments venant d'addons en anglais.
 - **Catalogues intégrés** : Tendances, Populaires, Les mieux notés, Au cinéma / En cours
   de diffusion, filtrables par genre.
 - **Sagas** : collections TMDB (Marvel, Dune, Le Seigneur des anneaux…) déduites des films
-  populaires, chacune ouverte comme un dossier avec les films dans l'ordre.
+  populaires : des collections de la bibliothèque Films, avec les films dans l'ordre.
 - **Similaires** sur chaque fiche.
 
 Les addons de sources reçoivent automatiquement l'identifiant qu'ils comprennent (IMDb
@@ -50,7 +50,11 @@ Les addons de sources reçoivent automatiquement l'identifiant qu'ils comprennen
 Option du profil **« Masquer ce qui n'est pas encore sorti en VOD, DVD ou à la TV »** :
 un film n'apparaît que si TMDB connaît une sortie numérique, physique ou TV déjà passée
 (ou, à défaut, une sortie en salle de plus de 6 mois) ; une série, que si sa diffusion a
-commencé. S'applique aux bibliothèques, à la recherche, aux sagas et aux Similaires.
+commencé ; un épisode, que s'il est déjà diffusé (même si « Afficher les épisodes à venir » est
+coché). L'option vaut pour tout le profil, dans les apps Jellyfin, Emby et Plex : bibliothèques
+et leurs rangées, collections et sagas, recherche, Similaires, accueil (rangées des
+bibliothèques, Top 10, listes TMDB, « Peu de temps ? », bandeau Spotlight du client web) et
+filmographie d'un acteur.
 
 ### Versions : par qualité ou par release
 
@@ -102,7 +106,11 @@ sous-titres et sous-titres au lancement : *Par défaut* (pistes forcées ou marq
 Les timestamps viennent de [TheIntroDB](https://theintrodb.org) (base communautaire,
 sans clé) et sont exposés comme *media segments* Jellyfin : les apps compatibles (web,
 Android TV récentes…) affichent « Passer le générique » et, à la fin d'un épisode,
-« Épisode suivant ». Désactivable dans les réglages du serveur.
+« Épisode suivant ». Les apps Emby les reçoivent comme chapitres (IntroStart / IntroEnd /
+CreditsStart), les apps Plex comme marqueurs d'intro et de générique (fiche et file de
+lecture) : elles affichent « Passer l'intro » et « Passer le générique », ou passent tout
+seules selon leur propre réglage (Paramètres → Lecture). Désactivable dans les réglages du
+serveur (*Métadonnées*).
 
 Pour aller vite, tout est mis en cache (SQLite + mémoire) : un écran déjà vu s'affiche sans
 attendre les addons, et les sources sont cherchées **dès l'ouverture de la fiche**. Quand
@@ -125,7 +133,9 @@ npm start
 - Quick Connect : `http://localhost:8096/pin`
 
 Au premier lancement, ouvre la racine du serveur dans un navigateur : l'interface demande
-de créer le compte administrateur. Un profil « Moi » est créé avec Cinemeta.
+de créer le compte administrateur. Un profil « Moi » est créé, sans addon : les fiches, les
+catalogues et la traduction viennent de l'intégration TMDB (clé dans les *Réglages*), et les
+addons que tu ajoutes servent surtout aux sources.
 
 ## Déployer (Docker + WARP)
 
@@ -191,8 +201,25 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
 - **Profils** (un onglet par sujet) : *Connexion*, *Préférences* (langues, qualité,
   versions proposées, vus masqués, seulement ce qui est sorti, CSS du client web), *Accueil*, *Addons* (choix dans la bibliothèque,
   activation, ordre, catalogues affichés ou masqués, copie depuis un autre profil ; le mode de
-  connexion se règle seulement sur la page *Addons*), *Bibliothèques* (activation,
-  renommage, ordre), *Appareils*.
+  connexion se règle seulement sur la page *Addons*), *Bibliothèques* (comme la page
+  *Bibliothèques*, pour ce profil seulement), *Appareils*.
+- **Bibliothèques** (page du menu) : l'**organisation par défaut**, suivie par tous les profils
+  qui ne l'ont pas personnalisée. Un profil la personnalise depuis son espace (onglet
+  *Bibliothèques*) ou en changeant l'ordre ou la visibilité dans une app Jellyfin ou Emby :
+  il garde alors sa propre organisation, jusqu'au bouton « Revenir à l'organisation par
+  défaut » (dans son onglet, ou dans la liste des profils en bas de la page). Le défaut couvre
+  les sources de tous les profils ; chacun n'en voit que les siennes. On y règle les
+  bibliothèques telles que les voient les apps Jellyfin, Emby et Plex, dans leur ordre
+  (glisser-déposer). Pour chacune :
+  nom dans les apps, visible ou non, rangée sur l'accueil, image (générée, envoyée ou par
+  adresse), sagas pour Films, et ses rangées (ordre, nom, masquées ; pour Films et Séries,
+  masquer une rangée désactive aussi son catalogue pour la recherche). Les catalogues qui ne
+  servent qu'à la recherche s'activent à part.
+- **Invitations** (page *Profils*) : lien à usage unique (1, 7 ou 30 jours, révocable), avec
+  un profil modèle facultatif. La personne crée elle-même son profil (nom + mot de passe) sur
+  la page `/invite/…`, utilisable dans les apps Jellyfin, Emby et Plex ; si les apps Plex sont
+  actives, elle lie aussi son compte Plex sur la même page. Seule l'empreinte du lien est
+  gardée.
 - **Addons** : bibliothèque d'addons du serveur, reprise de Nuvio Manager. Chaque addon est
   ajouté une fois (URL du manifest, nom facultatif), avec les profils qui l'utilisent ; on
   l'attribue à un ou plusieurs profils, ou plusieurs addons d'un coup à un profil (dans l'ordre
@@ -243,38 +270,53 @@ chargement de la page ou au retour sur l'onglet. Les apps natives n'utilisent pa
 
 ## Mes médias, collections et accueil
 
-- **Mes médias** : Films, Séries TV, Films d'animation, Séries d'animation (et en option
-  Animés, Documentaires, Séries documentaires, Jeunesse), triables dans l'app par nom,
-  date ou note. Leur rangée « ajouts récents » montre les dernières sorties.
+- **Bibliothèques**, les mêmes dans les apps Jellyfin, Emby et Plex, sur le modèle d'Ether :
+  - **Films** et **Séries** : les titres des catalogues actifs du profil (Films, Séries TV,
+    Films d'animation, Séries d'animation, et en option Animés, Documentaires, Jeunesse,
+    catalogues d'addons), réunis sans doublons ; chaque catalogue est une rangée ;
+  - une **bibliothèque à thème** par collection et par type (« Streaming · Films »,
+    « Streaming · Séries ») : chaque dossier de la collection (Netflix, Action…) est une
+    rangée et une **collection**, limitée aux films ou aux séries ;
+  - **collections** : celles de la bibliothèque à thème ; dans Films et Séries, tous les
+    dossiers de ce type, et dans Films les **sagas** TMDB, dans l'ordre de sortie ;
+  - apps Jellyfin et Emby : onglet *Collections* des bibliothèques de films, onglet
+    *Réseaux TV* des bibliothèques de séries. Rangée « ajouts récents » : les premiers titres
+    de la bibliothèque ;
+  - **TV en direct** et **Replay** (sources IPTV, apps Jellyfin et Emby) sont aussi dans la
+    liste : on peut les masquer, les renommer, les placer dans l'ordre et leur donner une
+    image (bouton appareil photo) ;
+  - tout se règle dans la page *Bibliothèques* (organisation par défaut) ou par profil dans
+    son espace ; l'ordre et le masquage choisis dans une app Jellyfin ou Emby
+    (*Paramètres › Accueil*) y sont repris, pour ce profil.
 - **Collections** (page *Collections*) : un fichier `.json` de collections au format
   Nuvio / Xperience (envoyé, ou lu à une adresse) et l'adresse des addons qu'il utilise (ses
   sources ne donnent souvent que l'id de l'addon). On coche les collections du fichier à
   ajouter à la bibliothèque du serveur, puis les profils Stremfin qui les voient, comme pour
   des addons. Les adresses d'addons (qui peuvent contenir un jeton) restent dans
   `data/config.json` et ne sont jamais réaffichées en entier. Dans les apps :
-  - chaque collection devient une **bibliothèque** (image de fond de la collection ;
-    une collection épinglée passe en tête tant que le profil ne l'a pas placée) ;
-  - ses dossiers deviennent des **sous-dossiers** (couverture, fond et logo de la collection) ;
-  - GIF animé d'un dossier (`focusGifUrl`, sauf `focusGifEnabled: false`) : en fond dans toutes les
-    apps, et en icône dans les apps Jellyfin ; les apps Emby, qui n'affichent pas les GIF, gardent
-    la couverture (`coverImageUrl`) en icône. Une image choisie qui est un GIF suit la même règle ;
-  - dans un dossier, **un sous-dossier par source** (« Disney+ · Films », « Disney+ · Séries »…) ;
-    un dossier qui n'a qu'une source montre directement ses titres. Sources prises en charge :
+  - chaque collection donne une ou deux **bibliothèques à thème** (voir *Bibliothèques*),
+    avec l'image de la collection ;
+  - ses dossiers deviennent des **collections** (couverture, fond et logo du dossier) ;
+  - un dossier réunit ses sources du bon type. Sources prises en charge :
     catalogues d'addons (même absents du profil),
     découvertes TMDB (tri, genres, année) et listes Trakt (avec un identifiant d'app Trakt,
     *Réglages → Suivi*).
-  - images modifiables depuis la page *Collections* (fichier ou adresse) : tuile de la
-    collection dans « Mes médias », dossiers et sous-dossiers ; un profil peut toujours
-    choisir sa propre image de tuile (onglet *Accueil*).
+  - images modifiables depuis la page *Collections* (fichier ou adresse) : image de la
+    collection et de ses dossiers ; un profil peut toujours choisir sa propre image de
+    bibliothèque (page *Bibliothèques*).
 
   Un `.json` donné par adresse est relu toutes les 6 h (ou avec *Mettre à jour*) ; une
   collection qui n'y est plus reste, signalée. Pour un fichier, il suffit de le renvoyer : les
   collections déjà présentes (même id) sont mises à jour, avec leurs profils et leurs images.
-  Ordre, nom et activation se règlent dans l'onglet *Bibliothèques* de chaque profil.
-- **Accueil** (onglet du profil) : ordre des sections (Mes médias, Continuer à regarder,
-  rangées des bibliothèques, À suivre) et bibliothèques avec ou sans rangée. Les rangées
-  suivent l'ordre des bibliothèques : mets une collection en tête pour l'avoir juste sous
-  « Continuer à regarder ».
+  Nom, ordre et rangées de leurs bibliothèques se règlent dans la page *Bibliothèques*.
+- **Accueil** (page du menu) : l'accueil par défaut des apps Jellyfin et Emby (ordre des
+  sections : Mes médias, Continuer à regarder, rangées des bibliothèques, À suivre, TV en
+  direct (programmes en cours, avec les boutons Guide et Chaînes), enregistrements en cours ; ou
+  « Laisser l'app décider ») et celui des apps Plex (voir plus bas), suivis par tous les
+  profils qui ne les ont pas personnalisés. Un profil personnalise le sien depuis son espace
+  (onglet *Accueil*) ; pour Jellyfin et Emby, réorganiser l'accueil dans l'app le
+  personnalise aussi. Les rangées des bibliothèques suivent l'ordre des bibliothèques, et
+  chacune s'active dans la page *Bibliothèques*.
 - **Ouverture rapide** : les bibliothèques et les dossiers des collections sont préparés en
   arrière-plan (300 premiers titres, une minute après le démarrage puis toutes les 2 h) et
   s'ouvrent en quelques dizaines de millisecondes. Les pages se chargent par lots en
@@ -359,14 +401,27 @@ Page **TV en direct** de l'interface (admin), et onglet **TV en direct** de chaq
   enregistrements. La limite de connexions d'un compte Xtream est respectée : on ferme une
   chaîne que plus personne ne regarde, puis la plus ancienne du même profil, sinon refus.
 - **Groupes et chaînes** : renommer, réordonner, activer ou masquer ; chaînes : nom, logo,
-  numéro, groupe, identifiant du guide, actions en lot (sélection ou mot-clé). Ces modifications
+  numéro, groupe, identifiant du guide, actions en lot (sélection ou mot-clé), et **Édition
+  rapide** : numéro, nom et guide (tvg-id) modifiés directement dans la liste ; dans la case
+  du guide, taper le nom de la chaîne affiche les correspondances de tous les guides (logo,
+  identifiant, guide, programme en cours) : un clic associe la chaîne. Ces modifications
   restent quand la liste est téléchargée à nouveau (toutes les 12 h par défaut). Les groupes
   sont rangés en trois onglets, **Chaînes TV**, **Films** et **Séries** (à l'ajout et sur la
   page de la source) : une catégorie de films ou de séries désactivée n'apparaît nulle part.
+- **Groupes dans les apps Emby** : dans la TV en direct, l'onglet **Tags** liste les groupes de
+  chaînes actifs (dans leur ordre) et ouvre leurs chaînes. Chaque groupe peut avoir son image
+  (bouton **Image** de la page Groupes : fichier envoyé ou adresse d'une image).
 - **Guide des programmes** (XMLTV, `.xml` ou `.xml.gz`) : celui du fournisseur (xmltv.php,
-  url-tvg) et des guides ajoutés à la main. Association automatique par tvg-id puis par nom, ou
+  url-tvg) et des guides ajoutés à la main. Les guides se classent par priorité (glisser dans
+  l'onglet Guides) : chaque chaîne prend ses programmes dans le premier guide qui la connaît et en
+  a pour elle, les suivants servent de secours (par exemple xmltvfr.fr par défaut, le guide du
+  fournisseur pour le reste). Association automatique par tvg-id puis par nom, ou
   à la main avec une recherche dans les guides. Programme en cours, grille du guide, « En ce
   moment » dans les apps.
+- **Apps Emby (Android TV…)** : la TV en direct y est toujours lue en HLS. Stremfin donne la
+  version HLS de la chaîne chez le fournisseur (`.m3u8`, si le compte Xtream l'autorise), sans
+  FFmpeg ; sinon FFmpeg reconditionne le flux en HLS sans rien convertir (permis même quand la
+  conversion est désactivée), et ne convertit le son ou l'image que si la conversion le permet.
 - **Replay** : vue « Replay » avec un dossier par chaîne à archive (Xtream timeshift, M3U
   `catchup` default / append / shift / flussonic), programmes passés lus depuis l'archive.
 - **Films et séries** : bibliothèques de la source (option), fiches TMDB quand le fournisseur
@@ -392,12 +447,68 @@ Les apps Plex (Android, Android TV, iOS, Apple TV, Windows, TV connectées) voie
 comme un serveur Plex : bibliothèques, fiches, accueil, recherche, choix de la version,
 pistes audio et sous-titres, reprise, passer l'intro.
 
+Bibliothèques dans les apps Plex (les mêmes que dans Jellyfin et Emby, voir
+*Bibliothèques*) :
+
+- onglet *Recommandé* : une rangée par catalogue (Films, Séries) ou par dossier
+  (bibliothèque à thème) ; « Tout voir » ouvre la collection de la rangée. « Reprendre »
+  reste sur l'accueil ;
+- onglet *Bibliothèque* : tous les titres des rangées réunis ;
+- onglet *Collections* : les collections de la bibliothèque, sagas comprises ; la fiche d'un
+  film montre sa saga.
+
+Accueil des apps Plex : une liste de rangées réglable, sur le modèle d'Ether. L'accueil par
+défaut se règle dans Admin › **Accueil** ; chaque profil peut avoir le sien (onglet
+*Accueil* de son espace, bouton « Revenir à l'accueil par défaut »). Rangées possibles :
+
+- **Reprendre** (en grand ou normale) : reprises et épisodes à suivre ;
+- **Top 10** du jour ou de la semaine (films, séries ou les deux) et **listes TMDB**
+  (tendances de la semaine, populaires, les mieux notés, à l'affiche) ;
+- **Les plus regardés sur Stremfin** (7 ou 30 jours, tous profils) ;
+- **Parce que tu as regardé…** (1 à 3 rangées) : titres similaires (TMDB) aux derniers
+  titres terminés, sans ceux déjà vus ;
+- **Peu de temps ?** : films populaires de moins de 100 min ;
+- **Nouveaux épisodes** : épisodes sortis cette semaine des séries en cours ;
+- une **rangée d'une bibliothèque** (Netflix, Action, Populaires…) ;
+- **Bibliothèques** : une rangée par bibliothèque (celles dont « Accueil » est actif).
+
+**TV en direct** dans les apps Plex : si le profil a des sources IPTV, Stremfin annonce le
+guide comme un serveur Plex avec un DVR (onglets *En ce moment* et *Guide*) :
+- les chaînes du profil, avec leur numéro et leur logo ; les **groupes** de chaînes servent
+  de filtres du guide ;
+- le guide des programmes (sources EPG, dans l'ordre de priorité) ; une chaîne sans guide
+  montre des blocs de 2 h à son nom, pour pouvoir quand même la lancer ;
+- la lecture passe par le HLS du fournisseur (relayé, ou lu à la source selon le mode de la
+  source), sinon par FFmpeg en copie, comme pour les apps Emby ;
+- les apps Plex (surtout l'interface TV d'Android) exigent un serveur capable de conversion
+  pour lancer une chaîne : avec FFmpeg présent, Stremfin l'annonce dès que le profil a la TV
+  en direct, même si la conversion est désactivée (les chaînes ne sont que reconditionnées,
+  les films restent servis tels quels).
+- Stremfin ne fait pas croire à Plex que ton compte a le Plex Pass : les fonctions du compte
+  restent celles que donne plex.tv, et c'est l'app qui décide d'afficher ou non la TV en
+  direct. Pas d'enregistrement depuis les apps Plex pour l'instant.
+
+Chaque rangée peut être renommée ou masquée ; « Tout voir » ouvre la liste complète. Une
+rangée vide n'apparaît pas. L'accueil de départ : Reprendre, Top 10 du jour, Tendances de
+la semaine, Parce que tu as regardé… (2 rangées), Peu de temps ?, Nouveaux épisodes,
+Bibliothèques.
+
 1. Admin › **Apps Plex** : active-les. Le serveur Plex écoute sur un port à part
    (32400 par défaut ; en Docker, publie `32400:32400`).
 2. **Lier à mon compte Plex** : valide le code sur la page plex.tv qui s'ouvre. Stremfin
    apparaît alors dans tes apps Plex, connecté à ton compte.
-3. Pour d'autres personnes : partage le serveur avec leur compte Plex depuis Plex
-   (Paramètres › Gestion des utilisateurs), puis choisis leur profil Stremfin dans l'admin.
+3. Pour d'autres personnes, chacune avec son compte Plex et son profil Stremfin :
+   - **Lier un compte Plex** (onglet Connexion du profil, côté admin ou dans l'espace
+     utilisateur) : la personne valide le code sur plex.tv avec son propre compte. Stremfin
+     l'invite dans ton foyer Plex, accepte l'invitation pour elle et associe son compte au
+     profil. Son jeton Plex sert une seule fois et n'est jamais enregistré.
+   - **Lien d'invitation** (page *Profils* › Invitations) : la personne crée son profil, puis
+     lie son compte Plex sur la même page.
+   - Ton propre compte regarde avec le premier profil, ou celui où tu l'associes
+     (« Associer mon compte Plex »).
+   - Délier un compte ne le retire de ton foyer Plex que si tu coches la case.
+   - Le foyer Plex compte 15 membres au plus, et ses membres voient tous tes serveurs Plex :
+     limite leur accès aux autres serveurs dans Plex si besoin.
 4. Hors de chez toi : ajoute ton adresse publique (reverse proxy ou IP + port) dans
    « Adresses en plus ».
 

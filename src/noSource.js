@@ -121,6 +121,7 @@ function save(buf, info = {}) {
   const codec = /^(vp8|vp9|av1|h264|hevc)$/.test(info.codec) ? info.codec : container === 'mp4' ? 'h264' : 'vp8';
   const meta = { container, codec, width: Number(info.width) || 1280, height: Number(info.height) || 720, durationMs, updatedAt: Date.now() };
   fs.writeFileSync(META_FILE, JSON.stringify(meta));
+  prepare();
   return describe();
 }
 
@@ -135,9 +136,66 @@ function describe() {
   return { enabled: config.get().settings.noSourceVideo !== false, custom: !!c.custom, container: c.container, durationMs: c.durationMs, updatedAt: c.updatedAt || null, size: fs.existsSync(c.file) ? fs.statSync(c.file).size : 0 };
 }
 
+// ---- Copie lisible partout (H.264 en MP4) ------------------------------------------------------
+// Le clip fourni est en VP8 (WebM), que beaucoup d'apps (Plex, Apple TV, iPhone...) ne lisent pas
+// directement, et le clip n'est jamais converti a la volee : on en prepare une fois une copie
+// H.264 en MP4 (data/no-source-compat.mp4), servie a la place quand elle est prete.
+const COMPAT_FILE = path.join(config.DATA_DIR, 'no-source-compat.mp4');
+const COMPAT_META = path.join(config.DATA_DIR, 'no-source-compat.json');
+let preparing = null;
+
+/** Cle du clip d'origine : la copie est refaite quand il change. */
+const clipKey = (c) => `${c.custom ? 'custom' : 'builtin'}|${c.updatedAt || 0}|${fs.existsSync(c.file) ? fs.statSync(c.file).size : 0}`;
+
+function compatReady(c) {
+  try {
+    return JSON.parse(fs.readFileSync(COMPAT_META, 'utf8')).key === clipKey(c) && fs.existsSync(COMPAT_FILE);
+  } catch {
+    return false;
+  }
+}
+
+/** Clip a lancer pendant une lecture : la copie H.264 si elle est prete, sinon le clip lui-meme. */
+function playClip() {
+  const c = clip();
+  if (c.container === 'mp4' && c.codec === 'h264') return c;
+  return compatReady(c) ? { ...c, file: COMPAT_FILE, container: 'mp4', codec: 'h264' } : c;
+}
+
+/** Prepare la copie H.264 (au demarrage et apres un changement de clip) ; sans FFmpeg, rien. */
+function prepare() {
+  if (preparing) return preparing;
+  const c = clip();
+  if ((c.container === 'mp4' && c.codec === 'h264') || compatReady(c) || !fs.existsSync(c.file)) return Promise.resolve(false);
+  const ffmpeg = require('./transcode/ffmpeg');
+  preparing = ffmpeg
+    .refresh()
+    .then((st) => {
+      if (!st.path) return false;
+      const tmp = `${COMPAT_FILE}.tmp.mp4`;
+      const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', c.file, '-an', '-c:v', 'libx264', '-preset', 'medium', '-crf', '23', '-pix_fmt', 'yuv420p', '-profile:v', 'main', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-movflags', '+faststart', tmp];
+      return new Promise((resolve) => {
+        require('child_process').execFile(st.path, args, { timeout: 120000, windowsHide: true }, (err, out, errText) => {
+          if (err || !fs.existsSync(tmp)) {
+            fs.rmSync(tmp, { force: true });
+            console.log(new Date().toISOString(), `[no-source] copie H.264 du clip impossible : ${String(errText || err?.message || '').trim().split('\n').pop()}`);
+            return resolve(false);
+          }
+          fs.renameSync(tmp, COMPAT_FILE);
+          fs.writeFileSync(COMPAT_META, JSON.stringify({ key: clipKey(c) }));
+          console.log(new Date().toISOString(), '[no-source] copie H.264 du clip "aucune source" prête');
+          resolve(true);
+        });
+      });
+    })
+    .catch(() => false)
+    .finally(() => (preparing = null));
+  return preparing;
+}
+
 /** "Version" annoncee aux apps : le clip, a la place d'une source introuvable. */
 function mediaSource(itemUuid, token, name) {
-  const c = clip();
+  const c = playClip();
   const id = sourceId();
   return {
     Protocol: 'File',
@@ -168,4 +226,4 @@ function mediaSource(itemUuid, token, name) {
   };
 }
 
-module.exports = { clip, enabled, isClip, sourceId, save, remove, describe, mediaSource, MAX_BYTES, _test: { withDuration, sniff } };
+module.exports = { clip, playClip, prepare, enabled, isClip, sourceId, save, remove, describe, mediaSource, MAX_BYTES, _test: { withDuration, sniff } };

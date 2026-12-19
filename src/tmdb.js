@@ -637,6 +637,26 @@ async function warm(force = false) {
   }
 }
 
+// ---- Listes de l'accueil (src/home.js) ---------------------------------------------------
+
+/** Tendances TMDB : media 'movie' | 'series' | 'all', period 'day' | 'week' ; page de 20. */
+async function trending(media, period = 'day', page = 1) {
+  if (!enabled()) return [];
+  const m = media === 'series' ? 'tv' : media === 'movie' ? 'movie' : 'all';
+  const r = await get(`/trending/${m}/${period === 'week' ? 'week' : 'day'}`, { page }, { ttl: 3 * HOUR, stale: 2 * DAY });
+  return (r.results || [])
+    .filter((x) => (m === 'all' ? ['movie', 'tv'].includes(x.media_type) : true))
+    .map((x) => previewOf(x, (m === 'all' ? x.media_type : m) === 'tv' ? 'series' : 'movie'));
+}
+
+/** Films populaires et courts (moins de `maxMinutes`), bien notes : "Peu de temps ?". */
+async function shortMovies(page = 1, maxMinutes = 100) {
+  if (!enabled()) return [];
+  const params = { page, 'with_runtime.lte': maxMinutes, 'with_runtime.gte': 60, 'vote_count.gte': 300, 'vote_average.gte': 6.5, sort_by: 'popularity.desc' };
+  const r = await get('/discover/movie', params, { ttl: 12 * HOUR, stale: 7 * DAY });
+  return (r.results || []).map((x) => previewOf(x, 'movie'));
+}
+
 // ---- Bandeau Spotlight du client web -------------------------------------------------
 
 /**
@@ -661,4 +681,4 @@ async function spotlight(limit = 10) {
   return metas.filter(Boolean);
 }
 
-module.exports = { personCredits, searchId, ADDON_URL, enabled, spotlight, collectionSource, checkKey, resolve, imdbIdOf, meta, previewMeta, released, collection, catalog, addons, warm };
+module.exports = { trending, shortMovies, personCredits, searchId, ADDON_URL, enabled, spotlight, collectionSource, checkKey, resolve, imdbIdOf, meta, previewMeta, released, collection, catalog, addons, warm };

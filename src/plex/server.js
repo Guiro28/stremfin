@@ -25,6 +25,11 @@ function serverAttrs(req) {
   const p = plexCfg();
   const claimed = !!p.serverToken;
   const hls = require('../transcode/hls').available();
+  // TV en direct : les apps Plex (interface TV d'Android) exigent un serveur de conversion pour lire
+  // une chaine, comme avec PMS. Le reconditionnement en HLS (sans rien convertir) suffit, et reste
+  // permis meme conversion desactivee ; les films restent alors servis tels quels.
+  const liveTv = require('./livetv').enabledFor(req?.profile);
+  const liveHls = liveTv && require('../transcode/hls').available({ copyOnly: true });
   return {
     allowCameraUpload: false,
     allowChannelAccess: false,
@@ -42,7 +47,8 @@ function serverAttrs(req) {
     friendlyName: serverName(),
     hubSearch: true,
     itemClusters: false,
-    livetv: 0,
+    // TV en direct (sources IPTV du profil) : 7 comme PMS avec un DVR.
+    livetv: liveTv ? 7 : 0,
     machineIdentifier: p.machineId,
     mediaProviders: true,
     multiuser: true,
@@ -67,7 +73,7 @@ function serverAttrs(req) {
     transcoderLyrics: false,
     transcoderPhoto: false,
     transcoderSubtitles: hls,
-    transcoderVideo: hls,
+    transcoderVideo: hls || liveHls,
     transcoderVideoBitrates: '64,96,208,320,720,1500,2000,3000,4000,8000,10000,12000,20000',
     transcoderVideoQualities: '0,1,2,3,4,5,6,7,8,9,10,11,12',
     transcoderVideoResolutions: '128,128,160,240,320,480,768,720,720,1080,1080,1080,1080',
@@ -129,6 +135,7 @@ function build() {
   // Flux et segments : leur session suffit (identifiant impossible a deviner), les lecteurs
   // ne renvoient pas toujours le jeton.
   require('./playback').publicRoutes(app);
+  require('./livetv').publicRoutes(app);
 
   app.use(auth.required);
 
@@ -186,7 +193,6 @@ function build() {
   app.get('/devices', (req, res) => send(req, res, { identifier: 'com.plexapp.system.devices', Device: [] }));
   app.get('/updater/status', (req, res) => send(req, res, { canInstall: false, checkedAt: 0, downloadURL: '', status: 0 }));
   app.get(['/playlists', '/playlists/all'], (req, res) => send(req, res, { Metadata: [] }));
-  app.get('/livetv/dvrs', (req, res) => send(req, res, { Dvr: [] }));
   app.get('/channels/all', (req, res) => send(req, res, { Directory: [] }));
   // Notifications en direct : les apps gardent la connexion ouverte (aucun evenement pour l'instant).
   app.get('/:/eventsource/notifications', (req, res) => {
@@ -199,6 +205,7 @@ function build() {
 
   require('./library').routes(app, { serverAttrs });
   require('./playback').routes(app);
+  require('./livetv').routes(app);
 
   // Chemin inconnu : 404, note une fois dans le journal (pour savoir ce qui manque).
   const unknown = new Set();

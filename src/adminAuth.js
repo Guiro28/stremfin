@@ -161,6 +161,41 @@ router.post('/login', (req, res) => {
   res.status(401).json({ error: 'Identifiants incorrects' });
 });
 
+// ---- Lien d'invitation (page publique /invite) -----------------------------------------
+
+router.get('/invite/:token', (req, res) => {
+  const ip = req.ip || '?';
+  if (blocked(ip)) return res.status(429).json({ error: 'Trop de tentatives, réessaie dans 15 minutes' });
+  const info = require('./invites').describe(req.params.token);
+  if (!info) {
+    recordFailure(ip);
+    return res.status(410).json({ error: 'Ce lien d’invitation n’est plus valable' });
+  }
+  res.json(info);
+});
+
+/** Cree le profil de l'invite et ouvre sa session (espace utilisateur), pour lier ensuite son compte Plex. */
+router.post('/invite/:token', async (req, res) => {
+  const ip = req.ip || '?';
+  if (req.headers['x-stremfin'] !== '1') return res.status(403).json({ error: 'Requête refusée' });
+  if (blocked(ip)) return res.status(429).json({ error: 'Trop de tentatives, réessaie dans 15 minutes' });
+  const invites = require('./invites');
+  if (!invites.find(req.params.token)) {
+    recordFailure(ip);
+    return res.status(410).json({ error: 'Ce lien d’invitation n’est plus valable' });
+  }
+  let p;
+  try {
+    p = invites.use(req.params.token, req.body?.username, req.body?.password);
+  } catch (e) {
+    return res.status(e.status || 400).json({ error: e.message });
+  }
+  openSession(req, res, 'user', p.id);
+  log(`[admin] profil ${p.name} cree par lien d'invitation depuis ${ip}`);
+  await require('./stremio').refreshManifests(p).catch(() => {});
+  res.json({ ok: true, profileId: p.id, name: p.name });
+});
+
 router.post('/logout', (req, res) => {
   const s = currentSession(req);
   if (s) st.adminSessionDel.run(s.token_hash);

@@ -76,6 +76,15 @@ function playable(s) {
   return null;
 }
 
+// Faux flux de certains addons quand ils ne trouvent rien (StreamFusion : "Aucun résultat trouvé
+// pour ce titre.", avec l'adresse d'une video d'erreur) : un message, pas une source. Sans taille
+// ni nom de fichier ni torrent, il est ignore et le clip "aucune source" de Stremfin prend le relais.
+const NOTICE = /aucun(e)?\s+(r[ée]sultat|source|flux|lien|stream)|no\s+(results?|streams?|sources?|links?)\s+(were\s+)?(found|available)|nothing\s+found|keine\s+(ergebnisse|quellen|streams?)|ning[uú]n\s+(resultado|enlace|stream)|nessun\s+(risultato|flusso|link)/i;
+function isNotice(s) {
+  if (s.infoHash || Number(s.behaviorHints?.videoSize) > 0 || s.behaviorHints?.filename) return false;
+  return NOTICE.test([s.name, s.title, s.description].filter(Boolean).join(' '));
+}
+
 function textOf(s) {
   return [s.name, s.title, s.description, s.behaviorHints?.filename].filter(Boolean).join(' ');
 }
@@ -233,7 +242,7 @@ async function findSources(profile, uuid) {
   if (!tg) return [];
   let raw = await stremio.streams(profile, tg.type, tg.ids);
   // Aucune source des addons : recherche dans les films et series des sources IPTV du profil.
-  if (!raw.some(({ stream }) => playable(stream))) {
+  if (!raw.some(({ stream }) => playable(stream) && !isNotice(stream))) {
     const more = await require('../iptv/vod').fallback(profile, entry).catch(() => []);
     if (more.length) raw = more;
   }
@@ -245,7 +254,7 @@ async function findSources(profile, uuid) {
   const list = [];
   const seen = new Set();
   raw.forEach(({ addon, addonLogo, mode, stream, iptv }, order) => {
-    const p = playable(stream);
+    const p = !isNotice(stream) && playable(stream);
     if (!p || seen.has(p.url)) return;
     seen.add(p.url);
     const id = hash(`${uuid}|${p.url}`);
@@ -835,7 +844,12 @@ const served = {
   }
 };
 
-async function playbackInfo(profile, token, itemId, mediaSourceId, request = {}) {
+// opts.analyse : simple analyse des pistes (fiche Plex), pas une lecture : la source n'est pas
+// retenue comme "lue" pour les statistiques.
+async function playbackInfo(profile, token, itemId, mediaSourceId, request = {}, opts = {}) {
+  const remember = (p, u, src) => {
+    if (!opts.analyse) served.remember(p, u, src);
+  };
   const { entry, q: fromItem } = unwrap(itemId);
   if (!entry) {
     log(`[play] PlaybackInfo pour un element inconnu : ${itemId}`);
@@ -855,11 +869,11 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {})
   const wanted = releaseOf(entry.uuid, mediaSourceId);
   const release = wanted && sources.find((s) => s.id === wanted);
   if (exact) {
-    served.remember(profile, entry.uuid, exact);
+    remember(profile, entry.uuid, exact);
     const x = await withIptvProbe(entry.uuid, exact, exact.id, token, { profile, request, tracks: await tracksOf(exact) });
     res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
   } else if (release) {
-    served.remember(profile, entry.uuid, release);
+    remember(profile, entry.uuid, release);
     const id = ids.norm(mediaSourceId);
     cache.put('src|' + id, release, SRC_TTL);
     const x = await withIptvProbe(entry.uuid, release, id, token, { id, name: versionLabel(QUALITY_NAME[release.bucket], release), profile, request, tracks: await tracksOf(release) });
@@ -872,7 +886,7 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {})
     const prefer = request.DeviceProfile ? (s) => transcode.playsDirect(guessStreams(s.text), s.container, request) : null;
     const src = pickSource(sources, q, prefer);
     if (src) {
-      served.remember(profile, entry.uuid, src);
+      remember(profile, entry.uuid, src);
       const id = qualityId(entry.uuid, q);
       cache.put('src|' + id, src, SRC_TTL);
       // Qualite inconnue (nom sans resolution, VOD IPTV) : pas de "4K -> ?" trompeur.
@@ -959,7 +973,7 @@ setInterval(() => {
 }, 3600e3).unref();
 
 async function resolveSource(req, itemId, mediaSourceId) {
-  if (noSourceClip.isClip(mediaSourceId)) return { clip: true, ...noSourceClip.clip() };
+  if (noSourceClip.isClip(mediaSourceId)) return { clip: true, ...noSourceClip.playClip() };
   const hit = mediaSourceId && cache.peek('src|' + ids.norm(mediaSourceId));
   if (hit) return hit.v;
   // Version demandee sans passer par PlaybackInfo (certaines apps) : on choisit ici.
@@ -971,18 +985,19 @@ async function resolveSource(req, itemId, mediaSourceId) {
   const release = wanted && sources.find((s) => s.id === wanted);
   const src = release || pickSource(sources, qualityOf(entry.uuid, mediaSourceId) || defaultQuality(req.profile));
   // Aucune source (lecture demandee sans PlaybackInfo) : le clip, s'il est active.
-  return src || (noSourceClip.enabled() ? { clip: true, ...noSourceClip.clip() } : null);
+  return src || (noSourceClip.enabled() ? { clip: true, ...noSourceClip.playClip() } : null);
 }
 
 async function pipe(req, res, src) {
+  // Clip "aucune source" : fichier local (requetes partielles gerees par sendFile). Avant les
+  // enregistrements, qui ont aussi un fichier (sinon le clip partait en "video/mp2t").
+  if (src.clip) {
+    res.type(src.container === 'mp4' ? 'video/mp4' : src.container === 'webm' ? 'video/webm' : 'video/x-matroska');
+    return res.sendFile(src.file, { headers: { 'Cache-Control': 'no-store' } });
+  }
   // Enregistrement IPTV : fichier du serveur (requetes partielles gerees par sendFile).
   if (src.file) {
     res.type('video/mp2t');
-    return res.sendFile(src.file, { headers: { 'Cache-Control': 'no-store' } });
-  }
-  // Clip "aucune source" : fichier local (requetes partielles gerees par sendFile).
-  if (src.clip) {
-    res.type(src.container === 'mp4' ? 'video/mp4' : src.container === 'webm' ? 'video/webm' : 'video/x-matroska');
     return res.sendFile(src.file, { headers: { 'Cache-Control': 'no-store' } });
   }
   const settings = config.get().settings;

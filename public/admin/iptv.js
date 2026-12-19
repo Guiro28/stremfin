@@ -329,14 +329,15 @@ function summarySection(el, s, view) {
 async function guidesSection(el, s) {
   const g = await api('GET', `/iptv/${s.id}/guides`);
   el.innerHTML = `<div class="card">
-    <div class="card-head"><div><h2>${t('Guides des programmes')}</h2><p>${t('Dans l’ordre : pour chaque chaîne, le premier guide qui la connaît donne ses programmes. Association par identifiant (tvg-id), sinon par nom.')}</p></div>
+    <div class="card-head"><div><h2>${t('Guides des programmes')}</h2><p>${t('Par ordre de priorité (glisse pour réordonner) : chaque chaîne prend ses programmes dans le premier guide qui la connaît et en a pour elle ; les guides suivants servent de secours. Association par identifiant (tvg-id), sinon par nom.')}</p></div>
       <div class="row"><button class="btn sm" id="guideRefresh">${icon('refresh')}${t('Télécharger les guides')}</button></div></div>
     <div class="setting"><div class="text"><b>${s.kind === 'xtream' ? t('Guide du fournisseur') : t('Guides annoncés par la liste (url-tvg)')}</b><span>${t('Le guide que le fournisseur publie pour ce compte ou cette liste.')}</span></div>
       <div class="control">${toggle('id="guideProvider"', g.useProviderGuide)}</div></div>
-    ${g.guides.length ? `<div class="list" style="margin-top:12px">${g.guides.map((x) => `<div class="item">
+    ${g.guides.length ? `<div class="list" id="guideList" style="margin-top:12px">${g.guides.map((x, i) => `<div class="item" data-key="${esc(x.id)}">
+      ${handleBtn(g.guides.length < 2)}
       <div class="logo">${icon('clock')}</div>
-      <div class="body"><div class="title">${esc(x.host)} ${x.provider ? `<span class="badge neutral">${t('Fournisseur')}</span>` : `<span class="badge accent">${t('Ajouté')}</span>`} ${x.running ? `<span class="badge warn">${t('Téléchargement…')}</span>` : ''}</div>
-        <div class="meta"><span class="small muted">${t('{c} chaîne(s), {p} programme(s) gardé(s) · {when}', { c: num(x.channels), p: num(x.programs), when: ago(x.at) })}</span>${x.error ? `<span class="badge bad">${esc(t(x.error))}</span>` : ''}</div></div>
+      <div class="body"><div class="title">${esc(x.host)} ${i === 0 && g.guides.length > 1 ? `<span class="badge ok">${t('Par défaut')}</span>` : i > 0 ? `<span class="badge neutral">${t('Secours {n}', { n: i })}</span>` : ''} ${x.provider ? `<span class="badge neutral">${t('Fournisseur')}</span>` : `<span class="badge accent">${t('Ajouté')}</span>`} ${x.running ? `<span class="badge warn">${t('Téléchargement…')}</span>` : ''}</div>
+        <div class="meta"><span class="small muted">${t('Utilisé pour {u} chaîne(s)', { u: num(x.used) })} · ${t('{c} chaîne(s), {p} programme(s) gardé(s) · {when}', { c: num(x.channels), p: num(x.programs), when: ago(x.at) })}</span>${x.error ? `<span class="badge bad">${esc(t(x.error))}</span>` : ''}</div></div>
       <div class="actions">${x.provider ? '' : `<button class="btn ghost icon-only" data-guide-del="${esc(x.id)}" title="${esc(t('Retirer'))}">${icon('trash')}</button>`}</div></div>`).join('')}</div>`
       : `<div class="empty">${icon('clock')}<p>${t('Aucun guide. Ajoute l’adresse d’un guide XMLTV.')}</p></div>`}
     <form class="row" id="guideAdd" style="margin-top:14px;gap:8px"><input class="grow" name="url" type="url" style="width:auto" placeholder="https://…/guide.xml.gz" required><button class="btn primary" type="submit">${icon('plus')}${t('Ajouter un guide')}</button></form>
@@ -355,6 +356,7 @@ async function guidesSection(el, s) {
     e.preventDefault();
     if (await busy($('#guideAdd button'), () => api('POST', `/iptv/${s.id}/guides`, { url: e.target.url.value.trim() }), t('Guide ajouté, téléchargement en cours'))) setTimeout(again, 1500);
   };
+  if ($('#guideList')) sortable($('#guideList'), async (ids) => (await busy(null, () => api('PUT', `/iptv/${s.id}/guides/order`, { ids }), t('Priorité enregistrée, guides en cours de téléchargement'))) && again());
   el.onclick = async (e) => {
     const b = e.target.closest('[data-guide-del]');
     if (!b) return;
@@ -381,11 +383,13 @@ async function groupsSection(el, s) {
       <div class="row"><button class="btn sm" id="grpOn">${t('Tout activer')}</button><button class="btn sm" id="grpOff">${t('Tout désactiver')}</button><button class="btn sm primary" id="grpAdd">${icon('plus')}${t('Nouveau groupe')}</button></div></div>
     ${groups.length ? `<div class="list" id="grpList">${groups.map((g) => `<div class="item ${g.enabled ? '' : 'off'}" data-key="${esc(g.key)}">
       ${handleBtn(groups.length < 2)}
+      ${g.image ? `<div class="logo"><img src="${esc(g.image)}" alt="" loading="lazy" onerror="this.remove()"></div>` : ''}
       <div class="body"><div class="title">${esc(g.name || t('Sans groupe'))} ${g.customName ? `<span class="faint small">(${esc(g.providerName || t('Sans groupe'))})</span>` : ''} ${g.added ? `<span class="badge accent">${t('Ajouté')}</span>` : ''}</div>
         <div class="meta"><span class="small muted">${t('{on} / {n} chaîne(s) activée(s)', { on: num(g.enabledChannels), n: num(g.channels) })}</span></div></div>
       <div class="actions">
         <a class="btn sm ghost" href="${baseHash()}/${s.id}/channels?group=${encodeURIComponent(g.key)}">${t('Chaînes')}</a>
         <button class="btn sm ghost" data-rename="${esc(g.key)}">${t('Renommer')}</button>
+        <button class="btn sm ghost" data-image="${esc(g.key)}">${icon('camera')}${t('Image')}</button>
         ${g.added ? `<button class="btn ghost icon-only" data-del="${esc(g.key)}" title="${esc(t('Supprimer'))}">${icon('trash')}</button>` : ''}
         ${toggle(`data-enable="${esc(g.key)}" aria-label="${esc(t('Activer'))}"`, g.enabled)}
       </div></div>`).join('')}</div>` : `<div class="empty">${icon('layers')}<p>${t('Aucun groupe')}</p></div>`}
@@ -402,6 +406,7 @@ async function groupsSection(el, s) {
   };
   if (!list) return;
   sortable(list, async (keys) => (await busy(null, () => api('PUT', `/iptv/${s.id}/groups/order`, { keys }), t('Ordre enregistré'))) && again());
+  if (quick) bindQuick(list, s, page.items);
   list.addEventListener('change', async (e) => {
     const k = e.target.dataset.enable;
     if (k === undefined) return;
@@ -411,6 +416,8 @@ async function groupsSection(el, s) {
   list.addEventListener('click', async (e) => {
     const ren = e.target.closest('[data-rename]');
     const del = e.target.closest('[data-del]');
+    const img = e.target.closest('[data-image]');
+    if (img) return groupImage(s, groups.find((x) => x.key === img.dataset.image), again);
     if (ren) {
       const g = groups.find((x) => x.key === ren.dataset.rename);
       const r = await modal({ title: t('Renommer le groupe'), okLabel: t('Enregistrer'), body: `<div class="field"><label>${t('Nom')}</label><input name="name" maxlength="120" value="${esc(g.customName)}" placeholder="${esc(g.providerName || '')}"><span class="help">${t('Vide : le nom du fournisseur ({name}).', { name: esc(g.providerName || t('Sans groupe')) })}</span></div>`, onOk: (f) => api('PATCH', `/iptv/${s.id}/groups`, { key: g.key, name: f.name.value }) });
@@ -419,6 +426,47 @@ async function groupsSection(el, s) {
       if (await busy(null, () => api('POST', `/iptv/${s.id}/groups/remove`, { key: del.dataset.del }), t('Groupe supprimé'))) again();
     }
   });
+}
+
+/** Image d'un groupe : celle de son tag dans les apps Emby (onglet Tags de la TV en direct). */
+function groupImage(s, g, again) {
+  const url = `/iptv/${s.id}/groups/image?key=${encodeURIComponent(g.key)}`;
+  modal({
+    title: t('Image de « {name} »', { name: g.name || t('Sans groupe') }),
+    lead: t('Image du groupe dans les apps Emby (TV en direct, onglet Tags), pour tous les profils. PNG, JPEG, WebP ou GIF, 3 Mo max.'),
+    okLabel: t("Enregistrer l'adresse"),
+    body: `<div class="stack">
+      ${g.image ? `<img src="${esc(g.image)}" alt="" style="max-width:100%;max-height:220px;border-radius:10px;object-fit:contain;background:var(--input)">` : ''}
+      <div class="row"><button type="button" class="btn" id="gImgUpload">${icon('camera')}${t('Envoyer une image')}</button>
+        ${g.image ? `<button type="button" class="btn ghost" id="gImgDel">${t("Retirer l'image")}</button>` : ''}</div>
+      <input type="file" id="gImgFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      <div class="field"><label>${t("Ou adresse d'une image")}</label><input name="url" type="url" placeholder="https://…/image.png" value="${esc(/^https?:/.test(g.image || '') ? g.image : '')}"></div>
+    </div>`,
+    onOk: async (f) => {
+      if (!f.url.value.trim()) throw new Error(t('Indique une adresse, ou envoie une image'));
+      const r = await api('PUT', url, { url: f.url.value.trim() });
+      if (r) again();
+      return r;
+    }
+  });
+  const close = () => $('.backdrop [data-close]')?.click();
+  $('#gImgUpload').onclick = () => $('#gImgFile').click();
+  $('#gImgFile').onchange = async (ev) => {
+    const file = ev.target.files[0];
+    ev.target.value = '';
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) return toast(t('Image trop lourde (3 Mo max.)'), true);
+    if (await busy($('#gImgUpload'), () => api('PUT', url, file), t('Image enregistrée'))) {
+      close();
+      again();
+    }
+  };
+  if ($('#gImgDel')) $('#gImgDel').onclick = async () => {
+    if (await busy($('#gImgDel'), () => api('DELETE', url), t('Image retirée'))) {
+      close();
+      again();
+    }
+  };
 }
 
 /** Onglet Films ou Series de la page Groupes : categories du fournisseur, activees ou masquees. */
@@ -480,6 +528,7 @@ async function channelsSection(el, s) {
   // Ordre a la main : dans un groupe, sans recherche ni filtre d'etat.
   const reorder = !!f.group && !f.search && !f.state && !f.epg && !f.archive && page.total <= 500;
   const groupName = (k) => groups.find((g) => g.key === k)?.name || t('Sans groupe');
+  const quick = localStorage.getItem('stremfin.iptvQuick') === '1';
   el.innerHTML = `<div class="card">
     <form class="row iptv-filters" id="chFilters" style="gap:8px;flex-wrap:wrap">
       <input type="search" name="search" value="${esc(f.search)}" placeholder="${esc(t('Rechercher une chaîne…'))}" class="grow" style="width:auto;min-width:180px">
@@ -493,15 +542,15 @@ async function channelsSection(el, s) {
       <label class="check-label"><input type="checkbox" id="chAll"> ${t('Tout cocher')}</label>
       <span class="small muted" id="chSel"></span>
       <button class="btn sm" data-bulk="on">${t('Activer')}</button><button class="btn sm" data-bulk="off">${t('Désactiver')}</button><button class="btn sm" data-bulk="move">${t('Déplacer vers…')}</button>
-      <span class="grow"></span><button class="btn sm ghost" id="chKeyword">${t('Modifier par mot-clé…')}</button>
+      <span class="grow"></span><label class="check-label" title="${esc(t('Modifier le numéro, le nom et le tvg-id directement dans la liste'))}"><input type="checkbox" id="chQuick" ${quick ? 'checked' : ''}> ${t('Édition rapide')}</label><button class="btn sm ghost" id="chKeyword">${t('Modifier par mot-clé…')}</button>
     </div>
     <p class="small muted">${t('{n} chaîne(s)', { n: num(page.total) })}${reorder ? ' · ' + t('glisse pour réordonner') : f.group ? '' : ' · ' + t('choisis un groupe pour réordonner ses chaînes')}</p>
     ${page.items.length ? `<div class="list" id="chList">${page.items.map((c) => `<div class="item ${c.enabled && c.groupEnabled ? '' : 'off'}" data-key="${esc(c.key)}">
       ${reorder ? handleBtn(page.items.length < 2) : ''}
       <input type="checkbox" class="ch-pick" value="${esc(c.key)}" aria-label="${esc(t('Sélectionner'))}">
       <div class="logo">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : icon('tv')}</div>
-      <div class="body"><div class="title">${c.number ? `<span class="faint">${esc(c.number)}</span> ` : ''}${esc(c.name)} ${c.custom.name ? `<span class="faint small">(${esc(c.providerName)})</span>` : ''}</div>
-        <div class="meta"><span class="badge neutral">${esc(groupName(c.group))}</span>${c.archiveDays ? `<span class="badge accent">${esc(t('Replay {n} j', { n: c.archiveDays }))}</span>` : ''}${c.groupEnabled ? '' : `<span class="badge warn">${t('Groupe masqué')}</span>`}${c.guide ? `<span class="small faint" title="${esc(t('Chaîne du guide'))}">${icon('clock')} ${esc(c.guide.id)}${c.guide.now ? ' · ' + esc(c.guide.now) : ''}</span>` : `<span class="badge neutral">${t('Sans guide')}</span>`}</div></div>
+      <div class="body">${quick ? quickFields(c) : `<div class="title">${c.number ? `<span class="faint">${esc(c.number)}</span> ` : ''}${esc(c.name)} ${c.custom.name ? `<span class="faint small">(${esc(c.providerName)})</span>` : ''}</div>`}
+        <div class="meta"><span class="badge neutral">${esc(groupName(c.group))}</span>${c.archiveDays ? `<span class="badge accent">${esc(t('Replay {n} j', { n: c.archiveDays }))}</span>` : ''}${c.groupEnabled ? '' : `<span class="badge warn">${t('Groupe masqué')}</span>`}<span class="ch-guide">${guideBadge(c.guide)}</span></div></div>
       <div class="actions"><button class="btn sm ghost" data-edit="${esc(c.key)}">${t('Modifier')}</button>${toggle(`data-enable="${esc(c.key)}" aria-label="${esc(t('Activer'))}"`, c.enabled)}</div></div>`).join('')}</div>` : `<div class="empty">${icon('tv')}<p>${t('Aucune chaîne')}</p></div>`}
     ${!reorder && page.total > PAGE ? `<div class="row" style="justify-content:center;gap:8px;margin-top:12px">
       <button class="btn sm" id="chPrev" ${f.start ? '' : 'disabled'}>${t('← Précédentes')}</button><span class="small muted">${t('{a}–{b} sur {n}', { a: num(f.start + 1), b: num(Math.min(f.start + PAGE, page.total)), n: num(page.total) })}</span>
@@ -543,9 +592,14 @@ async function channelsSection(el, s) {
       })
   );
   $('#chKeyword').onclick = async () => (await keywordDialog(s, groups, f)) && again();
+  $('#chQuick').onchange = (e) => {
+    localStorage.setItem('stremfin.iptvQuick', e.target.checked ? '1' : '0');
+    again();
+  };
   const list = $('#chList');
   if (!list) return;
   if (reorder) sortable(list, async (keys) => (await busy(null, () => api('PUT', `/iptv/${s.id}/channels/order`, { keys }), t('Ordre enregistré'))) && again());
+  if (quick) bindQuick(list, s, page.items);
   list.addEventListener('change', async (e) => {
     const k = e.target.dataset.enable;
     if (k === undefined) return;
@@ -557,6 +611,157 @@ async function channelsSection(el, s) {
     if (!b) return;
     const c = page.items.find((x) => x.key === b.dataset.edit);
     if (await editChannel(s, c, groups)) again();
+  });
+}
+
+// ---- Edition rapide (onglet Chaines) ------------------------------------------------------
+// Numero, nom et tvg-id modifiables dans la liste : enregistres en quittant le champ, avec Entree
+// ou en choisissant une suggestion,
+// vide = la valeur du fournisseur. Le tvg-id propose les chaines des guides en cours de frappe.
+
+/** Chaine du guide associee (et ce qui passe), ou « Sans guide ». */
+function guideBadge(g) {
+  return g ? `<span class="small faint" title="${esc(t('Chaîne du guide'))}">${icon('clock')} ${esc(g.id)}${g.host ? ` <span class="faint">(${esc(g.host.replace(/^https?:\/\//, ''))})</span>` : ''}${g.now ? ' · ' + esc(g.now) : ''}</span>` : `<span class="badge neutral">${t('Sans guide')}</span>`;
+}
+
+function quickFields(c) {
+  const f = (name, label, value, provider, attrs, cls = '') => `<label class="ch-f ${cls}"><span>${label}</span><input class="ch-q" data-field="${name}" value="${esc(value)}" placeholder="${esc(provider || '')}" data-saved="${esc(value)}" autocomplete="off" ${attrs}></label>`;
+  return `<div class="ch-quick">
+    ${f('number', t('Numéro'), c.custom.number, c.provider.number, 'inputmode="decimal"', 'num')}
+    ${f('name', t('Nom'), c.custom.name, c.provider.name, `maxlength="200" title="${esc(t('Nom (vide : celui du fournisseur)'))}"`, 'grow')}
+    ${f('epg', t('Guide (tvg-id)'), c.custom.epg, c.provider.epg, `title="${esc(t('Tape le nom de la chaîne : les correspondances des guides s’affichent, choisis-en une. Vide : celui du fournisseur.'))}"`, 'epg')}
+  </div>`;
+}
+
+function bindQuick(list, s, items) {
+  // Liste des correspondances des guides, sous le champ tvg-id en cours de frappe.
+  const pop = document.createElement('div');
+  pop.className = 'ch-epg-pop';
+  pop.hidden = true;
+  document.body.appendChild(pop);
+  let target = null;
+  let timer = null;
+  let seq = 0;
+  const close = () => {
+    pop.hidden = true;
+    target = null;
+  };
+  const place = () => {
+    if (!target) return;
+    const r = target.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 428))}px`;
+    pop.style.top = `${r.bottom + 4}px`;
+  };
+  // La liste disparait avec la page (changement de page ou nouveau rendu).
+  const gone = new MutationObserver(() => {
+    if (!document.body.contains(list)) {
+      pop.remove();
+      gone.disconnect();
+      window.removeEventListener('scroll', place, true);
+    }
+  });
+  gone.observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('scroll', place, true);
+
+  const save = async (inp, value) => {
+    if (value === inp.dataset.saved || inp.disabled) return;
+    const item = inp.closest('.item');
+    inp.disabled = true;
+    const r = await busy(null, () => api('POST', `/iptv/${s.id}/channels/update`, { keys: [item.dataset.key], patch: { [inp.dataset.field]: value } }), t('Enregistré'));
+    inp.disabled = false;
+    if (!r) {
+      inp.value = inp.dataset.saved;
+      return;
+    }
+    inp.value = value;
+    inp.dataset.saved = value;
+    const c = items.find((x) => x.key === item.dataset.key);
+    if (c) c.custom[inp.dataset.field] = value;
+    if (r.channel) $('.ch-guide', item).innerHTML = guideBadge(r.channel.guide);
+  };
+
+  const search = (inp) => {
+    clearTimeout(timer);
+    const q = inp.value.trim();
+    if (q.length < 2) return close();
+    timer = setTimeout(async () => {
+      const mine = ++seq;
+      target = inp;
+      place();
+      pop.hidden = false;
+      pop.innerHTML = `<div class="ch-epg-empty">${t('Recherche dans les guides…')}</div>`;
+      const r = await api('GET', `/iptv/${s.id}/guides/search?q=${encodeURIComponent(q)}`).catch(() => null);
+      if (mine !== seq || target !== inp) return;
+      const found = r?.items || [];
+      pop.innerHTML = found.length
+        ? found.map((x) => `<button type="button" class="ch-epg-opt" data-id="${esc(x.id)}">
+            <span class="ch-epg-logo">${x.icon ? `<img src="${esc(x.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : icon('tv')}</span>
+            <span class="ch-epg-text"><b>${esc(x.names[0] || x.id)}</b><span class="small faint">${esc(x.id)} · ${esc(String(x.guideHost || '').replace(/^https?:\/\//, ''))}</span>${x.now ? `<span class="small muted">${icon('clock')} ${esc(x.now)}</span>` : ''}</span></button>`).join('')
+        : `<div class="ch-epg-empty">${t('Aucune chaîne trouvée dans les guides.')}</div>`;
+    }, 250);
+  };
+
+  list.addEventListener('input', (e) => {
+    const inp = e.target.closest('.ch-q[data-field="epg"]');
+    if (inp) search(inp);
+  });
+  list.addEventListener('focusin', (e) => {
+    const inp = e.target.closest('.ch-q[data-field="epg"]');
+    if (inp && inp !== target && !pop.hidden) close();
+  });
+  // Choix d'une correspondance : pointerdown, avant que le champ perde le focus.
+  pop.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.ch-epg-opt');
+    if (!b || !target) return;
+    e.preventDefault();
+    const inp = target;
+    close();
+    save(inp, b.dataset.id);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!pop.hidden && !pop.contains(e.target) && e.target !== target) close();
+  });
+  list.addEventListener('keydown', (e) => {
+    const inp = e.target.closest('.ch-q');
+    if (!inp) return;
+    const opts = [...pop.querySelectorAll('.ch-epg-opt')];
+    const open = !pop.hidden && target === inp && opts.length;
+    const cur = opts.findIndex((o) => o.classList.contains('active'));
+    if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      const next = e.key === 'ArrowDown' ? Math.min(opts.length - 1, cur + 1) : Math.max(0, cur - 1);
+      opts.forEach((o, i) => o.classList.toggle('active', i === next));
+      opts[next].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (open && cur >= 0) {
+        close();
+        save(inp, opts[cur].dataset.id);
+      } else {
+        close();
+        save(inp, inp.value.trim());
+      }
+    } else if (e.key === 'Escape') {
+      if (!pop.hidden) close();
+      else inp.value = inp.dataset.saved;
+    }
+  });
+  // Quitter le champ enregistre ce qui est tape (sauf pendant le choix dans la liste).
+  list.addEventListener('change', (e) => {
+    const inp = e.target.closest('.ch-q');
+    if (!inp || (inp === target && !pop.hidden)) return;
+    save(inp, inp.value.trim());
+  });
+  list.addEventListener('focusout', (e) => {
+    const inp = e.target.closest('.ch-q[data-field="epg"]');
+    if (!inp) return;
+    // Clic ailleurs que dans la liste : fermee, et ce qui est tape est enregistre.
+    setTimeout(() => {
+      if (target === inp && document.activeElement !== inp) {
+        close();
+        save(inp, inp.value.trim());
+      }
+    }, 150);
   });
 }
 

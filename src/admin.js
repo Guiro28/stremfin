@@ -17,6 +17,10 @@ const pkg = require('../package.json');
 const backup = require('./backup');
 const nuvio = require('./nuvio');
 const collections = require('./collections');
+const libraries = require('./libraries');
+const layout = require('./layout');
+const home = require('./home');
+const jfHome = require('./jfHome');
 const tracking = require('./tracking');
 const stats = require('./stats');
 const addons = require('./addons');
@@ -63,6 +67,7 @@ router.put('/api/profiles/:id/library-image', express.raw({ type: (req) => !Stri
 router.put('/api/profiles/:id/avatar', express.raw({ type: () => true, limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/backups/upload', express.raw({ type: () => true, limit: '1gb' }));
 router.put('/api/no-source', express.raw({ type: () => true, limit: '51mb' }));
+router.put('/api/iptv/:id/groups/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/collections/:id/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 // 8 Mo : fichiers .json de collections envoyes depuis l'interface.
 router.use('/api', express.json({ limit: '8mb' }));
@@ -131,21 +136,32 @@ function profileSummary(p) {
     showOnLogin: !!p.showOnLogin,
     disabled: !!p.disabled,
     addonsCount: p.addons.length,
-    librariesCount: catalog.views(p).length,
+    librariesCount: libraries.visible(p).length,
     devicesCount: devices.length,
     lastSeen: Math.max(0, ...devices.map((d) => d.lastSeen)),
     watchedCount: st.udCount.get(p.id).n
   };
 }
 
+/** Comptes Plex lies au profil (seulement si le serveur Plex est actif et rattache). */
+function plexAccountsOf(p) {
+  const c = config.get().plex;
+  if (!c.enabled || !c.serverToken) return null;
+  return require('./plex/link').accountsOf(p.id);
+}
+
 function profileDetail(p) {
   const pos = catalog.positionOf(p);
+  // Organisation des bibliotheques suivie (la sienne ou celle par defaut).
+  const eff = layout.of(p);
   return {
     ...profileSummary(p),
     createdAt: p.createdAt,
-    homeSections: p.homeSections || null,
-    latestExcludes: p.latestExcludes || [],
-    myMediaExcludes: p.myMediaExcludes || [],
+    homeSections: jfHome.sectionsOf(p),
+    homeSectionsLayout: jfHome.followsDefault(p) ? 'default' : 'custom',
+    latestExcludes: eff.latestExcludes || [],
+    myMediaExcludes: eff.myMediaExcludes || [],
+    libraryLayout: layout.followsDefault(p) ? 'default' : 'custom',
     hidePlayedInLatest: !!p.hidePlayedInLatest,
     displayMissingEpisodes: !!p.displayMissingEpisodes,
     libraries: catalog.views(p).map((v) => {
@@ -160,6 +176,7 @@ function profileDetail(p) {
     defaultQuality: p.defaultQuality || '1080',
     versionMode: p.versionMode === 'releases' ? 'releases' : 'quality',
     customCss: p.customCss || '',
+    plexAccounts: plexAccountsOf(p),
     tracking: tracking.describe(p),
     addons: p.addons.map((a, index) => ({
       index,
@@ -194,7 +211,7 @@ function profileDetail(p) {
         builtin: c.addonUrl === tmdb.ADDON_URL,
         type: c.type,
         defaultName: c.defaultName,
-        name: p.catalogs?.[c.key]?.name || '',
+        name: eff.catalogs?.[c.key]?.name || '',
         enabled: catalog.isEnabled(p, c),
         browsable: c.browsable,
         searchable: c.searchable
@@ -267,6 +284,7 @@ router.put('/api/no-source', adminOnly, (req, res) => {
 });
 router.delete('/api/no-source', adminOnly, (req, res) => {
   noSource.remove();
+  noSource.prepare();
   res.json(noSource.describe());
 });
 
@@ -440,6 +458,73 @@ router.post('/api/plex/refresh', adminOnly, async (req, res) => {
   await require('./plex/auth').sync();
   await require('./plex').publish();
   res.json(plexView());
+});
+
+// Invitations : liens a usage unique pour creer un profil (et lier son compte Plex).
+router.get('/api/invites', adminOnly, (req, res) => res.json(require('./invites').view()));
+
+router.post('/api/invites', adminOnly, (req, res) => {
+  const b = req.body || {};
+  try {
+    const r = require('./invites').create({ template: b.template || null, days: b.days, note: b.note });
+    res.json({ ...r, invites: require('./invites').view() });
+  } catch (e) {
+    fail(res, e.status || 400, e.message);
+  }
+});
+
+router.delete('/api/invites/:id', adminOnly, (req, res) => {
+  if (!require('./invites').revoke(String(req.params.id))) return fail(res, 404, 'Invitation introuvable');
+  res.json(require('./invites').view());
+});
+
+// Compte Plex d'un profil (admin, ou l'utilisateur pour son propre profil).
+function plexLinkError(res, e) {
+  fail(res, e.status && e.status < 600 ? e.status : 502, e.message);
+}
+
+router.post('/api/profiles/:id/plex/link', async (req, res) => {
+  const p = profileOr404(req, res);
+  if (!p) return;
+  try {
+    res.json(await require('./plex/link').start(p.id));
+  } catch (e) {
+    plexLinkError(res, e);
+  }
+});
+
+router.get('/api/profiles/:id/plex/link', async (req, res) => {
+  const p = profileOr404(req, res);
+  if (!p) return;
+  try {
+    res.json(await require('./plex/link').poll(p.id, { admin: req.role === 'admin' }));
+  } catch (e) {
+    plexLinkError(res, e);
+  }
+});
+
+router.post('/api/profiles/:id/plex/owner', adminOnly, (req, res) => {
+  const p = profileOr404(req, res);
+  if (!p) return;
+  try {
+    res.json({ accounts: require('./plex/link').assignOwner(p.id) });
+  } catch (e) {
+    plexLinkError(res, e);
+  }
+});
+
+router.delete('/api/profiles/:id/plex/accounts/:accountId', async (req, res) => {
+  const p = profileOr404(req, res);
+  if (!p) return;
+  const accountId = Number(req.params.accountId);
+  if (!Number.isInteger(accountId) || accountId <= 0) return fail(res, 400, 'Compte invalide');
+  // Le compte du proprietaire ne se delie que par l'admin ; le retrait du foyer aussi.
+  if (req.role !== 'admin' && accountId === config.get().plex.ownerId) return fail(res, 403, "Réservé à l'administrateur");
+  try {
+    res.json(await require('./plex/link').unlink(p.id, accountId, { removeFromHome: req.role === 'admin' && req.query.home === '1' }));
+  } catch (e) {
+    plexLinkError(res, e);
+  }
 });
 
 // Profil Stremfin d'un compte Plex : un id de profil, "none" (refuse) ou null (par defaut).
@@ -693,6 +778,10 @@ router.patch('/api/profiles/:id', (req, res) => {
     body = Object.fromEntries(Object.entries(body).filter(([k]) => USER_FIELDS.includes(k)));
     if (body.password && !verifyPassword(req.body.currentPassword, current.passwordHash)) return fail(res, 401, 'Mot de passe actuel incorrect');
   }
+  // Reglage des bibliotheques : un profil qui suivait le defaut prend sa propre organisation.
+  if (['catalogs', 'catalogOrder', 'latestExcludes', 'myMediaExcludes'].some((k) => k in body)) layout.makeCustom(current);
+  // Sections de l'accueil Jellyfin : le profil prend son propre accueil.
+  if ('homeSections' in body) current.homeSectionsLayout = 'custom';
   const p = attempt(res, () => config.updateProfile(req.params.id, body));
   if (!p) return;
   // Nouveau mot de passe ou profil desactive : les appareils sont deconnectes.
@@ -713,6 +802,7 @@ router.delete('/api/profiles/:id', adminOnly, (req, res) => {
   if (!p) return;
   if (config.get().profiles.length <= 1) return fail(res, 400, 'Il faut garder au moins un profil');
   avatars.remove(p);
+  require('./plex/link').forgetProfile(p.id);
   config.removeProfile(p.id);
   st.tokenDelProfile.run(p.id);
   st.udDelProfile.run(p.id);
@@ -747,44 +837,324 @@ router.delete('/api/profiles/:id/avatar', (req, res) => {
   res.json(profileDetail(p));
 });
 
+// ---- Bibliotheques d'un profil (page Bibliotheques) -----------------------------------------
+// Films et Series (rangees = catalogues du profil), puis une bibliotheque a theme par collection
+// et par type (rangees = dossiers). Reglages par profil : ordre, nom, visible dans les apps,
+// rangee sur l'accueil, image, et rangees (ordre, nom, masquees).
+
+const MAIN_LIBS = [
+  ['films', 'movie'],
+  ['series', 'series']
+];
+const SAGAS_CAT = 'tmdb-sagas';
+
+/** Apercu d'une rangee "catalogue" : image choisie, generee, ou fond de son premier titre. */
+function viewPreview(p, v) {
+  return libraryImages.custom(p, v.key) || libraryImages.autoImage(p, v) || ids.get(v.uuid)?.data.image || null;
+}
+
+function librariesDetail(p) {
+  const all = catalog.allCatalogs(p);
+  // Reglages suivis (le profil, ou l'organisation par defaut) ; p sert au calcul des sources.
+  const eff = layout.of(p);
+  const pos = catalog.positionOf(p);
+  const sorted = (list) => list.map((c, i) => ({ c, i })).sort((a, b) => pos(a.c) - pos(b.c) || a.i - b.i).map((x) => x.c);
+  const sourceOf = (c) => (c.addonUrl === tmdb.ADDON_URL ? 'TMDB' : c.addonName || '');
+  const views = new Map(catalog.views(p).map((v) => [v.key, v]));
+  const built = new Map(libraries.forAdmin(p).map((l) => [l.key, l]));
+  const hidden = new Set(eff.myMediaExcludes || []);
+  const latestOff = new Set(eff.latestExcludes || []);
+  const out = [];
+  // Films et Series : toujours listees, meme sans rangee active (pour pouvoir en reactiver).
+  for (const [id, type] of MAIN_LIBS) {
+    const key = `lib:${id}`;
+    const l = built.get(key);
+    const rows = sorted(all.filter((c) => c.browsable && c.type === type)).map((c) => ({
+      id: c.key,
+      name: eff.catalogs?.[c.key]?.name || '',
+      defaultName: c.defaultName,
+      source: sourceOf(c),
+      hidden: !catalog.isEnabled(p, c)
+    }));
+    const sagasCat = type === 'movie' && tmdb.enabled() ? all.find((c) => c.catId === SAGAS_CAT) : null;
+    const firstView = rows.map((r) => views.get(r.id)).find(Boolean);
+    out.push({
+      key,
+      kind: 'main',
+      type,
+      name: eff.catalogs?.[key]?.name || '',
+      defaultName: catalog.label(type),
+      image: eff.catalogs?.[key]?.image || null,
+      preview: eff.catalogs?.[key]?.image || (firstView ? viewPreview(p, firstView) : null),
+      hidden: hidden.has(key),
+      latest: !latestOff.has(key),
+      rows,
+      sagas: sagasCat ? { enabled: catalog.isEnabled(p, sagasCat) } : null,
+      active: !!l
+    });
+  }
+  for (const l of built.values()) {
+    if (l.main) continue;
+    out.push({
+      key: l.key,
+      kind: 'theme',
+      type: l.type,
+      collection: l.colName,
+      name: eff.catalogs?.[l.key]?.name || '',
+      defaultName: l.defaultName,
+      image: eff.catalogs?.[l.key]?.image || null,
+      preview: l.image || null,
+      hidden: hidden.has(l.key),
+      latest: !latestOff.has(l.key),
+      rows: l.rows.map((r) => ({ id: r.id, name: r.name === r.defaultName ? '' : r.name, defaultName: r.defaultName, source: l.colName, hidden: !!r.hidden })),
+      active: true
+    });
+  }
+  // TV en direct et Replay (sources IPTV) : nom, image, visibilite, place dans l'ordre.
+  for (const l of libraries.liveLibs(p, { all: true })) {
+    out.push({
+      key: l.key,
+      kind: 'live',
+      type: l.id,
+      name: eff.catalogs?.[l.key]?.name || '',
+      defaultName: l.defaultName,
+      image: eff.catalogs?.[l.key]?.image || null,
+      preview: eff.catalogs?.[l.key]?.image || null,
+      hidden: l.hidden,
+      latest: false,
+      rows: [],
+      active: p.isDefault ? true : l.available
+    });
+  }
+  // Ordre des bibliotheques (celui des apps), Films et Series a leur place.
+  const order = (eff.catalogOrder || []).filter((k) => String(k).startsWith('lib:'));
+  const rank = (x) => {
+    const i = order.indexOf(x.key);
+    return i < 0 ? order.length : i;
+  };
+  const libs = out.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map((y) => y.x);
+  // Catalogues qui ne servent qu'a la recherche.
+  const search = all
+    .filter((c) => !c.browsable && c.searchable)
+    .map((c) => ({ id: c.key, name: eff.catalogs?.[c.key]?.name || c.defaultName, source: sourceOf(c), type: c.type, enabled: catalog.isEnabled(p, c) }));
+  return { libraries: libs, search, tmdb: tmdb.enabled(), layout: p.isDefault ? 'base' : layout.followsDefault(p) ? 'default' : 'custom', hasDefault: !!layout.defaults() };
+}
+
+const cleanName = (v) => String(v || '').trim().slice(0, 60);
+
+function applyLibraries(p, body) {
+  // Profil qui suivait le defaut : il prend sa propre organisation, puis on la modifie.
+  if (!p.isDefault) layout.makeCustom(p);
+  const all = catalog.allCatalogs(p);
+  const byKey = new Map(all.map((c) => [c.key, c]));
+  const cur = new Map(librariesDetail(p).libraries.map((l) => [l.key, l]));
+  p.catalogs = p.catalogs || {};
+  const setCat = (key, patch) => {
+    const e = { ...(p.catalogs[key] || {}), ...patch };
+    for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
+    p.catalogs[key] = e;
+  };
+  const myMedia = new Set(p.myMediaExcludes || []);
+  const latest = new Set(p.latestExcludes || []);
+  const rowOrder = [];
+  for (const [key, conf] of Object.entries(body.libraries || {})) {
+    const lib = cur.get(key);
+    if (!lib || !conf || typeof conf !== 'object') continue;
+    const name = cleanName(conf.name);
+    setCat(key, { name: name && name !== lib.defaultName ? name : undefined });
+    if (typeof conf.hidden === 'boolean') conf.hidden ? myMedia.add(key) : myMedia.delete(key);
+    if (typeof conf.latest === 'boolean' && lib.kind !== 'live') conf.latest ? latest.delete(key) : latest.add(key);
+    const rows = Array.isArray(conf.rows) ? conf.rows.filter((r) => r && typeof r.id === 'string') : null;
+    if (lib.kind === 'main') {
+      for (const r of rows || []) {
+        const c = byKey.get(r.id);
+        if (!c || !c.browsable || c.type !== lib.type) continue;
+        const rn = cleanName(r.name);
+        setCat(r.id, { enabled: !r.hidden, name: rn && rn !== c.defaultName ? rn : undefined });
+        rowOrder.push(r.id);
+      }
+      if (lib.sagas && typeof conf.sagas === 'boolean') {
+        const sc = all.find((c) => c.catId === SAGAS_CAT);
+        if (sc) setCat(sc.key, { enabled: conf.sagas });
+      }
+    } else if (rows && lib.kind === 'theme') {
+      const known = new Map(lib.rows.map((r) => [r.id, r]));
+      const kept = rows.filter((r) => known.has(r.id));
+      const names = {};
+      for (const r of kept) {
+        const rn = cleanName(r.name);
+        if (rn && rn !== known.get(r.id).defaultName) names[r.id] = rn;
+      }
+      setCat(key, { rows: { order: kept.map((r) => r.id), hidden: kept.filter((r) => r.hidden).map((r) => r.id), names } });
+    }
+  }
+  for (const [key, on] of Object.entries(body.search || {})) {
+    const c = byKey.get(key);
+    if (c && !c.browsable && c.searchable && typeof on === 'boolean') setCat(key, { enabled: on });
+  }
+  // Ordre : bibliotheques, puis rangees de Films et Series, puis le reste comme avant.
+  const libOrder = Array.isArray(body.order) ? body.order.map(String).filter((k) => cur.has(k)) : [];
+  const first = [...libOrder, ...rowOrder];
+  p.catalogOrder = [...first, ...(p.catalogOrder || []).filter((k) => !first.includes(k))];
+  p.myMediaExcludes = [...myMedia];
+  p.latestExcludes = [...latest];
+  if (p.isDefault) layout.commit(p);
+  else config.save();
+}
+
+/** Profil dont on regle les bibliotheques, ou l'organisation par defaut ("default", admin seulement). */
+function layoutTarget(req, res) {
+  if (req.params.id !== layout.DEFAULT_ID) return profileOr404(req, res);
+  if (req.role !== 'admin') return void fail(res, 403, 'Accès refusé');
+  return layout.defaultProfile();
+}
+
+/** Reponse des routes d'image : le profil, ou un accuse pour l'organisation par defaut. */
+const imageReply = (p) => (p.isDefault ? { ok: true } : profileDetail(p));
+
+router.get('/api/profiles/:id/libraries', (req, res) => {
+  const p = layoutTarget(req, res);
+  if (p) res.json(librariesDetail(p));
+});
+
+// Profils qui ont leur propre organisation des bibliotheques (page Bibliotheques de l'admin).
+router.get('/api/library-layout', adminOnly, (req, res) => {
+  res.json({
+    profiles: config.get().profiles.map((p) => ({ id: p.id, name: p.name, disabled: !!p.disabled, custom: !layout.followsDefault(p) }))
+  });
+});
+
+// Le profil revient a l'organisation par defaut.
+router.post('/api/profiles/:id/libraries/reset', (req, res) => {
+  const p = profileOr404(req, res);
+  if (!p) return;
+  if (!layout.defaults()) return fail(res, 400, "Aucune organisation par défaut n'est encore réglée");
+  layout.useDefault(p);
+  res.json(librariesDetail(p));
+});
+
+router.put('/api/profiles/:id/libraries', (req, res) => {
+  const p = layoutTarget(req, res);
+  if (!p) return;
+  if (!attempt(res, () => (applyLibraries(p, req.body || {}), true))) return;
+  res.json(librariesDetail(p));
+});
+
+// ---- Accueil des apps Plex (src/home.js) : par defaut (id "default") ou par profil ------------
+
+function homeDetail(target) {
+  const isDefault = !!target.isDefault;
+  const rows = isDefault ? home.defaultRows() : home.rowsOf(target);
+  return {
+    layout: isDefault ? 'base' : home.followsDefault(target) ? 'default' : 'custom',
+    rows: rows.map((r) => ({ ...r, defaultName: home.defaultTitle(r) })),
+    // Rangees des bibliotheques, pour le type "row".
+    libraries: home.choices(target),
+    tmdb: tmdb.enabled()
+  };
+}
+
+router.get('/api/profiles/:id/plex-home', (req, res) => {
+  const p = layoutTarget(req, res);
+  if (p) res.json(homeDetail(p));
+});
+
+router.put('/api/profiles/:id/plex-home', (req, res) => {
+  const p = layoutTarget(req, res);
+  if (!p) return;
+  if (!attempt(res, () => (home.save(p.isDefault ? home.DEFAULT_ID : p, req.body?.rows), true))) return;
+  res.json(homeDetail(p));
+});
+
+router.post('/api/profiles/:id/plex-home/reset', (req, res) => {
+  const p = profileOr404(req, res);
+  if (!p) return;
+  home.useDefault(p);
+  res.json(homeDetail(p));
+});
+
+// ---- Accueil des apps Jellyfin et Emby (src/jfHome.js) : sections, par defaut ou par profil ---
+
+function jfHomeDetail(target) {
+  const isDefault = !!target.isDefault;
+  return {
+    layout: isDefault ? 'base' : jfHome.followsDefault(target) ? 'default' : 'custom',
+    sections: isDefault ? jfHome.defaultSections() : jfHome.sectionsOf(target)
+  };
+}
+
+router.get('/api/profiles/:id/jf-home', (req, res) => {
+  const p = layoutTarget(req, res);
+  if (p) res.json(jfHomeDetail(p));
+});
+
+router.put('/api/profiles/:id/jf-home', (req, res) => {
+  const p = layoutTarget(req, res);
+  if (!p) return;
+  if (!attempt(res, () => (jfHome.save(p.isDefault ? jfHome.DEFAULT_ID : p, req.body?.sections ?? null), true))) return;
+  res.json(jfHomeDetail(p));
+});
+
+router.post('/api/profiles/:id/jf-home/reset', (req, res) => {
+  const p = profileOr404(req, res);
+  if (!p) return;
+  jfHome.useDefault(p);
+  res.json(jfHomeDetail(p));
+});
+
+// Profils qui ont leur propre accueil (Jellyfin/Emby et Plex).
+router.get('/api/home-profiles', adminOnly, (req, res) => {
+  res.json({
+    profiles: config.get().profiles.map((p) => ({ id: p.id, name: p.name, disabled: !!p.disabled, jf: !jfHome.followsDefault(p), plex: !home.followsDefault(p) }))
+  });
+});
+
 // ---- Images des tuiles "Mes medias" ---------------------------------------------------------
 
-/** Cle de bibliotheque valide pour ce profil (parmi ses catalogues). */
+/** Cle de bibliotheque valide pour ce profil (parmi ses catalogues, ou une bibliotheque "lib:..."). */
 function libraryKey(p, key) {
+  if (String(key || '').startsWith('lib:')) return librariesDetail(p).libraries.some((l) => l.key === key) ? key : null;
   return catalog.allCatalogs(p).some((c) => c.key === key) ? key : null;
 }
 
 router.put('/api/profiles/:id/library-image', (req, res) => {
-  const p = profileOr404(req, res);
+  const p = layoutTarget(req, res);
   if (!p) return;
   const key = libraryKey(p, req.query.key);
   if (!key) return fail(res, 404, 'Bibliothèque introuvable');
+  if (!p.isDefault) layout.makeCustom(p);
   // Fichier envoye (corps binaire) ou adresse d'image (JSON { url }).
   const ok = attempt(res, () => (Buffer.isBuffer(req.body) ? libraryImages.saveFile(p, key, req.body) : libraryImages.setUrl(p, key, req.body?.url)));
-  if (ok) res.json(profileDetail(p));
+  if (ok) res.json(imageReply(p));
 });
 
 // Genere l'image d'une bibliotheque (jaquettes de ses titres et son nom, style Polyfin).
 router.post('/api/profiles/:id/library-image/generate', async (req, res) => {
-  const p = profileOr404(req, res);
+  const p = layoutTarget(req, res);
   if (!p) return;
-  const view = catalog.views(p).find((v) => v.key === req.query.key);
+  const key = String(req.query.key || '');
+  const lib = key.startsWith('lib:') ? libraries.forProfile(p).find((l) => l.key === key) : null;
+  // Bibliotheque : image faite avec les jaquettes de tous ses titres, et son nom.
+  const view = lib ? { ...libraries.libraryView(p, lib), key, name: lib.name } : catalog.views(p).find((v) => v.key === key);
   if (!view) return fail(res, 404, 'Bibliothèque introuvable (elle doit être active)');
+  if (!p.isDefault) layout.makeCustom(p);
   try {
-    await libraryImages.generate(p, view);
+    await libraryImages.generate(p, view, lib ? libraries.libraryView(p, lib) : null);
   } catch (e) {
     return fail(res, 400, e.message);
   }
-  res.json(profileDetail(p));
+  res.json(imageReply(p));
 });
 
 router.delete('/api/profiles/:id/library-image', (req, res) => {
-  const p = profileOr404(req, res);
+  const p = layoutTarget(req, res);
   if (!p) return;
   const key = libraryKey(p, req.query.key);
   if (!key) return fail(res, 404, 'Bibliothèque introuvable');
+  if (!p.isDefault) layout.makeCustom(p);
   libraryImages.clear(p, key);
-  res.json(profileDetail(p));
+  config.save();
+  res.json(imageReply(p));
 });
 
 /** Nouvel ordre des bibliotheques actives (Mes medias et rangees) ; les autres suivent. */
@@ -795,6 +1165,7 @@ router.put('/api/profiles/:id/libraries/order', (req, res) => {
   if (!keys) return fail(res, 400, 'Ordre invalide');
   const all = profileDetail(p).catalogs.map((c) => c.key);
   const order = [...keys.filter((k) => all.includes(k)), ...all.filter((k) => !keys.includes(k))];
+  layout.makeCustom(p);
   const updated = attempt(res, () => config.updateProfile(p.id, { catalogOrder: order }));
   if (updated) res.json(profileDetail(updated));
 });
@@ -1026,7 +1397,32 @@ router.post('/api/iptv/:id/groups', iptvAction((req, res) => {
 router.post('/api/iptv/:id/groups/remove', iptvAction((req, res) => {
   const s = iptvSourceOr404(req, res);
   if (!s) return;
+  const image = iptvStore.groupImage(s.id, String(req.body?.key || ''));
   iptvStore.removeGroup(s.id, String(req.body?.key || ''));
+  libraryImages.dropFile(image);
+  return { groups: iptvStore.groupsOf(s.id) };
+}));
+
+// Image d'un groupe (onglet Tags des apps Emby) : fichier envoye (corps binaire) ou adresse
+// (JSON { url }) ; ?key= designe le groupe. DELETE la retire.
+router.put('/api/iptv/:id/groups/image', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const key = String(req.query.key || '');
+  if (!iptvStore.groupsOf(s.id).some((g) => g.key === key)) throw new Error('Groupe introuvable');
+  const holder = { image: iptvStore.groupImage(s.id, key) };
+  const hash = require('crypto').createHash('sha1').update(`${s.id}|${key}`).digest('hex').slice(0, 12);
+  if (Buffer.isBuffer(req.body)) libraryImages.storeFile(holder, `iptvgroup-${hash}`, req.body);
+  else libraryImages.storeUrl(holder, req.body?.url);
+  iptvStore.setGroupImage(s.id, key, holder.image);
+  return { groups: iptvStore.groupsOf(s.id) };
+}));
+router.delete('/api/iptv/:id/groups/image', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const key = String(req.query.key || '');
+  libraryImages.dropFile(iptvStore.groupImage(s.id, key));
+  iptvStore.setGroupImage(s.id, key, null);
   return { groups: iptvStore.groupsOf(s.id) };
 }));
 
@@ -1057,6 +1453,7 @@ router.get('/api/iptv/:id/channels', (req, res) => {
   const q = req.query;
   const r = iptvStore.channelsOf(s.id, { group: q.group || undefined, state: q.state || undefined, search: q.search || undefined, epg: q.epg || undefined, archive: q.archive === 'true', start: Number(q.start) || 0, limit: Number(q.limit) || 100 });
   const epgMod = require('./iptv/epg');
+  const hosts = guideHosts(s);
   res.json({
     total: r.total,
     items: r.items.map((c) => ({
@@ -1070,13 +1467,23 @@ router.get('/api/iptv/:id/channels', (req, res) => {
       enabled: !!c.enabled,
       groupEnabled: !!c.group_enabled,
       epgId: c.epg_id || '',
-      guide: c.epg_channel ? { id: c.epg_channel, now: epgMod.airing(c)?.title || null } : null,
+      guide: guideInfo(c, hosts),
       archiveDays: c.archive_days || 0,
       custom: { name: c.custom_name || '', logo: c.custom_logo || '', number: c.custom_number || '', group: c.custom_group || '', epg: c.custom_epg || '' },
       provider: { name: c.provider_name, logo: c.provider_logo || '', number: c.provider_number || '', group: c.provider_group, epg: c.provider_epg || '' }
     }))
   });
 });
+/** Hote de chaque guide d'une source (adresse masquee), pour dire d'ou viennent les programmes. */
+function guideHosts(src) {
+  const epgMod = require('./iptv/epg');
+  return new Map(epgMod.guidesOf(src).map((g) => [g.id, require('./iptv/fetch').redact(g.url)]));
+}
+/** Chaine du guide associee : { id, host, now }, ou null. */
+function guideInfo(c, hosts) {
+  if (!c?.epg_channel) return null;
+  return { id: c.epg_channel, host: hosts.get(c.epg_guide) || '', now: require('./iptv/epg').airing(c)?.title || null };
+}
 /**
  * Modifie des chaines : { keys } ou { match: { search, group } } (lot par mot-cle), patch
  * { enabled, name, logo, number, group, epg }. dryRun : seulement le nombre de chaines touchees.
@@ -1096,6 +1503,11 @@ router.post('/api/iptv/:id/channels/update', iptvAction((req, res) => {
     require('./iptv/epg').mapSource(s);
     if (patch.epg !== undefined || iptvStore.counts(s.id).mapped !== before) iptv.refreshGuides(s.id).catch(() => {});
   }
+  // Une seule chaine (edition rapide) : ses valeurs a jour, guide associe compris.
+  if (keys.length === 1) {
+    const c = iptvStore.channelByKey(s.id, keys[0]);
+    if (c) return { count, channel: { key: c.key, name: c.name, number: c.number || '', guide: guideInfo(c, guideHosts(s)) } };
+  }
   return { count };
 }));
 // Guides : etat, nouveau telechargement, recherche d'une chaine du guide (association a la main).
@@ -1114,6 +1526,13 @@ router.post('/api/iptv/:id/guides', iptvAction(async (req, res) => {
   const url = String(req.body?.url || '').trim();
   await iptv.update(s.id, { epgUrls: [...(s.epgUrls || []), url] }, { local: req.role === 'admin' });
   return { guides: require('./iptv/epg').describe(s) };
+}));
+// Ordre de priorite des guides : { ids } (du prefere au secours).
+router.put('/api/iptv/:id/guides/order', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  iptv.setGuideOrder(s.id, req.body?.ids);
+  return { guides: require('./iptv/epg').describe(s), counts: iptvStore.counts(s.id) };
 }));
 router.post('/api/iptv/:id/guides/remove', iptvAction(async (req, res) => {
   const s = iptvSourceOr404(req, res);

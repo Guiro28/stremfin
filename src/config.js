@@ -6,7 +6,6 @@ const { hashPassword, verifyPassword, passwordProblem } = require('./security');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const FILE = path.join(DATA_DIR, 'config.json');
 
-const CINEMETA = 'https://v3-cinemeta.strem.io/manifest.json';
 
 // 32 caracteres sans ambiguite (pas de I, O, 0, 1) : 256 % 32 === 0, donc aucun biais.
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -118,8 +117,9 @@ function newProfile(name) {
     name: name || 'Profil',
     code: newCode(),
     createdAt: Date.now(),
-    // Cinemeta : fiches de secours ; ses catalogues (en anglais) ne remplissent pas "Mes medias".
-    addons: [{ url: CINEMETA, manifest: null, catalogsHidden: true }],
+    // Aucun addon au depart : fiches, catalogues et traduction viennent de l'integration TMDB ;
+    // les addons ajoutes servent aux sources (flux) et a leurs propres catalogues.
+    addons: [],
     // Reglages par catalogue : { "<cle>": { enabled, name } } + ordre d'affichage.
     catalogs: {},
     catalogOrder: [],
@@ -181,7 +181,9 @@ function defaultPlex() {
     ownerThumb: '',
     claimedAt: null,
     extraUrls: [],
-    accounts: {}
+    accounts: {},
+    // Nom, photo et foyer des comptes lies a un profil (affichage seulement, jamais de jeton).
+    accountInfo: {}
   };
 }
 
@@ -208,14 +210,28 @@ function load() {
     iptv: Array.isArray(raw.iptv) ? raw.iptv : [],
     // Corrections de donnees deja faites (une seule fois chacune) : ["scrob-utc", ...].
     migrations: Array.isArray(raw.migrations) ? raw.migrations : [],
+    // Liens d'invitation pour creer un profil (voir invites.js) : empreinte du jeton seulement.
+    invites: Array.isArray(raw.invites) ? raw.invites : [],
+    // Accueil des apps Plex par defaut (page Accueil, voir home.js) ; null : celui de depart.
+    homeDefaults: raw.homeDefaults && Array.isArray(raw.homeDefaults.rows) ? { rows: raw.homeDefaults.rows } : null,
+    // Accueil des apps Jellyfin et Emby par defaut (sections, voir jfHome.js) ; null : pas encore regle.
+    jfHomeDefaults: raw.jfHomeDefaults && typeof raw.jfHomeDefaults === 'object' ? { sections: Array.isArray(raw.jfHomeDefaults.sections) ? raw.jfHomeDefaults.sections : null } : null,
+    // Organisation des bibliotheques par defaut (page Bibliotheques, voir layout.js).
+    libraryDefaults: raw.libraryDefaults && typeof raw.libraryDefaults === 'object' ? { id: 'default', catalogs: {}, catalogOrder: [], myMediaExcludes: [], latestExcludes: [], ...raw.libraryDefaults } : null,
     // Apps Plex (voir src/plex) : rattachement a plex.tv et comptes Plex associes aux profils.
     plex: { ...defaultPlex(), ...(raw.plex && typeof raw.plex === 'object' ? raw.plex : {}) }
   };
+  // Invitations d'abord rangees sous plex (version de developpement) : deplacees a la racine.
+  if (Array.isArray(state.plex.invites)) {
+    if (!state.invites.length) state.invites = state.plex.invites;
+    delete state.plex.invites;
+  }
   state.settings.upstream = { ...defaultSettings().upstream, ...(state.settings.upstream || {}) };
   migratePlatforms();
   // Index des catalogues (essai sur la branche dev, retire) : ses reglages sont supprimes.
   for (const k of Object.keys(state.settings)) if (/^index[A-Z]/.test(k)) delete state.settings[k];
   migrateStreamMode();
+  migrateLiveKeys();
   // Theme GlassFin retire : ElegantFin, dont il derive, prend sa place.
   if (state.settings.webTheme === 'glassfin') state.settings.webTheme = 'elegantfin';
   // Premier lancement en Docker : compte admin cree depuis AUTH_USER / AUTH_PASS.
@@ -245,6 +261,17 @@ function migratePlatforms() {
   // Cartes larges generees pour les plateformes.
   fs.rmSync(path.join(DATA_DIR, 'images'), { recursive: true, force: true });
   console.log('[config] Plateformes retirées (remplacées par les collections)');
+}
+
+// TV en direct et Replay masquees depuis une app (anciennes cles "livetv", "replay") : elles sont
+// devenues des bibliotheques ("lib:livetv", "lib:replay", page Bibliotheques de l'admin).
+function migrateLiveKeys() {
+  for (const p of [...state.profiles, state.libraryDefaults].filter(Boolean)) {
+    for (const f of ['myMediaExcludes', 'latestExcludes', 'catalogOrder']) {
+      if (!Array.isArray(p[f]) || !p[f].some((k) => k === 'livetv' || k === 'replay')) continue;
+      p[f] = [...new Set(p[f].map((k) => (k === 'livetv' || k === 'replay' ? `lib:${k}` : k)))];
+    }
+  }
 }
 
 // Ancien reglage global "Lecture des videos" : devient le mode de chaque addon des profils.
@@ -302,7 +329,14 @@ function linkIptv() {
   }
 }
 
+// Revision des reglages en memoire (+1 a chaque enregistrement) : caches des calculs (layout.js).
+let rev = 0;
+function revision() {
+  return rev;
+}
+
 function save() {
+  rev++;
   linkAddons();
   linkIptv();
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -471,6 +505,8 @@ function updateProfile(id, patch) {
     p.catalogs = Object.fromEntries(
       Object.entries(patch.catalogs).map(([k, v]) => [k, before[k]?.image ? { ...v, image: before[k].image } : v])
     );
+    // Reglages des bibliotheques ("lib:...", page Bibliotheques) : geres a part, gardes.
+    for (const [k, v] of Object.entries(before)) if (k.startsWith('lib:') && !(k in p.catalogs)) p.catalogs[k] = v;
   }
   if (Array.isArray(patch.catalogOrder)) p.catalogOrder = patch.catalogOrder.map(String);
   save();
@@ -532,8 +568,8 @@ function normalizeManifestUrl(url) {
 }
 
 module.exports = {
+  revision,
   DATA_DIR,
-  CINEMETA,
   load,
   save,
   get,

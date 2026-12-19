@@ -41,9 +41,16 @@ function running() {
 }
 
 /** Une nouvelle conversion peut-elle demarrer ? (FFmpeg pret, limite de sessions) */
-function available() {
+function available({ copyOnly = false } = {}) {
   const s = config.get().settings;
-  return s.transcodeMode !== 'off' && ffmpeg.status().ok && running() < Math.max(1, Number(s.transcodeMaxSessions) || 2);
+  // Conversion desactivee : seul le reconditionnement en HLS (image et son copies, sans rien
+  // convertir) reste permis, pour les apps qui exigent du HLS (TV en direct des apps Emby).
+  return (s.transcodeMode !== 'off' || copyOnly) && ffmpeg.status().ok && running() < Math.max(1, Number(s.transcodeMaxSessions) || 2);
+}
+
+/** Une session peut-elle demarrer FFmpeg ? (reconditionnement seul permis sans conversion) */
+function allowed(s) {
+  return available({ copyOnly: !!(s.decision.copyVideo && s.decision.copyAudio) });
 }
 
 /**
@@ -121,7 +128,7 @@ async function master(s) {
  */
 async function livePlaylist(s) {
   if (!s.proc && !s.everStarted) {
-    if (!available()) return null;
+    if (!allowed(s)) return null;
     s.everStarted = true;
     startAt(s, 0);
   }
@@ -300,7 +307,7 @@ async function segment(s, n) {
   if (fs.existsSync(file)) return file;
   const written = s.proc ? highestWritten(s) : -1;
   if (!s.proc || n < s.start || n > written + AHEAD) {
-    if (!s.proc && !available() && !s.everStarted) return null;
+    if (!s.proc && !allowed(s) && !s.everStarted) return null;
     s.everStarted = true;
     startAt(s, n);
   }

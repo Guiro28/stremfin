@@ -1,6 +1,7 @@
 // Guides des programmes (XMLTV), sur le modele de Polyfin (docs/live-tv.md, "XMLTV guides") :
 //   - guides d'une source : celui du fournisseur (xmltv.php d'un compte Xtream, url-tvg d'une
-//     liste M3U) et ceux ajoutes a la main, dans l'ordre (le premier qui a la chaine gagne) ;
+//     liste M3U) et ceux ajoutes a la main, dans l'ordre choisi (src.guideOrder) : le premier qui
+//     a la chaine, avec des programmes, gagne ; les suivants servent de secours ;
 //   - lecture au fil de l'eau (.xml ou .xml.gz, 500 Mo decompresses au plus) : chaines du guide,
 //     puis programmes, gardes de 7 jours passes (replay) a 8 jours a venir. Seuls les programmes
 //     des chaines associees sont gardes (plus ce qui passe dans les 3 h, pour l'association a la
@@ -31,6 +32,8 @@ const q = {
   at: db.prepare('SELECT * FROM epg_programs WHERE guide = ? AND channel = ? AND start <= ? AND stop > ? LIMIT 1'),
   one: db.prepare('SELECT * FROM epg_programs WHERE guide = ? AND channel = ? AND start = ?'),
   counts: db.prepare('SELECT COUNT(*) AS n FROM epg_programs WHERE guide = ?'),
+  progChannels: db.prepare('SELECT DISTINCT channel FROM epg_programs WHERE guide = ?'),
+  usedBy: db.prepare('SELECT epg_guide, COUNT(*) AS n FROM iptv_channels WHERE source = ? AND epg_guide IS NOT NULL GROUP BY epg_guide'),
   chanCount: db.prepare('SELECT COUNT(*) AS n FROM epg_channels WHERE guide = ?'),
   sourceChannels: db.prepare('SELECT key, name, custom_name, epg_id, custom_epg, epg_guide, epg_channel FROM iptv_channels WHERE source = ?'),
   setMap: db.prepare('UPDATE iptv_channels SET epg_guide = ?, epg_channel = ? WHERE source = ? AND key = ?')
@@ -50,7 +53,12 @@ function guidesOf(src) {
   }
   for (const u of src.epgUrls || []) out.push({ url: u, provider: false });
   const seen = new Set();
-  return out.map((g) => ({ ...g, id: guideId(g.url) })).filter((g) => !seen.has(g.id) && seen.add(g.id));
+  const list = out.map((g) => ({ ...g, id: guideId(g.url) })).filter((g) => !seen.has(g.id) && seen.add(g.id));
+  // Ordre choisi dans l'admin (src.guideOrder : ids) ; un guide absent de cet ordre (ajoute
+  // depuis) garde sa place naturelle, apres ceux qui sont classes.
+  const order = Array.isArray(src.guideOrder) ? src.guideOrder : [];
+  const rank = (g) => (order.includes(g.id) ? order.indexOf(g.id) : order.length + list.indexOf(g));
+  return list.sort((a, b) => rank(a) - rank(b));
 }
 
 // ---- Noms normalises (association par nom) ----------------------------------------------
@@ -264,7 +272,7 @@ function downloadGuide(guide, sources) {
         started = true;
         const keep = new Set();
         for (const s of sources) {
-          mapSource(s);
+          mapSource(s, { fresh: guide.id });
           for (const r of q.sourceChannels.all(s.id)) if (r.epg_guide === guide.id && r.epg_channel) keep.add(r.epg_channel);
         }
         return keep;
@@ -308,44 +316,63 @@ async function refreshSource(src, allSources = [src]) {
 
 // ---- Association des chaines -------------------------------------------------------------
 
-/** Recalcule l'association guide <-> chaine de chaque chaine d'une source. Renvoie le nombre associe. */
-function mapSource(src) {
+/**
+ * Recalcule l'association guide <-> chaine de chaque chaine d'une source. Renvoie le nombre associe.
+ * Guides par priorite : pour chaque chaine, le premier guide qui la connait (par identifiant, sinon
+ * par nom) ET qui a des programmes pour elle ; sinon le guide suivant. `fresh` : guide en cours de
+ * telechargement (ses programmes ne sont pas encore la : il est cru sur parole).
+ */
+function mapSource(src, { fresh = null } = {}) {
   const guides = guidesOf(src).map((g) => g.id);
-  const byId = new Map();
-  const byName = new Map();
-  for (const gid of guides) {
+  const per = guides.map((gid) => {
+    const byId = new Map();
+    const byName = new Map();
     for (const c of q.channelsOf.all(gid)) {
-      if (!byId.has(c.id)) byId.set(c.id, { gid, id: c.id });
+      if (!byId.has(c.id)) byId.set(c.id, c.id);
       const lower = c.id.toLowerCase();
-      if (!byId.has(lower)) byId.set(lower, { gid, id: c.id });
+      if (!byId.has(lower)) byId.set(lower, c.id);
       for (const n of [...JSON.parse(c.names || '[]'), c.id.replace(/\.[a-z]{2,3}(@.*)?$/i, '')]) {
         const k = normName(n);
-        if (k && !byName.has(k)) byName.set(k, { gid, id: c.id });
+        if (k && !byName.has(k)) byName.set(k, c.id);
       }
     }
-  }
-  const find = (id) => {
+    // Chaines du guide qui ont au moins un programme (un guide liste souvent des chaines vides).
+    // Guide jamais telecharge ou en cours : toutes ses chaines comptent.
+    const withPrograms = gid === fresh || !q.counts.get(gid).n ? null : new Set(q.progChannels.all(gid).map((r) => r.channel));
+    return { gid, byId, byName, withPrograms };
+  });
+  const ok = (g, id) => id && (!g.withPrograms || g.withPrograms.has(id));
+  const findIn = (g, id) => {
     if (!id) return null;
     for (const cand of [id, id.toLowerCase(), id.split('@')[0], id.split('@')[0].toLowerCase()]) {
-      const hit = byId.get(cand);
+      const hit = g.byId.get(cand);
       if (hit) return hit;
     }
     return null;
   };
   let mapped = 0;
   const rows = q.sourceChannels.all(src.id);
-  const idMemo = new Map();
-  const findMemo = (id) => {
-    if (!idMemo.has(id)) idMemo.set(id, find(id));
-    return idMemo.get(id);
-  };
   transaction(() => {
     for (const r of rows) {
       let hit = null;
-      if (r.custom_epg) hit = findMemo(r.custom_epg);
-      else {
-        hit = findMemo(r.epg_id);
-        if (!hit) hit = byName.get(normName(r.custom_name || r.name)) || null;
+      for (const g of per) {
+        let c;
+        if (r.custom_epg) c = findIn(g, r.custom_epg);
+        else c = findIn(g, r.epg_id) || g.byName.get(normName(r.custom_name || r.name)) || null;
+        if (ok(g, c)) {
+          hit = { gid: g.gid, id: c };
+          break;
+        }
+      }
+      // Association a la main : gardee meme sans programmes (mieux qu'un autre guide au hasard).
+      if (!hit && r.custom_epg) {
+        for (const g of per) {
+          const c = findIn(g, r.custom_epg);
+          if (c) {
+            hit = { gid: g.gid, id: c };
+            break;
+          }
+        }
       }
       const g = hit ? hit.gid : null;
       const c = hit ? hit.id : null;
@@ -381,9 +408,11 @@ function programAt(guide, channel, start) {
 
 /** Etat des guides d'une source pour l'admin. */
 function describe(src) {
+  // Chaines de la source qui prennent leurs programmes dans chaque guide.
+  const used = new Map(q.usedBy.all(src.id).map((r) => [r.epg_guide, r.n]));
   return guidesOf(src).map((g) => {
     const st = src.guideStatus?.[g.id] || {};
-    return { id: g.id, host: fetchIptv.redact(g.url), provider: g.provider, channels: q.chanCount.get(g.id).n, programs: q.counts.get(g.id).n, at: st.at || null, error: st.error || null, running: running.has(g.id) };
+    return { id: g.id, host: fetchIptv.redact(g.url), provider: g.provider, channels: q.chanCount.get(g.id).n, programs: q.counts.get(g.id).n, used: used.get(g.id) || 0, at: st.at || null, error: st.error || null, running: running.has(g.id) };
   });
 }
 

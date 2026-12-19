@@ -62,24 +62,34 @@ const analysed = memo(3000, 6 * 3600e3);
  * Source analysee d'une version (pistes reelles), ou null si elle n'est pas prete dans le delai
  * (l'analyse continue alors en arriere-plan et servira a la fiche suivante).
  */
+// Analyses en cours (une seule par version, partagee entre la fiche et la lecture).
+const analysing = new Map();
+
 function analysedSource(profile, uuid, msid, wait = 6000) {
   const k = `${profile.id}|${msid}`;
   const hit = analysed.get(k);
   if (hit) return Promise.resolve(hit);
-  const job = jplay
-    .playbackInfo(profile, '', uuid, msid, {})
-    .then((info) => {
-      const src = info?.MediaSources?.[0];
-      if (src?.MediaStreams?.length) analysed.set(k, src);
-      return src || null;
-    })
-    .catch(() => null);
+  let job = analysing.get(k);
+  if (!job) {
+    job = jplay
+      .playbackInfo(profile, '', uuid, msid, {}, { analyse: true })
+      .then((info) => {
+        const src = info?.MediaSources?.[0];
+        if (src?.MediaStreams?.length) analysed.set(k, src);
+        return src || null;
+      })
+      .catch(() => null)
+      .finally(() => analysing.delete(k));
+    analysing.set(k, job);
+  }
   return Promise.race([job, new Promise((r) => setTimeout(() => r(null), wait))]);
 }
 
 /**
- * Pistes des versions d'une fiche (Media[].Part[].Stream) : la premiere est analysee (au plus
- * quelques secondes), les autres seulement si elles l'ont deja ete.
+ * Pistes des versions d'une fiche (Media[].Part[].Stream) : toutes les versions retenues sont
+ * analysees en meme temps (au plus quelques secondes). Les apps Plex gardent les pistes de la
+ * fiche : sans elles, changer de qualite pendant la lecture donnait un menu audio vide. Une
+ * analyse plus longue continue en arriere-plan et sert a la fiche et a la lecture suivantes.
  */
 async function fillStreams(profile, d, media, sources) {
   const L = lib();
@@ -87,7 +97,7 @@ async function fillStreams(profile, d, media, sources) {
     media.map(async (m, i) => {
       const msid = sources[i]?.Id;
       if (!msid) return;
-      const src = i === 0 ? await analysedSource(profile, d.Id, msid) : analysed.get(`${profile.id}|${msid}`);
+      const src = await analysedSource(profile, d.Id, msid);
       if (!src?.MediaStreams?.length) return;
       const partN = keys.keyOf(msid);
       const full = L.mediaOf(d, [{ ...sources[i], ...src, Id: msid, Name: sources[i].Name }])[0];
@@ -274,6 +284,9 @@ async function preparePlay(req, uuid, q) {
   const partN0 = wanted ? keys.keyOf(wanted) : null;
   const pick = partN0 ? picks.get(`${p.id}|${partN0}`) : null;
   if (pick && Number.isInteger(pick.audio)) request.AudioStreamIndex = pick.audio;
+  // Analyse de cette version deja lancee par la fiche : on l'attend plutot que de la refaire.
+  const pending = wanted && analysing.get(`${p.id}|${wanted}`);
+  if (pending) await pending;
   const info = await jplay.playbackInfo(p, '', d.Id, wanted || undefined, request);
   const src = info.MediaSources?.[0];
   if (!src) return { uuid: d.Id, d, src: null };
@@ -387,6 +400,7 @@ function routes(app) {
   // Decision : lecture directe ou conversion, avec les pistes de la version.
   app.get(['/video/:/transcode/universal/decision', '/music/:/transcode/universal/decision'], wrap(async (req, res) => {
     const q = qOf(req);
+    if (require('./livetv').isLivePath(q.path || q.key)) return require('./livetv').decision(req, res, q);
     const uuid = itemFromPath(q.path || q.key);
     if (!uuid) return res.status(400).end();
     const play = await preparePlay(req, uuid, q);
@@ -406,6 +420,7 @@ function routes(app) {
   // Demarrage de la conversion : liste principale HLS.
   app.get('/video/:/transcode/universal/start.m3u8', wrap(async (req, res) => {
     const q = qOf(req);
+    if (require('./livetv').isLivePath(q.path || q.key)) return require('./livetv').start(req, res, q);
     const uuid = itemFromPath(q.path || q.key);
     if (!uuid) return res.status(400).end();
     let sess = sessions.get(sessionKey(req, q));
@@ -493,7 +508,13 @@ function routes(app) {
   // Progression : /:/timeline (lecture, pause, arret), et l'ancien /:/progress.
   app.all(['/:/timeline', '/:/progress'], (req, res) => {
     const q = qOf(req);
-    const uuid = keys.uuidOf(q.ratingKey) || itemFromPath(q.key);
+    // TV en direct : garde la session de la chaine ouverte (ou la ferme a l'arret).
+    if (/^\/livetv\/sessions\//.test(String(q.key || ''))) {
+      require('./livetv').timeline(req, q);
+      return send(req, res, { size: 0 });
+    }
+    // Numeros seulement (les programmes du guide ont des cles en texte).
+    const uuid = (/^\d+$/.test(String(q.ratingKey || '')) && keys.uuidOf(q.ratingKey)) || itemFromPath(q.key);
     if (uuid) timeline(req, uuid, q);
     send(req, res, { size: 0 });
   });

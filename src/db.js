@@ -186,6 +186,12 @@ db.exec('DROP TABLE IF EXISTS idx_items; DROP TABLE IF EXISTS idx_titles; DROP T
   if (!cols.includes('epg_channel')) db.exec('ALTER TABLE iptv_channels ADD COLUMN epg_channel TEXT');
 }
 
+// Migration : image choisie pour un groupe de chaines IPTV (onglet Tags des apps Emby).
+{
+  const cols = db.prepare('PRAGMA table_info(iptv_groups)').all().map((c) => c.name);
+  if (!cols.includes('image')) db.exec('ALTER TABLE iptv_groups ADD COLUMN image TEXT');
+}
+
 // Migration : role (admin | user) et profil des sessions de l'interface web.
 {
   const cols = db.prepare('PRAGMA table_info(admin_sessions)').all().map((c) => c.name);

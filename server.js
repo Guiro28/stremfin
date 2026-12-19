@@ -71,6 +71,13 @@ app.use('/stremfin', admin);
 const slash = (base) => (req, res, next) => (req.originalUrl.split('?')[0] === base ? res.redirect(301, base + '/' + (req.originalUrl.split('?')[1] ? '?' + req.originalUrl.split('?')[1] : '')) : next());
 app.get('/favicon.ico', (req, res) => res.type('png').sendFile(path.join(__dirname, 'public', 'admin', 'icon-192.png'), { maxAge: '7d' }));
 app.use('/pin', slash('/pin'), express.static(path.join(__dirname, 'public', 'pin')));
+// Lien d'invitation : /invite/<jeton> (la page lit le jeton dans l'adresse).
+app.get('/invite/invite.js', (req, res) => res.sendFile(path.join(__dirname, 'public', 'invite', 'invite.js')));
+app.get('/invite/:token', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.sendFile(path.join(__dirname, 'public', 'invite', 'index.html'));
+});
 
 // Images des tuiles "Mes medias" envoyees depuis l'admin.
 app.get('/stremfin/library/:file', (req, res) => {
@@ -141,6 +148,11 @@ server.listen(PORT, () => {
   tmdb.warm();
   for (const p of config.get().profiles) stremio.refreshManifests(p).catch(() => {});
   // Bibliotheques et dossiers des collections prepares en arriere-plan (ouverture immediate).
+  // Organisation des bibliotheques par defaut (une fois : reprise du premier profil).
+  require('./src/layout').init();
+  require('./src/jfHome').init();
+  // Clip "aucune source" : copie H.264 lisible par toutes les apps (une fois).
+  require('./src/noSource').prepare();
   require('./src/jellyfin/library').startWarming();
   // Sauvegarde automatique quotidienne.
   require('./src/backup').start();

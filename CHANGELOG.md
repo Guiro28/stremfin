@@ -11,6 +11,28 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   le temps de réponse et si WARP est actif ; signale une sortie par la même IP que le serveur, et
   en cas d'échec la raison (connexion refusée, hôte introuvable, pas de réponse, identifiants
   refusés). Une adresse invalide n'est plus testée en passant discrètement par l'IP du serveur.
+- **Apps Plex** : Stremfin est aussi un serveur Plex (port 32400), lié au compte plex.tv ;
+  bibliothèques, fiches, recherche, versions, pistes, reprise, marqueurs d'intro et de générique.
+  Autres personnes : compte Plex lié à leur profil (invitation dans le foyer Plex).
+- **Accueil des apps Plex** réglable sur le modèle d'Ether (Reprendre, Top 10, listes TMDB, les
+  plus regardés, Parce que tu as regardé…, Peu de temps ?, Nouveaux épisodes, rangées de
+  bibliothèques), par défaut ou par profil.
+- **TV en direct dans les apps Plex** (protocole natif « Live TV & DVR ») : guide avec les
+  groupes de chaînes en filtres, « En ce moment », lecture des chaînes (HLS du fournisseur ou
+  FFmpeg en copie), y compris dans l'interface TV d'Android. Les fonctions du compte Plex ne
+  sont pas modifiées (pas de faux Plex Pass).
+- **Bibliothèques sur le modèle d'Ether**, les mêmes dans Jellyfin, Emby et Plex : Films,
+  Séries et bibliothèques à thème par collection (« Streaming · Films »…), rangées,
+  collections et sagas. Page *Bibliothèques* : organisation par défaut ou par profil (nom,
+  ordre, visibilité, image, rangées), reprise de l'ordre choisi dans les apps.
+- **TV en direct et Replay** dans la liste des bibliothèques : masquer, renommer, ordonner,
+  changer l'image.
+- **Accueil des apps Jellyfin et Emby** réglable (ordre des sections, TV en direct),
+  par défaut ou par profil.
+- **Invitations** : lien à usage unique pour qu'une personne crée son profil (et lie son compte
+  Plex).
+- **IPTV** : édition rapide des chaînes (numéro, nom, guide avec les correspondances de tous les
+  guides), priorité des guides EPG, groupes dans l'onglet *Tags* des apps Emby avec leur image.
 
 ## 0.2.10-dev.7
 

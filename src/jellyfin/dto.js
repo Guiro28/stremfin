@@ -401,8 +401,12 @@ function personItem(uuid, data) {
 
 function userDto(profile, { autoLogin = false } = {}) {
   // Accueil : ordre des bibliotheques et celles sans rangee "ajouts recents" (reglees dans l'admin).
-  const views = require('../catalog').views(profile);
-  const excluded = new Set(profile.latestExcludes || []);
+  // Bibliotheques "a la Ether" (src/libraries.js), avec leur cle de reglage "lib:<id>".
+  const libs = require('../libraries');
+  const lt = require('./livetv');
+  const views = libs.appOrder(profile).map((x) => ({ uuid: x.lib ? libs.uuidOf(profile, x.lib) : x.live.id === 'livetv' ? lt.viewUuid(profile) : lt.replayViewUuid(profile), key: x.key }));
+  const eff = require('../layout').of(profile);
+  const excluded = new Set(eff.latestExcludes || []);
   const now = new Date().toISOString();
   const pb = { ...config.PLAYBACK, ...(profile.playback || {}) };
   return {
@@ -430,7 +434,7 @@ function userDto(profile, { autoLogin = false } = {}) {
       EnableLocalPassword: false,
       OrderedViews: views.map((v) => v.uuid),
       LatestItemsExcludes: views.filter((v) => excluded.has(v.key)).map((v) => v.uuid),
-      MyMediaExcludes: views.filter((v) => (profile.myMediaExcludes || []).includes(v.key)).map((v) => v.uuid),
+      MyMediaExcludes: views.filter((v) => (eff.myMediaExcludes || []).includes(v.key)).map((v) => v.uuid),
       HidePlayedInLatest: !!profile.hidePlayedInLatest,
       RememberAudioSelections: pb.rememberAudio,
       RememberSubtitleSelections: pb.rememberSubtitles,

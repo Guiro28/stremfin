@@ -123,6 +123,11 @@ function channel(uuid) {
   return row(db.prepare(`SELECT ${EFFECTIVE} ${JOIN} WHERE c.uuid = ?`).get(ids.norm(uuid)));
 }
 
+/** Chaine d'une source par sa cle (valeurs effectives). */
+function channelByKey(source, key) {
+  return row(db.prepare(`SELECT ${EFFECTIVE} ${JOIN} WHERE c.source = ? AND c.key = ?`).get(source, key));
+}
+
 function normalizeSearch(s) {
   return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
@@ -164,7 +169,7 @@ function visibleGroups(sources) {
   if (!sources.length) return [];
   const sourceOrder = `CASE g.source ${sources.map((_, i) => `WHEN ? THEN ${i}`).join(' ')} END`;
   return db
-    .prepare(`SELECT g.source, g.key, COALESCE(g.custom_name, g.name) AS name, COUNT(c.key) AS n FROM iptv_groups g
+    .prepare(`SELECT g.source, g.key, COALESCE(g.custom_name, g.name) AS name, g.image, COUNT(c.key) AS n FROM iptv_groups g
       JOIN iptv_channels c ON c.source = g.source AND COALESCE(c.custom_group, c.group_key) = g.key AND c.enabled = 1
       WHERE g.source IN (${sources.map(() => '?').join(',')}) AND g.enabled = 1
       GROUP BY g.source, g.key ORDER BY ${sourceOrder}, COALESCE(g.custom_position, g.position)`)
@@ -186,6 +191,7 @@ function groupsOf(source) {
       customName: g.custom_name || '',
       enabled: !!g.enabled,
       added: !!g.added,
+      image: g.image || '',
       channels: counts.get(g.key)?.n || 0,
       enabledChannels: counts.get(g.key)?.on_n || 0
     }));
@@ -280,6 +286,14 @@ function updateGroup(source, key, { name, enabled } = {}) {
   if (typeof enabled === 'boolean') db.prepare('UPDATE iptv_groups SET enabled = ? WHERE source = ? AND key = ?').run(enabled ? 1 : 0, source, key);
 }
 
+/** Image d'un groupe (adresse, ou fichier de data/library-images) ; null pour la retirer. */
+function groupImage(source, key) {
+  return db.prepare('SELECT image FROM iptv_groups WHERE source = ? AND key = ?').get(source, key)?.image || null;
+}
+function setGroupImage(source, key, image) {
+  db.prepare('UPDATE iptv_groups SET image = ? WHERE source = ? AND key = ?').run(image || null, source, key);
+}
+
 /** Nouvel ordre des groupes : liste complete de leurs cles. */
 function orderGroups(source, keys) {
   const st = db.prepare('UPDATE iptv_groups SET custom_position = ? WHERE source = ? AND key = ?');
@@ -311,9 +325,12 @@ module.exports = {
   reconcile,
   drop,
   channel,
+  channelByKey,
   visible,
   visibleGroups,
   groupsOf,
+  groupImage,
+  setGroupImage,
   counts,
   channelsOf,
   updateChannels,

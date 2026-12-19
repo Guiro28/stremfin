@@ -72,18 +72,33 @@ function viewUuid(profile) {
   return ids.register(`view|${profile.id}|livetv`, 'livetv', { profileId: profile.id, name });
 }
 
+const liveLabel = () => LABEL[config.get().settings.language] || LABEL.fr;
+const replayLabel = () => REPLAY_LABEL[config.get().settings.language] || 'Replay';
+
+/** Nom et image choisis dans l'admin (page Bibliotheques) pour une vue. */
+function applyLibConf(profile, d, id) {
+  const conf = require('../libraries').liveConf(profile, id);
+  if (conf.name) d.Name = d.SortName = conf.name;
+  if (conf.image) {
+    d.ImageTags.Primary = dto.tag(conf.image);
+    d.ImageTags.Thumb = dto.tag(conf.image);
+    d.PrimaryImageAspectRatio = 16 / 9;
+  }
+  return d;
+}
+
 /** Vue "TV en direct" du profil (UserView livetv), ou null s'il n'a pas de chaine. */
 function viewDto(profile) {
   if (!hasChannels(profile)) return null;
   const uuid = viewUuid(profile);
-  const d = dto.base(uuid, 'UserView', LABEL[config.get().settings.language] || LABEL.fr);
+  const d = dto.base(uuid, 'UserView', liveLabel());
   d.IsFolder = true;
   d.CollectionType = 'livetv';
   d.MediaType = 'Unknown';
   d.ChildCount = 0;
   d.SortName = d.Name;
   d.UserData = dto.userData(uuid);
-  return d;
+  return applyLibConf(profile, d, 'livetv');
 }
 
 /** Fiche Jellyfin d'une chaine (TvChannel). number : numero affiche si la chaine n'en a pas. */
@@ -308,6 +323,66 @@ function channelsOf(profile, { start = 0, limit = 0, favorites, groups, search, 
   return { items: items.map((r, i) => channelDto(profile, r, start + i + 1, { current })), total };
 }
 
+// ---- Groupes de chaines (onglet "Tags" des apps Emby) ------------------------------------------
+
+/** Element "Tag" d'un groupe de chaines (source + groupe). */
+function tagEntry(g) {
+  return ids.register(`chantag|${g.source}|${g.key}`, 'chantag', { src: g.source, key: g.key, name: g.name, image: g.image || undefined });
+}
+
+/** Groupes visibles du profil, en elements "Tag" (nom, image choisie, nombre de chaines). */
+function tagsOf(profile, { start = 0, limit = 0, search } = {}) {
+  const needle = String(search || '').trim().toLowerCase();
+  let groups = store.visibleGroups(sources.liveSourcesFor(profile));
+  if (needle) groups = groups.filter((g) => String(g.name || '').toLowerCase().includes(needle));
+  const items = groups.map((g) => {
+    const uuid = tagEntry(g);
+    const d = dto.base(uuid, 'Tag', g.name);
+    d.IsFolder = true;
+    d.MediaType = 'Unknown';
+    d.LocationType = 'Virtual';
+    d.ChildCount = g.n;
+    d.SortName = g.name;
+    if (g.image) d.ImageTags.Primary = dto.tag(g.image);
+    return d;
+  });
+  return { items: items.slice(start, limit ? start + limit : undefined), total: items.length };
+}
+
+/** Fiche d'un tag (groupe) d'apres son element. */
+function tagFromEntry(profile, entry) {
+  return tagsOf(profile).items.find((d) => d.Id === entry.uuid) || null;
+}
+
+/** Image choisie d'un groupe (lue en base : elle peut avoir change depuis l'enregistrement). */
+function tagImage(entry) {
+  return store.groupImage(entry.data.src, entry.data.key);
+}
+
+/** Chaines d'un tag (ParentId = le tag). */
+function tagChannels(profile, entry, opts = {}) {
+  return channelsOf(profile, { ...opts, groups: [`${entry.data.src}|${entry.data.key}`] });
+}
+
+/**
+ * Groupes demandes par une app : TagIds (ids des elements "Tag"), Tags (noms, separes par | ou ,)
+ * ou ParentId d'un tag. Renvoie des cles "source|groupe" pour store.visible, ou undefined.
+ */
+function groupsFromQuery(profile, q) {
+  const keys = [];
+  for (const id of String(q.tagids || '').split(/[|,]/).concat(q.parentid || []).filter(Boolean)) {
+    const e = ids.get(id);
+    if (e?.kind === 'chantag') keys.push(`${e.data.src}|${e.data.key}`);
+  }
+  const names = String(q.tags || '').split(/[|,]/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (names.length) {
+    for (const g of store.visibleGroups(sources.liveSourcesFor(profile))) if (names.includes(String(g.name || '').toLowerCase())) keys.push(`${g.source}|${g.key}`);
+  }
+  if (!keys.length && !names.length && !String(q.tagids || '')) return undefined;
+  // Tag inconnu : aucune chaine plutot que toutes.
+  return keys.length ? keys : ['-'];
+}
+
 // ---- Replay (archive des programmes passes) ---------------------------------------------------
 
 const REPLAY_LABEL = { fr: 'Replay', en: 'Replay', es: 'Repetición', de: 'Replay', it: 'Replay' };
@@ -330,14 +405,19 @@ function replayViewUuid(profile) {
 function replayViewDto(profile) {
   if (!hasChannels(profile) || !replayChannels(profile).length) return null;
   const uuid = replayViewUuid(profile);
-  const d = dto.base(uuid, 'UserView', REPLAY_LABEL[config.get().settings.language] || 'Replay');
+  const d = dto.base(uuid, 'UserView', replayLabel());
   d.IsFolder = true;
   d.CollectionType = 'folders';
   d.MediaType = 'Unknown';
   d.ChildCount = replayChannels(profile).length;
   d.SortName = d.Name;
   d.UserData = dto.userData(uuid);
-  return d;
+  return applyLibConf(profile, d, 'replay');
+}
+
+/** Le profil a-t-il des chaines avec replay ? */
+function hasReplay(profile) {
+  return hasChannels(profile) && replayChannels(profile).length > 0;
 }
 
 function replayFolderDto(profile, r) {
@@ -765,6 +845,28 @@ function isWeb(req) {
   return c.includes('web') || c.includes('media player');
 }
 
+/**
+ * Version HLS d'une chaine chez le fournisseur : son adresse si elle est deja en .m3u8, ou celle
+ * du flux .m3u8 d'un compte Xtream qui autorise le HLS (meme chaine, autre format). Sinon null.
+ */
+function providerHls(r, src) {
+  if (/\.m3u8(\?|$)/i.test(r.url)) return r.url;
+  if (src?.kind === 'xtream' && (src.account?.formats || []).includes('m3u8') && /\/live\/.+\.ts(\?|$)/i.test(r.url)) return r.url.replace(/\.ts(\?|$)/i, '.m3u8$1');
+  return null;
+}
+
+const transcodeMode = () => config.get().settings.transcodeMode;
+const ffmpegOk = () => require('../transcode/ffmpeg').status().ok;
+/**
+ * Conversion HLS permise pour cette decision, selon le reglage du serveur : "Desactivee" laisse
+ * le reconditionnement (image et son copies), "Son seulement" exige que l'image soit copiee.
+ */
+function canConvert(d) {
+  const copyOnly = d.copyVideo && d.copyAudio;
+  if (transcodeMode() === 'audio' && !d.copyVideo) return false;
+  return hls.available({ copyOnly });
+}
+
 /** Adresse du serveur telle que l'app l'utilise (derriere un proxy : en-tetes X-Forwarded). */
 function origin(req) {
   const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
@@ -847,10 +949,13 @@ async function playbackInfo(req, entry, request = {}) {
   // Image entrelacee (1080i, 576i) pour le client web : desentrelacee (les navigateurs ne le font pas).
   if (!d.directPlay && d.transcoding && isWeb(req) && video?.IsInterlaced && config.get().settings.transcodeMode === 'full') d.copyVideo = false;
   if (!d.directPlay && d.transcoding) {
-    if (isHls && d.copyVideo && d.copyAudio) {
-      // La liste HLS du fournisseur, relayee : rien a convertir.
-      Object.assign(source, { SupportsDirectPlay: false, SupportsDirectStream: false, SupportsTranscoding: true, TranscodingUrl: direct, TranscodingSubProtocol: 'hls', TranscodingContainer: 'ts' });
-    } else if (hls.available()) {
+    const upHls = providerHls(r, src);
+    if (upHls && d.copyVideo && d.copyAudio) {
+      // La liste HLS du fournisseur (la chaine en .m3u8, ou sa version HLS chez un fournisseur
+      // Xtream), relayee : rien a convertir, pas de FFmpeg (apps Emby : TV en direct en HLS).
+      const hlsUrl = `/Videos/${r.uuid}/live/index.m3u8?ls=${sessId}`;
+      Object.assign(source, { SupportsDirectPlay: false, SupportsDirectStream: false, SupportsTranscoding: true, TranscodingUrl: hlsUrl, TranscodingSubProtocol: 'hls', TranscodingContainer: 'ts' });
+    } else if (canConvert(d)) {
       const input = `http://127.0.0.1:${PORT}/Videos/${r.uuid}/live/${isHls ? 'index.m3u8' : 'stream.ts'}?ls=${sessId}&relay=1`;
       const url = hls.prepare({ itemUuid: r.uuid, msid: sessId, token, container, live: true, input, runtime: 0, decision: d, audio, video, bitrate: info.bitrate, profileId: profile.id, name: r.name });
       Object.assign(source, {
@@ -862,10 +967,11 @@ async function playbackInfo(req, entry, request = {}) {
         TranscodingContainer: d.transcoding.container
       });
     } else {
-      log(`${r.name} : conversion indisponible (FFmpeg absent ou trop de conversions), flux servi tel quel`);
+      const why = !ffmpegOk() ? 'FFmpeg absent' : !hls.available({ copyOnly: true }) ? 'trop de conversions en cours' : transcodeMode() === 'off' ? 'conversion désactivée (image ou son à convertir)' : 'conversion limitée au son';
+      log(`${r.name} : pas lisible telle quelle par l'app (${(d.reasons || []).join(', ')}), ${why} : flux servi tel quel`);
     }
   }
-  log(`${r.name} : ${source.TranscodingUrl ? (source.TranscodingUrl === direct ? 'HLS du fournisseur relayé' : `HLS par FFmpeg (${d.copyVideo ? 'image copiée' : 'image convertie'}, ${d.copyAudio ? 'son copié' : 'son converti'})`) : mode === 'none' && !isWeb(req) ? 'lu à la source' : 'flux relayé'}`);
+  log(`${r.name} : ${source.TranscodingUrl ? (source.TranscodingUrl.includes('/live/index.m3u8') ? (mode === 'none' && !isWeb(req) ? 'HLS du fournisseur, lu à la source' : 'HLS du fournisseur relayé') : `HLS par FFmpeg (${d.copyVideo ? 'image copiée' : 'image convertie'}, ${d.copyAudio ? 'son copié' : 'son converti'})`) : mode === 'none' && !isWeb(req) ? 'lu à la source' : 'flux relayé'}`);
   res.MediaSources = [source];
   return res;
 }
@@ -905,8 +1011,10 @@ function publicRoutes(router) {
     guard(res, async () => {
       const x = sessionFor(req);
       if (!x) return res.status(404).end();
-      if (x.sess.mode === 'none' && !x.internal) return res.redirect(302, x.r.url);
-      await relay.servePlaylist(req, res, x.sess, x.r, x.src, x.r.url, `/Videos/${x.r.uuid}/live`);
+      // Chaine en .ts : sa version HLS chez le fournisseur (apps qui exigent du HLS).
+      const up = providerHls(x.r, x.src) || x.r.url;
+      if (x.sess.mode === 'none' && !x.internal) return res.redirect(302, up);
+      await relay.servePlaylist(req, res, x.sess, x.r, x.src, up, `/Videos/${x.r.uuid}/live`);
     })
   );
   router.get('/Videos/:id/live/p/:rid.m3u8', (req, res) =>
@@ -940,8 +1048,28 @@ function routes(router) {
     const q = lq(req);
     const start = int(q.startindex, 0);
     const limit = int(q.limit, 0);
-    const out = channelsOf(req.profile, { start, limit, favorites: bool(q.isfavorite), current: q.addcurrentprogram !== 'false' });
+    const out = channelsOf(req.profile, { start, limit, favorites: bool(q.isfavorite), groups: groupsFromQuery(req.profile, q), search: q.searchterm || q.namestartswith, current: q.addcurrentprogram !== 'false' });
     res.json(dto.queryResult(out.items, out.total, start));
+  });
+  // Groupes de chaines (onglet "Tags" des apps Emby).
+  router.get('/LiveTv/ChannelTags', (req, res) => {
+    const q = lq(req);
+    const start = int(q.startindex, 0);
+    const out = tagsOf(req.profile, { start, limit: int(q.limit, 0), search: q.searchterm || q.namestartswith });
+    res.json(dto.queryResult(out.items, out.total, start));
+  });
+  // Liste generale des tags (Emby) : les groupes de chaines quand elle vise la TV en direct.
+  router.get(['/Tags', '/Users/:u/Tags'], (req, res) => {
+    const q = lq(req);
+    const start = int(q.startindex, 0);
+    const live = (q.parentid && ids.get(q.parentid)?.kind === 'livetv') || /tvchannel/i.test(String(q.includeitemtypes || ''));
+    if (!live) return res.json(dto.queryResult([], 0, start));
+    const out = tagsOf(req.profile, { start, limit: int(q.limit, 0), search: q.searchterm || q.namestartswith });
+    res.json(dto.queryResult(out.items, out.total, start));
+  });
+  router.get('/LiveTv/ChannelTags/Prefixes', (req, res) => {
+    const firsts = [...new Set(tagsOf(req.profile).items.map((d) => String(d.Name || '').trim().charAt(0).toUpperCase()).filter(Boolean))].sort();
+    res.json(firsts.map((c) => ({ Name: c, Id: c })));
   });
   router.get('/LiveTv/Channels/:id', (req, res) => {
     const e = ids.get(req.params.id);
@@ -978,4 +1106,4 @@ function imageUrl(entry) {
   return r?.logo || entry.data.logo || null;
 }
 
-module.exports = { streamsOf, run, recordingFromEntry, recordingPlaybackInfo, recordingDto, timerDto, replayViewDto, replayFolderDto, replayEntryDto, replayChildren, replayPlaybackInfo, replayImage, routes, publicRoutes, viewDto, channelDto, channelFromEntry, channelsOf, playbackInfo, hasChannels, forget, imageUrl, viewUuid, itemFor, programImage, programByUuid, programDto, programsList };
+module.exports = { remember, probe, providerHls, flagsOf, programUuid, GUESS, liveLabel, replayLabel, hasReplay, replayViewUuid, tagsOf, tagFromEntry, tagImage, tagChannels, groupsFromQuery, streamsOf, run, recordingFromEntry, recordingPlaybackInfo, recordingDto, timerDto, replayViewDto, replayFolderDto, replayEntryDto, replayChildren, replayPlaybackInfo, replayImage, routes, publicRoutes, viewDto, channelDto, channelFromEntry, channelsOf, playbackInfo, hasChannels, forget, imageUrl, viewUuid, itemFor, programImage, programByUuid, programDto, programsList };

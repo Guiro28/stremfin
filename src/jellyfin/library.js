@@ -114,12 +114,20 @@ function lightDto(profile, entry) {
     case 'view':
       // Image choisie dans l'admin, sinon celle generee avec les jaquettes, sinon le fond du titre le plus populaire.
       return dto.viewItem(entry.uuid, entry.data, viewImage(profile, entry));
+    case 'library':
+      // Bibliotheque "a la Ether" (src/libraries.js) : Films, Series, "Streaming · Films"...
+      return dto.viewItem(entry.uuid, { type: entry.data.type, name: entry.data.name }, libraryImage(profile, entry));
+    case 'libcol':
+      // Rangee d'une bibliotheque : une collection (onglet Collections, Reseaux TV).
+      return dto.boxSetItem(entry.uuid, entry.data, udRow(profile, entry.uuid), entry.data.count);
     case 'genre':
       return dto.genreItem(entry.data.name);
     case 'person':
       return dto.personItem(entry.uuid, entry.data);
     case 'channel':
       return require('./livetv').channelFromEntry(profile, entry);
+    case 'chantag':
+      return require('./livetv').tagFromEntry(profile, entry);
     case 'livetv':
       return require('./livetv').viewDto(profile);
     case 'replay':
@@ -141,7 +149,16 @@ function lightDto(profile, entry) {
 /** Option du profil "seulement ce qui est sorti en VOD / DVD / TV". */
 function releasedFilter(profile) {
   if (!profile.onlyReleased || !tmdb.enabled()) return null;
-  return { key: 'released', fn: (m) => tmdb.released(m.type, m.id, m) };
+  const old = new Date().getFullYear() - 2;
+  return {
+    key: 'released',
+    fn: (m) => {
+      // Titre d'il y a plus d'un an : forcement sorti (pas de requete TMDB, listes plus rapides).
+      const y = parseInt(String(m.releaseInfo || m.year || ''), 10);
+      if (y && y <= old) return Promise.resolve(true);
+      return tmdb.released(m.type, m.id, m);
+    }
+  };
 }
 
 async function keepReleased(profile, metas) {
@@ -211,7 +228,8 @@ async function seriesTree(profile, series) {
 function seasonGroups(profile, meta, now = Date.now()) {
   // Episodes pas encore diffuses : masques par le reglage du serveur, sauf pour un profil qui
   // a choisi "Afficher les episodes manquants" dans l'app (ils s'affichent alors grises).
-  const hide = config.get().settings.hideUnreleased && !profile.displayMissingEpisodes;
+  // Option du profil "Seulement ce qui est sorti" : toujours masques.
+  const hide = profile.onlyReleased || (config.get().settings.hideUnreleased && !profile.displayMissingEpisodes);
   const videos = (meta.videos || []).filter((v) => {
     if (!v?.id) return false;
     if (!hide || !v.released) return true;
@@ -634,6 +652,8 @@ async function children(profile, parentId, opts = {}) {
   if (!entry) return { items: [], total: 0 };
   // Vue TV en direct : vide, comme dans Jellyfin (les apps passent par /LiveTv/Channels).
   if (entry.kind === 'livetv') return { items: [], total: 0 };
+  // Groupe de chaines (onglet Tags des apps Emby) : ses chaines.
+  if (entry.kind === 'chantag') return require('./livetv').tagChannels(profile, entry, opts);
   // Replay : dossiers des chaines, puis leurs programmes passes.
   if (entry.kind === 'replay' || entry.kind === 'replaychan') return require('./livetv').replayChildren(profile, entry, opts);
   if (entry.kind === 'collection') {
@@ -651,10 +671,24 @@ async function children(profile, parentId, opts = {}) {
     const view = collections.sourceViewOf(entry.data.colId, entry.data.folderId, entry.data.srcIndex);
     return view ? viewItems(profile, view, opts) : { items: [], total: 0 };
   }
+  // Rangee d'une bibliotheque (collection dans les apps Plex) : ses titres.
+  if (entry.kind === 'libcol') {
+    const view = require('../libraries').rowView(profile, entry);
+    return view ? viewItems(profile, view, opts) : { items: [], total: 0 };
+  }
   if (entry.kind === 'view') {
     const view = viewByUuid(profile, entry.uuid);
     if (!view) return { items: [], total: 0 };
     return viewItems(profile, view, opts);
+  }
+  // Bibliotheque : tous les titres de ses rangees reunis.
+  if (entry.kind === 'library') {
+    const libs = require('../libraries');
+    const lib = libs.fromEntry(profile, entry);
+    if (!lib) return { items: [], total: 0 };
+    // Pas de filtre par genre sur la fusion des rangees : rien plutot que des titres hors genre.
+    if (opts.genre) return { items: [], total: 0 };
+    return viewItems(profile, libs.libraryView(profile, lib), opts);
   }
   if (entry.kind === 'series') {
     const items = opts.episodes ? await episodesOf(profile, entry.uuid) : await seasonsOf(profile, entry.uuid);
@@ -793,6 +827,19 @@ function viewImage(profile, entry) {
   return libraryImages.custom(profile, d.key) || libraryImages.autoImage(profile, { uuid: entry.uuid, key: d.key, name: d.name, type: d.type }) || d.image;
 }
 
+/** Image d'une bibliotheque : la sienne, sinon celle de sa premiere rangee qui en a une. */
+function libraryImage(profile, entry) {
+  const lib = profile && require('../libraries').fromEntry(profile, entry);
+  // Image choisie dans l'admin (ou celle de la collection), sinon celle de la premiere rangee.
+  if (lib?.image) return lib.image;
+  for (const r of lib?.rows || []) {
+    const e = r.view.uuid && ids.get(r.view.uuid);
+    const img = e && e.kind === 'view' ? viewImage(profile, e) : null;
+    if (img) return img;
+  }
+  return null;
+}
+
 async function imageUrl(id, type, index = 0, imageTag = '') {
   const e = ids.get(id);
   if (!e) return null;
@@ -809,7 +856,10 @@ async function imageUrl(id, type, index = 0, imageTag = '') {
     case 'series':
     case 'collection':
     case 'colcat':
+    case 'libcol':
       return pick(d);
+    case 'library':
+      return ['primary', 'thumb', 'backdrop', 'banner', 'art'].includes(t) ? libraryImage(config.getProfile(d.profileId), e) : null;
     case 'colfolder':
       // Icone demandee avec l'etiquette du GIF (apps Jellyfin) : le GIF, sinon l'image fixe.
       if (d.gif && (t === 'primary' || t === 'thumb') && imageTag && imageTag === dto.tag(d.gif)) return d.gif;
@@ -831,6 +881,12 @@ async function imageUrl(id, type, index = 0, imageTag = '') {
       return t === 'primary' ? d.photo : null;
     case 'channel':
       return t === 'primary' || t === 'thumb' || t === 'logo' ? require('./livetv').imageUrl(e) : null;
+    case 'chantag':
+      return t === 'primary' || t === 'thumb' ? require('./livetv').tagImage(e) : null;
+    case 'livetv':
+    case 'replay':
+      // Image choisie dans l'admin (page Bibliotheques).
+      return ['primary', 'thumb', 'backdrop'].includes(t) ? require('../libraries').liveConf(config.getProfile(d.profileId) || {}, e.kind).image : null;
     case 'replaychan':
     case 'replayprog':
       return t === 'primary' || t === 'thumb' || t === 'backdrop' ? require('./livetv').replayImage(e) : null;
@@ -886,6 +942,12 @@ async function warmLibraries() {
       }
     }
     for (const s of shelves) await warmOne(s.profile, s.view, s.filter, s.sort);
+    // Rangees des bibliotheques "a la Ether" (dossiers limites a un type) : listes deja pretes quand
+    // une app ouvre une bibliotheque ou son onglet Recommande.
+    for (const profile of profiles) {
+      const filter = releasedFilter(profile);
+      for (const view of require('../libraries').rowViews(profile)) await warmOne(profile, view, filter);
+    }
     log(`[warm] ${lists} listes prechauffees en ${Math.round((Date.now() - t0) / 1000)} s`);
   } finally {
     warming = false;

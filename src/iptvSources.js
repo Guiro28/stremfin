@@ -241,6 +241,23 @@ function refreshGuides(id) {
   return job;
 }
 
+/**
+ * Ordre de priorite des guides d'une source (ids, du prefere au secours). Association recalculee
+ * tout de suite, puis guides telecharges a nouveau : le guide passe devant garde alors tous les
+ * programmes de ses nouvelles chaines (pas seulement les 3 prochaines heures).
+ */
+function setGuideOrder(id, ids) {
+  const s = byId(id);
+  if (!s) throw new Error('Source introuvable');
+  const known = epg.guidesOf({ ...s, guideOrder: [] }).map((g) => g.id);
+  const order = [...new Set([].concat(ids || []).map(String))].filter((x) => known.includes(x));
+  s.guideOrder = [...order, ...known.filter((x) => !order.includes(x))];
+  config.save();
+  epg.mapSource(s);
+  refreshGuides(s.id).catch(() => {});
+  return s;
+}
+
 /** Telecharge a nouveau une source (une seule fois a la fois). Un echec garde les chaines. */
 function refresh(id) {
   const s = byId(id);
@@ -397,6 +414,7 @@ function startRefreshing() {
 
 module.exports = {
   KINDS,
+  setGuideOrder,
   all,
   byId,
   list,

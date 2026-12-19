@@ -1,6 +1,7 @@
 const ids = require('./ids');
 const stremio = require('./stremio');
 const config = require('./config');
+const layout = require('./layout');
 const tmdb = require('./tmdb');
 
 const { st } = require('./db');
@@ -44,7 +45,7 @@ function catalogKey(addonUrl, type, id) {
 
 /** Actif selon le reglage du profil, sinon selon le defaut du catalogue. */
 function isEnabled(profile, c) {
-  const pref = profile.catalogs?.[c.key]?.enabled;
+  const pref = layout.of(profile).catalogs?.[c.key]?.enabled;
   return pref !== undefined ? pref : c.defaultEnabled;
 }
 
@@ -91,7 +92,7 @@ function allCatalogs(profile) {
 
 /** Position d'un catalogue dans l'ordre du profil (non place : a la fin, ou en tete si epingle). */
 function positionOf(profile) {
-  const order = profile.catalogOrder || [];
+  const order = layout.of(profile).catalogOrder || [];
   return (c) => {
     const i = order.indexOf(c.key);
     return i !== -1 ? i : c.pinned ? -1 : Infinity;
@@ -100,10 +101,11 @@ function positionOf(profile) {
 
 /** Bibliotheques Jellyfin du profil = ses catalogues actifs, dans l'ordre choisi. */
 function views(profile) {
+  const eff = layout.of(profile);
   const list = allCatalogs(profile)
     .filter((c) => c.browsable && isEnabled(profile, c))
     .map((c) => {
-      const name = profile.catalogs?.[c.key]?.name || c.defaultName;
+      const name = eff.catalogs?.[c.key]?.name || c.defaultName;
       const uuid = ids.register(`view|${profile.id}|${c.key}`, 'view', {
         profileId: profile.id,
         key: c.key,
@@ -414,6 +416,45 @@ async function slice(view, start = 0, limit = 50, genre, filter, sort) {
   return { metas, total };
 }
 
+/**
+ * Plusieurs listes fusionnees en alternance, sans doublons (dossier de collection, bibliotheque a
+ * rangees). Renvoie la page [skip, skip+pageSize[ ; partial : une liste n'a rien donne (addon qui
+ * prepare encore sa liste), a refaire bientot.
+ */
+async function mergeViews(views, skip = 0, { pageSize = 50, max = 2000 } = {}) {
+  if (!views.length) return { metas: [] };
+  const want = skip + pageSize;
+  let per = Math.ceil(want / views.length) + 10;
+  for (;;) {
+    const lists = await Promise.all(views.map((v) => slice(v, 0, per).then((r) => r.metas, () => [])));
+    const merged = [];
+    const seen = new Set();
+    const longest = Math.max(...lists.map((l) => l.length));
+    // Meme titre sous deux identifiants (tt... d'un addon, tmdb:... de TMDB) : meme nom et meme annee.
+    const twin = (m) => (m.name ? `${m.type || ''}|${String(m.name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')}|${String(m.releaseInfo || m.year || '').slice(0, 4)}` : null);
+    for (let i = 0; i < longest; i++) {
+      for (const l of lists) {
+        const m = l[i];
+        const t = m && twin(m);
+        if (!m?.id || seen.has(m.id) || (t && seen.has(t))) continue;
+        seen.add(m.id);
+        if (t) seen.add(t);
+        merged.push(m);
+      }
+    }
+    // Assez de titres, ou toutes les listes epuisees : on rend la page.
+    if (merged.length >= want || lists.every((l) => l.length < per) || per >= max) return { metas: merged.slice(skip, want), partial: lists.some((l) => !l.length) };
+    per = Math.min(max, per * 2);
+  }
+}
+
+/** Nombre de titres d'une liste deja chargee en entier, sinon undefined (sans rien charger). */
+function knownCount(view) {
+  let best;
+  for (const [k, p] of pagers) if (k.startsWith(view.key + '|') && p.done && p.metas.length) best = Math.max(best || 0, p.metas.length);
+  return best;
+}
+
 /** Recherche dans tous les catalogues "search" du profil, pour les types demandes. */
 async function search(profile, query, types = ['movie', 'series']) {
   // Un catalogue desactive dans l'admin ne sert pas non plus a la recherche
@@ -450,4 +491,4 @@ async function search(profile, query, types = ['movie', 'series']) {
   return out;
 }
 
-module.exports = { allCatalogs, isEnabled, views, positionOf, slice, warm, search, catalogKey, label, invalidate };
+module.exports = { allCatalogs, isEnabled, views, positionOf, slice, warm, search, catalogKey, label, invalidate, mergeViews, knownCount };

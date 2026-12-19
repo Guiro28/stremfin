@@ -103,6 +103,8 @@ function catalog(manifestUrl, type, id, extra) {
   if (manifestUrl === require('./tmdb').ADDON_URL) return require('./tmdb').catalog(type, id, extra);
   // Collections (bibliotheque du serveur) : addon virtuel elles aussi.
   if (manifestUrl === require('./collections').ADDON_URL) return require('./collections').catalog(type, id, extra);
+  // Bibliotheques a rangees (union de leurs rangees, voir libraries.js).
+  if (manifestUrl === require('./libraries').ADDON_URL) return require('./libraries').catalog(type, id, extra);
   // Films et series d'une source IPTV (index en base).
   if (String(manifestUrl).startsWith('stremfin-iptv://')) return require('./iptv/vod').catalog(manifestUrl, type, id, extra);
   const url = resourceUrl(manifestUrl, 'catalog', type, id, extra);

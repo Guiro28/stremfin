@@ -17,6 +17,8 @@ const tmdb = require('../tmdb');
 const { db } = require('../db');
 const { verifyPassword } = require('../security');
 const livetv = require('./livetv');
+const libraries = require('../libraries');
+const jfHome = require('../jfHome');
 
 const router = express.Router({ caseSensitive: false });
 
@@ -155,9 +157,44 @@ function librarySort(req, q) {
   return sort;
 }
 
-/** Bibliotheques du profil (actives) : id vu par les apps -> cle de catalogue. */
+/**
+ * Bibliotheques du profil : id vu par les apps -> cle dans les reglages du profil. Bibliotheques
+ * "a la Ether" ("lib:<id>"), et anciens catalogues (apps qui ont garde d'anciens reglages).
+ */
 function viewKeys(profile) {
-  return new Map(catalog.views(profile).map((v) => [v.uuid, v.key]));
+  const out = new Map(catalog.views(profile).map((v) => [v.uuid, v.key]));
+  for (const lib of libraries.forProfile(profile)) out.set(libraries.uuidOf(profile, lib), libraries.keyOf(lib));
+  // TV en direct et Replay : reglees comme des bibliotheques.
+  out.set(livetv.viewUuid(profile), 'lib:livetv');
+  out.set(livetv.replayViewUuid(profile), 'lib:replay');
+  return out;
+}
+
+/** Bibliotheques montrees aux apps (entrees "library"), masquees comprises si demande. */
+function libraryDtos(profile, { withHidden = false } = {}) {
+  return libraries
+    .forProfile(profile)
+    .filter((l) => withHidden || !l.hidden)
+    .map((l) => library.lightDto(profile, ids.get(libraries.uuidOf(profile, l))))
+    .filter(Boolean);
+}
+
+/** Bibliotheque d'un identifiant envoye par une app (ParentId), sinon null. */
+function libraryOf(profile, id) {
+  return id ? libraries.fromEntry(profile, ids.get(id)) : null;
+}
+
+/** Rangees (et sagas pour Films) d'une bibliotheque, en collections ("BoxSet"). */
+async function libraryCollections(profile, lib, { start = 0, limit = 0 } = {}) {
+  const { items, total } = await libraries.collectionsOf(profile, lib, { start, limit: limit || 300 });
+  const out = [];
+  for (const it of items) {
+    const d = library.lightDto(profile, ids.get(it.uuid));
+    if (!d) continue;
+    if (it.count) d.ChildCount = it.count;
+    out.push(d);
+  }
+  return { items: out, total };
 }
 
 function filterPlayed(items, q) {
@@ -251,7 +288,8 @@ router.post('/Users/AuthenticateWithQuickConnect', (req, res) => {
 // Images : publiques chez Jellyfin (les apps ne passent pas toujours le jeton).
 router.get(['/Items/:id/Images/:type', '/Items/:id/Images/:type/:index', '/Items/:id/Images/:type/:index/*rest'], async (req, res) => {
   let url = await library.imageUrl(req.params.id, req.params.type, int(req.params.index, 0), lq(req).tag);
-  let proxied = ['channel', 'replaychan', 'replayprog', 'recording'].includes(ids.get(req.params.id)?.kind);
+  // Image d'un groupe de chaines : proxifiee si c'est une adresse, fichier du serveur sinon.
+  let proxied = ['channel', 'replaychan', 'replayprog', 'recording'].includes(ids.get(req.params.id)?.kind) || (ids.get(req.params.id)?.kind === 'chantag' && /^https?:/i.test(url || ''));
   // Programme du guide : son image (pas dans la table des ids).
   if (!url && ['primary', 'thumb', 'backdrop'].includes(String(req.params.type).toLowerCase())) {
     url = livetv.programImage(req.params.id);
@@ -369,7 +407,9 @@ livetv.routes(router);
 router.get('/Stremfin/Spotlight', async (req, res) => {
   let metas = [];
   try {
+    // Option du profil "Seulement ce qui est sorti" : comme partout ailleurs.
     metas = await tmdb.spotlight();
+    if (req.profile) metas = await library.keepReleased(req.profile, metas);
   } catch (e) {
     console.log(new Date().toISOString(), `[spotlight] ${e.message}`);
   }
@@ -446,15 +486,29 @@ router.post(['/Users/Configuration', '/Users/:u/Configuration'], (req, res) => {
   const patch = { playback };
   const keyOf = viewKeys(req.profile);
   const keys = (v) => (Array.isArray(v) ? v.map((x) => keyOf.get(ids.norm(String(x)))).filter(Boolean) : null);
+  // Organisation suivie (la sienne ou celle par defaut, voir layout.js) : seul un vrai changement
+  // compte ; un profil qui suit le defaut prend alors sa propre organisation.
+  const layout = require('../layout');
+  const eff = layout.of(req.profile);
+  const sameSet = (x, y) => JSON.stringify([...new Set(x || [])].sort()) === JSON.stringify([...new Set(y || [])].sort());
   const ordered = keys(b.OrderedViews);
   if (ordered?.length) {
+    const current = require('../libraries').appOrder(req.profile).map((x) => x.key).filter((k) => ordered.includes(k));
     // L'ordre des apps ne connait que les bibliotheques actives : les autres gardent leur place relative, apres.
-    patch.catalogOrder = [...ordered, ...(req.profile.catalogOrder || []).filter((k) => !ordered.includes(k))];
+    if (JSON.stringify(current) !== JSON.stringify(ordered.filter((k) => current.includes(k)))) {
+      patch.catalogOrder = [...ordered, ...(eff.catalogOrder || []).filter((k) => !ordered.includes(k))];
+    }
   }
+  // Les apps ne voient que les bibliotheques ("lib:...") : les catalogues masques dans l'admin le restent.
+  const keepAdmin = (cur, got) => [...(cur || []).filter((k) => !String(k).startsWith('lib:')), ...got.filter((k) => String(k).startsWith('lib:'))];
   const latest = keys(b.LatestItemsExcludes);
-  if (latest) patch.latestExcludes = latest;
+  if (latest && !sameSet(keepAdmin(eff.latestExcludes, latest), eff.latestExcludes)) patch.latestExcludes = keepAdmin(eff.latestExcludes, latest);
   const myMedia = keys(b.MyMediaExcludes);
-  if (myMedia) patch.myMediaExcludes = myMedia;
+  if (myMedia && !sameSet(keepAdmin(eff.myMediaExcludes, myMedia), eff.myMediaExcludes)) patch.myMediaExcludes = keepAdmin(eff.myMediaExcludes, myMedia);
+  if ((patch.catalogOrder || patch.latestExcludes || patch.myMediaExcludes) && layout.followsDefault(req.profile)) {
+    layout.makeCustom(req.profile);
+    log(`[user] ${req.profile.name} : bibliothèques réglées depuis l'app, organisation personnalisée`);
+  }
   if (typeof b.HidePlayedInLatest === 'boolean') patch.hidePlayedInLatest = b.HidePlayedInLatest;
   if (typeof b.DisplayMissingEpisodes === 'boolean') patch.displayMissingEpisodes = b.DisplayMissingEpisodes;
   config.updateProfile(req.profile.id, patch);
@@ -516,21 +570,19 @@ router.delete(['/Users/:u/Images/:type', '/Users/:u/Images/:type/:index'], (req,
 // Bibliotheques de l'utilisateur. Celles retirees de "Mes medias" restent visibles dans les
 // reglages de l'app, qui les demandent avec includeHidden=true pour pouvoir les remettre.
 router.get(['/Users/:u/Views', '/UserViews'], (req, res) => {
-  const hidden = lq(req).includehidden === 'true' ? new Set() : new Set(req.profile.myMediaExcludes || []);
-  const views = catalog
-    .views(req.profile)
-    .filter((v) => !hidden.has(v.key))
-    .map((v) => library.lightDto(req.profile, ids.get(v.uuid)));
-  // TV en direct (sources IPTV du profil), apres les bibliotheques, comme dans Jellyfin.
-  const live = livetv.viewDto(req.profile);
-  if (live && !hidden.has('livetv')) views.push(live);
-  const rep = livetv.replayViewDto(req.profile);
-  if (rep && !hidden.has('replay')) views.push(rep);
+  const withHidden = lq(req).includehidden === 'true';
+  // Bibliotheques "a la Ether" (Films, Series, une paire par collection), TV en direct et Replay,
+  // dans l'ordre choisi (admin ou app).
+  const views = [];
+  for (const x of libraries.appOrder(req.profile)) {
+    if (x.hidden && !withHidden) continue;
+    const d = x.lib ? library.lightDto(req.profile, ids.get(libraries.uuidOf(req.profile, x.lib))) : x.live.id === 'livetv' ? livetv.viewDto(req.profile) : livetv.replayViewDto(req.profile);
+    if (d) views.push(d);
+  }
   res.json(dto.queryResult(views));
 });
 router.get('/Library/MediaFolders', (req, res) => {
-  const views = catalog.views(req.profile).map((v) => library.lightDto(req.profile, ids.get(v.uuid)));
-  res.json(dto.queryResult(views));
+  res.json(dto.queryResult(libraryDtos(req.profile, { withHidden: true })));
 });
 router.get(['/Users/:u/GroupingOptions', '/UserViews/GroupingOptions', '/Library/VirtualFolders'], (req, res) => res.json([]));
 
@@ -541,13 +593,19 @@ router.get(['/Users/:u/Items/Latest', '/Items/Latest'], async (req, res) => {
   const limit = Math.min(int(q.limit, 16), 100);
   if (!q.parentid) return res.json([]);
   const entry = ids.get(q.parentid);
-  if (!entry || entry.kind !== 'view') return res.json([]);
-  const view = library.viewByUuid(req.profile, entry.uuid);
+  const lib = libraries.fromEntry(req.profile, entry);
+  if (!entry || (entry.kind !== 'view' && !lib)) return res.json([]);
+  const view = lib ? libraries.libraryView(req.profile, lib) : library.viewByUuid(req.profile, entry.uuid);
   if (!view) return res.json([]);
   const sort = view.sortable && /^tmdb-cat-/.test(view.catId) ? 'recent' : undefined;
   // "Masquer les elements vus dans les ajouts recents" : on prend plus large pour remplir la rangee.
   const hidePlayed = !!req.profile.hidePlayedInLatest;
-  const { items } = await library.viewItems(req.profile, view, { start: 0, limit: hidePlayed ? Math.min(limit * 3, 100) : limit, sort });
+  const load = library.viewItems(req.profile, view, { start: 0, limit: hidePlayed ? Math.min(limit * 3, 100) : limit, sort });
+  // Bibliotheque dont les rangees ne sont pas encore chargees (juste apres un demarrage) : rangee
+  // vide pour cet affichage plutot qu'une attente qui bloque l'accueil ; elle continue de se charger.
+  const got = lib ? await Promise.race([load, new Promise((r) => setTimeout(() => r(null), 10000))]) : await load;
+  if (!got) return res.json([]);
+  const { items } = got;
   const shown = hidePlayed ? items.filter((i) => !i.UserData?.Played).slice(0, limit) : items;
   res.json(decorate(filterPlayed(shown, q), q, req.profile));
 });
@@ -603,7 +661,7 @@ router.get(['/Users/:u/Items', '/Items'], async (req, res) => {
   // Chaines IPTV : "IncludeItemTypes=TvChannel" (accueil, recherche), et la vue TV en direct, que
   // Jellyfin laisse vide (les apps passent par /LiveTv/Channels).
   if (types.length && types.every((t) => t.toLowerCase() === 'tvchannel')) {
-    const out = livetv.channelsOf(p, { start, limit, search: q.searchterm, favorites: filters.includes('isfavorite') || q.isfavorite === 'true' ? true : undefined });
+    const out = livetv.channelsOf(p, { start, limit, search: q.searchterm, groups: livetv.groupsFromQuery(p, q), favorites: filters.includes('isfavorite') || q.isfavorite === 'true' ? true : undefined });
     return send(out.items, out.total);
   }
   if (q.parentid && ids.get(q.parentid)?.kind === 'livetv') return send([], 0);
@@ -629,13 +687,20 @@ router.get(['/Users/:u/Items', '/Items'], async (req, res) => {
     return send(items, total);
   }
 
+  // Onglet Collections d'une bibliotheque : ses rangees (Netflix, Action...) et, dans Films, les sagas.
+  const parentLib = libraryOf(p, q.parentid);
+  if (parentLib && types.length && types.every((t) => t.toLowerCase() === 'boxset')) {
+    const { items, total } = await libraryCollections(p, parentLib, { start, limit });
+    return send(items, total);
+  }
+
   let parentId = q.parentid;
   // Pas de parent mais un type demande ("tous les films") : premiere bibliotheque de ce type.
   if (!parentId && types.length) {
     const stypes = stremioTypes(types);
-    const v = stypes && catalog.views(p).find((x) => stypes.includes(x.type));
-    if (!v) return send([], 0);
-    parentId = v.uuid;
+    const l = stypes && libraries.visible(p).find((x) => stypes.includes(x.type));
+    if (!l) return send([], 0);
+    parentId = libraries.uuidOf(p, l);
   }
   if (!parentId) return send([], 0);
 
@@ -650,6 +715,19 @@ router.get(['/Users/:u/Items', '/Items'], async (req, res) => {
   const loose = ['colfolder', 'colcat'].includes(parent?.kind) || (parent?.kind === 'view' && parent.data.type === 'nuviocol');
   const shown = filterPlayed(loose ? items : items.filter(typeOk), q);
   send(shown, shown.length === items.length ? total : shown.length + start);
+});
+
+// Onglet "Reseaux TV" (series) et Studios : les rangees de la bibliotheque (Netflix, Disney+...),
+// ouvertes comme des collections.
+router.get(['/Studios', '/Users/:u/Studios'], async (req, res) => {
+  const q = lq(req);
+  const lib = libraryOf(req.profile, q.parentid);
+  if (!lib) return res.json(dto.queryResult([]));
+  const start = int(q.startindex, 0);
+  const { items, total } = await libraryCollections(req.profile, lib, { start, limit: int(q.limit, 0) });
+  // Pas les sagas : ce ne sont pas des reseaux.
+  const rows = items.filter((d) => d.Type === 'BoxSet' && ids.get(d.Id)?.kind === 'libcol');
+  res.json(dto.queryResult(rows, rows.length === items.length ? total : rows.length + start, start));
 });
 
 // ---- Series -----------------------------------------------------------------
@@ -868,7 +946,7 @@ router.get('/DisplayPreferences/:id', (req, res) => {
       ShowSidebar: false,
       Client: q.client || 'emby'
     };
-  const sections = req.profile.homeSections;
+  const sections = jfHome.sectionsOf(req.profile);
   if (req.params.id.toLowerCase() === 'usersettings' && Array.isArray(sections)) {
     prefs.CustomPrefs = { ...(prefs.CustomPrefs || {}) };
     for (let i = 0; i < 10; i++) prefs.CustomPrefs[`homesection${i}`] = sections[i] || 'none';
@@ -885,7 +963,10 @@ router.post('/DisplayPreferences/:id', (req, res) => {
     const sections = [];
     for (let i = 0; i < 10; i++) sections.push(custom[`homesection${i}`] || 'none');
     while (sections.length && sections[sections.length - 1] === 'none') sections.pop();
-    try { config.updateProfile(req.profile.id, { homeSections: sections }); } catch {}
+    // Un profil qui suivait l'accueil par defaut passe alors a son propre accueil.
+    try {
+      if (jfHome.fromApp(req.profile, sections)) log(`Accueil Jellyfin : ${req.profile.name} a son propre accueil (change dans l'app)`);
+    } catch {}
   }
   res.status(204).end();
 });
