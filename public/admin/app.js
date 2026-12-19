@@ -2030,13 +2030,13 @@ async function addCollections(profiles) {
   const input = (form) => (mode === 'url' ? { jsonUrl: form.jsonUrl.value.trim(), addonUrls: form.addons.value } : { json, addonUrls: form.addons.value });
   const done = modal({
     title: t('Ajouter des collections'),
-    lead: t("Un fichier .json de collections et l'adresse des addons qu'il utilise. Une collection déjà ajoutée est simplement mise à jour."),
+    lead: t('Un fichier .json de collections Nuvio (exporté de Nuvio ou d’Xperience, même format) et l’adresse des addons qu’il utilise. Une collection déjà ajoutée est simplement mise à jour.'),
     okLabel: t('Ajouter'),
     wide: true,
     body: `<div class="stack">
       <div class="field"><label>${t('Adresses des addons')}</label><textarea name="addons" rows="2" spellcheck="false" placeholder="https://…/manifest.json"></textarea>
         <span class="help">${t('Une par ligne. Les addons déjà connus (collections déjà ajoutées, addons des profils) sont retrouvés tout seuls.')}</span></div>
-      <div class="field"><label>${t('Fichier .json')}</label>
+      <div class="field"><label>${t('Fichier .json de collections Nuvio')}</label>
         <div class="segmented" id="jsonMode"><button type="button" data-m="file" class="on">${t('Fichier')}</button><button type="button" data-m="url">${t('Adresse')}</button></div>
         <div class="row" id="jsonFileBox" style="margin-top:8px"><button type="button" class="btn" id="jsonPick">${icon('upload')}${t('Choisir un fichier')}</button><span class="small faint" id="jsonName">${t('Aucun fichier')}</span>
           <input type="file" id="jsonFile" accept=".json,application/json" hidden></div>

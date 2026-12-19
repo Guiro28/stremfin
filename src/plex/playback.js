@@ -533,12 +533,17 @@ async function sendQueue(req, res, queue, items) {
   const c = req.query?.center;
   const center = queue.items.findIndex((x) => String(x.itemId) === String(Array.isArray(c) ? c[0] : c));
   const from = center >= 0 ? center : queue.selected;
-  const markers = await Promise.all(items.map((d, i) => (d && i >= from && i < from + QUEUE_MARKERS && (d.Type === 'Episode' || d.Type === 'Movie') ? markersOf(d.Id).catch(() => []) : [])));
+  const near = (d, i) => d && i >= from && i < from + QUEUE_MARKERS && (d.Type === 'Episode' || d.Type === 'Movie');
+  const [markers, chapters] = await Promise.all([
+    Promise.all(items.map((d, i) => (near(d, i) ? markersOf(d.Id).catch(() => []) : []))),
+    Promise.all(items.map((d, i) => (near(d, i) ? chaptersOf(req.profile, d.Id, Math.round((d.RunTimeTicks || 0) / TICKS_PER_MS)) : [])))
+  ]);
   const metas = items.map((d, i) => {
     const m = L.toMetas(req.profile, [d])[0];
     if (m) {
       m.playQueueItemID = queue.items[i].itemId;
       if (markers[i].length) m.Marker = markers[i];
+      if (chapters[i].length) m.Chapter = chapters[i];
     }
     return m;
   }).filter(Boolean);
@@ -603,4 +608,23 @@ async function markersOf(uuid, maxWait = 1500) {
     }));
 }
 
-module.exports = { publicRoutes, routes, markersOf, rememberVersions, streamsOf, fillStreams };
+/**
+ * Chapitres du fichier au format Plex (balises Chapter, sans image), connus apres une premiere
+ * lecture ou la lecture des pistes de la fiche. durationMs : fin du dernier chapitre.
+ */
+async function chaptersOf(profile, uuid, durationMs = 0) {
+  const ch = await jplay.fileChapters(profile, uuid).catch(() => []);
+  return ch.map((c, i) => {
+    const next = ch[i + 1];
+    const end = c.end != null ? c.end * 1000 : next ? next.start * 1000 : durationMs || c.start * 1000;
+    return {
+      id: keys.keyOf(ids.uuidOf(`${uuid}|chapter|${i}`)),
+      index: i + 1,
+      startTimeOffset: Math.round(c.start * 1000),
+      endTimeOffset: Math.round(Math.max(end, c.start * 1000)),
+      tag: jplay.chapterName(c, i)
+    };
+  });
+}
+
+module.exports = { publicRoutes, routes, markersOf, chaptersOf, rememberVersions, streamsOf, fillStreams };

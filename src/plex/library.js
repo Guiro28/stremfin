@@ -795,6 +795,9 @@ function routes(app) {
       const pb = require('./playback');
       const [markers] = await Promise.all([pb.markersOf(d.Id).catch(() => []), m.Media?.length ? pb.fillStreams(p, d, m.Media, sources).catch(() => {}) : null]);
       if (markers.length) m.Marker = markers;
+      // Chapitres du fichier (apres fillStreams, qui lit les pistes de la version par defaut).
+      const chapters = await pb.chaptersOf(p, d.Id, Math.round((d.RunTimeTicks || 0) / 1e4));
+      if (chapters.length) m.Chapter = chapters;
     }
     send(req, res, { allowSync: false, identifier: LIB_ID, mediaTagPrefix: '/system/bundle/media/flags/', mediaTagVersion: 1700000000, librarySectionID: m.librarySectionID, librarySectionTitle: m.librarySectionTitle, Metadata: [m] });
   }));

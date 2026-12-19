@@ -119,17 +119,19 @@ function decorate(items, q, profile, always = false) {
 }
 
 /**
- * Apps Emby : le lecteur prend les chapitres (marqueurs d'intro / generique) dans la liste
- * de lecture (Fields=Chapters). Dans une liste on n'attend pas TheIntroDB : seuls les
- * marqueurs deja en cache sont ajoutes, les autres sont recherches en arriere-plan.
+ * Chapitres demandes dans une liste (Fields=Chapters) : le lecteur les prend souvent dans la
+ * liste de lecture. Apps Emby : vrais chapitres du fichier et marqueurs d'intro / generique (dans
+ * une liste on n'attend pas TheIntroDB : seuls les marqueurs deja en cache sont ajoutes, les autres
+ * sont recherches en arriere-plan). Apps Jellyfin : vrais chapitres du fichier.
  */
 async function addChapters(req, q, items) {
-  if (!isEmby(req) || !list(q.fields).some((f) => f.toLowerCase() === 'chapters')) return;
+  if (!list(q.fields).some((f) => f.toLowerCase() === 'chapters')) return;
+  const emby = isEmby(req);
   await Promise.all(
     items
       .filter((i) => i && (i.Type === 'Movie' || i.Type === 'Episode'))
       .map(async (i) => {
-        const ch = await playback.embyChapters(i.Id, 150);
+        const ch = emby ? await playback.embyChapters(i.Id, 150, req.profile) : await playback.jellyfinChapters(req.profile, i.Id).catch(() => []);
         if (ch.length) i.Chapters = ch;
       })
   );
@@ -820,8 +822,9 @@ router.get(['/Users/:u/Items/:id', '/Items/:id', '/UserItems/:id'], async (req, 
   const out = decorate([item], lq(req), req.profile, true)[0];
   // Fiche d'un film ou episode : versions selon le profil (qualites trouvees ou releases).
   if (out.Type === 'Movie' || out.Type === 'Episode') out.MediaSources = await playback.versionSources(req.profile, out.Id);
-  // Apps Emby : "Passer l'intro / le generique" via les marqueurs de chapitres.
-  if (isEmby(req) && (out.Type === 'Movie' || out.Type === 'Episode')) out.Chapters = await playback.embyChapters(out.Id);
+  // Chapitres du fichier (connus apres une premiere lecture). Apps Emby : avec les marqueurs
+  // "Passer l'intro / le generique".
+  if (out.Type === 'Movie' || out.Type === 'Episode') out.Chapters = isEmby(req) ? await playback.embyChapters(out.Id, 2000, req.profile) : await playback.jellyfinChapters(req.profile, out.Id).catch(() => []);
   res.json(out);
 });
 

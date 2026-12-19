@@ -33,10 +33,21 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   Plex).
 - **Téléchargements** : page de l'admin pour proposer des applications ou des fichiers aux
   profils, à tous ou à certains : APK envoyé sur le serveur depuis la page (ou lien) et son code
-  Downloader (AFTVnews), icône Android TV (bannière 1280 × 720 du Play Store). Onglet *Téléchargements* dans la page de chaque profil, avec un bouton
-  Télécharger et le code.
+  Downloader (AFTVnews), icône Android TV (bannière 1280 × 720 du Play Store). Onglet
+  *Téléchargements* dans la page de chaque profil, avec un bouton Télécharger et le code.
 - **IPTV** : édition rapide des chaînes (numéro, nom, guide avec les correspondances de tous les
   guides), priorité des guides EPG, groupes dans l'onglet *Tags* des apps Emby avec leur image.
+
+- **Chapitres** des fichiers MKV, lus avec les pistes et envoyés aux apps Jellyfin, Emby (avec
+  les marqueurs d'intro et de générique) et Plex, sans images : ceux de la dernière version lue,
+  sinon de la version par défaut.
+
+### Changements
+- **IPTV, source par le proxy externe** : le réglage de la source (« Requêtes du serveur vers le
+  fournisseur », ex-« Téléchargement des listes ») vaut aussi pour les flux que le serveur lit
+  lui-même : relais du client web, FFmpeg et ffprobe, Replay, enregistrements, films et séries.
+  Un fournisseur qui refuse l'IP du serveur fonctionne donc même quand le profil est en « lu à
+  la source » ; les apps lisent toujours le flux elles-mêmes, sans proxy.
 
 ## 0.2.10-dev.7
 

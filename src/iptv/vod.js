@@ -548,6 +548,8 @@ function streamOf(src, mode, row, url, label) {
     addonLogo: null,
     mode,
     iptv: true,
+    // Requetes du serveur (relais, FFmpeg, ffprobe) par le proxy si la source l'exige.
+    serverProxy: src.network === 'warp',
     stream: { url, name: `IPTV · ${src.name}`, title: label || row.name, behaviorHints: { filename: `${(label || row.name).replace(/[\\/:*?"<>|]+/g, ' ')}.${row.ext || 'mp4'}` } }
   };
 }

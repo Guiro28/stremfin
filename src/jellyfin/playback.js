@@ -253,7 +253,7 @@ async function findSources(profile, uuid) {
   };
   const list = [];
   const seen = new Set();
-  raw.forEach(({ addon, addonLogo, mode, stream, iptv }, order) => {
+  raw.forEach(({ addon, addonLogo, mode, stream, iptv, serverProxy }, order) => {
     const p = !isNotice(stream) && playable(stream);
     if (!p || seen.has(p.url)) return;
     seen.add(p.url);
@@ -279,7 +279,9 @@ async function findSources(profile, uuid) {
       score: score(text),
       bucket: bucketOf(text),
       // Film ou episode d'une source IPTV (bibliotheque VOD ou recherche de secours).
-      iptv: !!iptv
+      iptv: !!iptv,
+      // Source IPTV qui refuse l'IP du serveur : ce que le serveur lit passe par le proxy.
+      serverProxy: !!serverProxy
     };
     cache.put('src|' + id, src, SRC_TTL);
     list.push(src);
@@ -528,7 +530,7 @@ function langName(code) {
   }
 }
 
-/** Pistes du fichier d'une source (en cache 24 h), ou null si illisibles. */
+/** Pistes du fichier d'une source (en cache 24 h, avec ses chapitres), ou null si illisibles. */
 async function tracksOf(src) {
   if (!['mkv', 'webm'].includes(src.container) || src.relay) return null;
   const key = 'probe|' + hash(src.url);
@@ -537,12 +539,13 @@ async function tracksOf(src) {
   const settings = config.get().settings;
   const mode = src.mode || settings.addonMode;
   let tracks = null;
+  let chapters = [];
   const t0 = Date.now();
-  const opts = { headers: src.headers || undefined, upstream: mode === 'warp' ? settings.upstream : undefined };
+  const opts = { headers: src.headers || undefined, upstream: mode === 'warp' || src.serverProxy ? settings.upstream : undefined, lang: settings.language || 'fr' };
   // Un lien de debrideur peut repondre 404 / 5xx le temps de preparer le fichier : 2e essai 2 s apres.
   for (let attempt = 1; attempt <= 2 && !tracks; attempt++) {
     try {
-      tracks = await require('../probe').mkvTracks(src.url, opts);
+      ({ tracks, chapters } = await require('../probe').mkvInfo(src.url, opts));
     } catch (e) {
       const retry = attempt === 1 && /reponse (404|5\d\d)/.test(e.message);
       log(`[probe] ${hostOf(src.url)} : ${e.message}${retry ? ', nouvel essai' : ''}`);
@@ -550,11 +553,56 @@ async function tracksOf(src) {
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
-  if (tracks) log(`[probe] ${tracks.filter((t) => t.type === 'audio').length} audio, ${tracks.filter((t) => t.type === 'subtitle').length} sous-titre(s) en ${Date.now() - t0} ms`);
+  if (tracks) log(`[probe] ${tracks.filter((t) => t.type === 'audio').length} audio, ${tracks.filter((t) => t.type === 'subtitle').length} sous-titre(s)${chapters.length ? `, ${chapters.length} chapitre(s)` : ''} en ${Date.now() - t0} ms`);
   else log(`[probe] ${hostOf(src.url)} : pistes non trouvees (${Date.now() - t0} ms)`);
   // Echec (lien pas encore pret...) : nouvel essai a la lecture suivante.
-  cache.put(key, { tracks }, tracks ? 24 * 3600e3 : 60e3);
+  cache.put(key, { tracks, chapters: chapters || [] }, tracks ? 24 * 3600e3 : 60e3);
   return tracks;
+}
+
+// ---- Chapitres du fichier ------------------------------------------------------
+// Lus avec les pistes (en-tete Matroska). Ils dependent du fichier : un film ou un episode garde
+// ceux de la derniere version lue (7 jours), sinon ceux de la version par defaut si son fichier a
+// deja ete lu. Aucun fichier n'est lu exprès pour les chapitres (un lien de debrideur peut lancer
+// un telechargement chez le debrideur) : ils apparaissent apres la premiere lecture.
+
+const CHAP_TTL = 7 * 864e5;
+
+function chaptersOfSource(src) {
+  return src ? cache.peek('probe|' + hash(src.url))?.v.chapters || null : null;
+}
+
+/** Retient les chapitres du fichier lu pour l'element (apres tracksOf). */
+function keepChapters(uuid, src) {
+  const ch = chaptersOfSource(src);
+  if (ch) cache.put('chap|' + uuid, ch, CHAP_TTL);
+}
+
+/**
+ * Chapitres connus d'un film ou episode : [{ start, end, name }] en secondes ([] si aucun).
+ * Sans attendre les addons plus de maxWait (sources deja en cache en general).
+ */
+async function fileChapters(profile, itemId, maxWait = 300) {
+  const uuid = unwrap(itemId).entry?.uuid || ids.norm(itemId);
+  const hit = cache.peek('chap|' + uuid);
+  if (hit) return hit.v;
+  if (!profile) return [];
+  const timeout = new Promise((r) => setTimeout(() => r(null), maxWait));
+  const sources = await Promise.race([sourcesFor(profile, uuid).catch(() => null), timeout]);
+  const src = sources && pickSource(sources.filter((s) => !s.iptv), defaultQuality(profile));
+  return chaptersOfSource(src) || [];
+}
+
+/** Noms des chapitres sans titre : "Chapitre 3" (langue des libelles du serveur). */
+const CHAPTER = { fr: 'Chapitre', en: 'Chapter', es: 'Capítulo', de: 'Kapitel', it: 'Capitolo' };
+function chapterName(c, i) {
+  return c.name || `${CHAPTER[config.get().settings.language] || CHAPTER.en} ${i + 1}`;
+}
+
+/** Chapitres au format Jellyfin (ChapterInfo, sans image). */
+async function jellyfinChapters(profile, itemId) {
+  const ch = await fileChapters(profile, itemId);
+  return ch.map((c, i) => ({ StartPositionTicks: Math.round(c.start * 1e7), Name: chapterName(c, i), ImageDateModified: '0001-01-01T00:00:00.0000000Z' }));
 }
 
 // ---- Films et episodes IPTV : analyse ffprobe ------------------------------------------------
@@ -577,7 +625,7 @@ async function iptvProbe(itemUuid, src, msid, token) {
   const st = require('../transcode/ffmpeg').status();
   if (!st.probe) return null;
   const livetv = require('./livetv');
-  const input = `http://127.0.0.1:${Number(process.env.PORT) || 8096}/Videos/${itemUuid}/stream?static=true&mediaSourceId=${encodeURIComponent(msid)}&api_key=${encodeURIComponent(token)}`;
+  const input = `http://127.0.0.1:${Number(process.env.PORT) || 8096}/Videos/${itemUuid}/stream?static=true&mediaSourceId=${encodeURIComponent(msid)}&api_key=${encodeURIComponent(token)}&relay=1`;
   const t0 = Date.now();
   const out = await livetv.run(st.probe, ['-v', 'error', '-analyzeduration', '5000000', '-probesize', '5000000', '-show_streams', '-show_format', '-of', 'json', input], 25000);
   let parsed = null;
@@ -850,6 +898,10 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
   const remember = (p, u, src) => {
     if (!opts.analyse) served.remember(p, u, src);
   };
+  // Chapitres de la version lue (pas d'une simple analyse des versions d'une fiche Plex).
+  const keep = (u, src) => {
+    if (!opts.analyse) keepChapters(u, src);
+  };
   const { entry, q: fromItem } = unwrap(itemId);
   if (!entry) {
     log(`[play] PlaybackInfo pour un element inconnu : ${itemId}`);
@@ -871,12 +923,14 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
   if (exact) {
     remember(profile, entry.uuid, exact);
     const x = await withIptvProbe(entry.uuid, exact, exact.id, token, { profile, request, tracks: await tracksOf(exact) });
+    keep(entry.uuid, exact);
     res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
   } else if (release) {
     remember(profile, entry.uuid, release);
     const id = ids.norm(mediaSourceId);
     cache.put('src|' + id, release, SRC_TTL);
     const x = await withIptvProbe(entry.uuid, release, id, token, { id, name: versionLabel(QUALITY_NAME[release.bucket], release), profile, request, tracks: await tracksOf(release) });
+    keep(entry.uuid, release);
     res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
     log(`[play] ${entry.data.name || entry.data.vid} : release choisie ${QUALITY_NAME[release.bucket]} (${Date.now() - t0} ms)`);
   } else {
@@ -892,6 +946,7 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
       // Qualite inconnue (nom sans resolution, VOD IPTV) : pas de "4K -> ?" trompeur.
       const label = src.bucket === q ? QUALITY_NAME[q] : src.bucket === 'unknown' ? 'Auto' : `${QUALITY_NAME[q]} → ${QUALITY_NAME[src.bucket]}`;
       const x = await withIptvProbe(entry.uuid, src, id, token, { id, name: versionLabel(label, src), profile, request, tracks: await tracksOf(src) });
+      keep(entry.uuid, src);
       res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
       log(`[play] ${entry.data.name || entry.data.vid} : ${sources.length} source(s), qualite ${QUALITY_NAME[q]} -> ${QUALITY_NAME[src.bucket]} (${Date.now() - t0} ms)`);
     }
@@ -946,10 +1001,11 @@ async function mediaSegments(itemId, types) {
  * Apps Emby : pas de media segments, mais des marqueurs dans les chapitres de l'element
  * (IntroStart / IntroEnd / CreditsStart). On ne fait pas attendre la fiche plus de 2 s.
  */
-async function embyChapters(itemId, maxWait = 2000) {
+async function embyChapters(itemId, maxWait = 2000, profile = null) {
   const timeout = new Promise((r) => setTimeout(() => r([]), maxWait));
-  const segs = await Promise.race([mediaSegments(itemId).catch(() => []), timeout]);
-  const marks = [];
+  const [segs, file] = await Promise.all([Promise.race([mediaSegments(itemId).catch(() => []), timeout]), fileChapters(profile, itemId).catch(() => [])]);
+  // Vrais chapitres du fichier, puis les marqueurs d'intro et de generique.
+  const marks = file.map((c, i) => ({ StartPositionTicks: Math.round(c.start * 1e7), Name: chapterName(c, i), MarkerType: 'Chapter' }));
   for (const s of segs) {
     if (s.Type === 'Intro') {
       marks.push({ StartPositionTicks: s.StartTicks, Name: 'Intro', MarkerType: 'IntroStart' });
@@ -959,7 +1015,7 @@ async function embyChapters(itemId, maxWait = 2000) {
     }
   }
   if (!marks.length) return [];
-  if (!marks.some((m) => m.StartPositionTicks === 0)) marks.push({ StartPositionTicks: 0, Name: 'Début', MarkerType: 'Chapter' });
+  if (!file.length && !marks.some((m) => m.StartPositionTicks === 0)) marks.push({ StartPositionTicks: 0, Name: 'Début', MarkerType: 'Chapter' });
   return marks.sort((a, b) => a.StartPositionTicks - b.StartPositionTicks).map((m, i) => ({ ...m, ChapterIndex: i }));
 }
 
@@ -1004,7 +1060,10 @@ async function pipe(req, res, src) {
   const mode = src.mode || settings.addonMode;
   // Replay IPTV : la connexion du compte reste prise tant que le programme est lu.
   if (src.iptvKey) require('../iptv/relay').touch(src.iptvKey, src.iptvProfile);
-  if (mode === 'none' && !src.headers && !src.relay) {
+  // Lecture par FFmpeg / ffprobe du serveur (adresse locale marquee relay=1) d'une source qui refuse
+  // l'IP du serveur : relayee par le proxy au lieu d'etre redirigee vers le fournisseur.
+  const internal = req.query?.relay === '1' && /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket?.remoteAddress || '');
+  if (mode === 'none' && !src.headers && !src.relay && !(src.serverProxy && internal)) {
     log(`[play] redirection -> ${hostOf(src.url)}`);
     return res.redirect(302, src.url);
   }
@@ -1014,7 +1073,7 @@ async function pipe(req, res, src) {
   if (!headers.accept) headers.accept = '*/*';
 
   const { res: origin } = await request(src.url, {
-    upstream: mode === 'warp' ? settings.upstream : undefined,
+    upstream: mode === 'warp' || src.serverProxy ? settings.upstream : undefined,
     headers,
     method: req.method === 'HEAD' ? 'HEAD' : 'GET',
     timeout: 30000,
@@ -1214,6 +1273,10 @@ module.exports = {
   versionSources,
   mediaSegments,
   embyChapters,
+  jellyfinChapters,
+  fileChapters,
+  keepChapters,
+  chapterName,
   resolveSource,
   pipe,
   subtitle,

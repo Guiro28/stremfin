@@ -44,8 +44,13 @@ setInterval(() => {
   for (const [k, r] of rewritten) if (Date.now() - r.at > 10 * 60e3) rewritten.delete(k);
 }, 60e3).unref();
 
-function upstreamFor(mode) {
-  return mode === 'warp' ? config.get().settings.upstream : undefined;
+/**
+ * Proxy des requetes du serveur vers le fournisseur : mode du profil "proxy externe", ou source
+ * reglee pour passer par le proxy (fournisseur qui refuse l'IP du serveur). Ne concerne que ce que
+ * le serveur relaie ; en mode "lu a la source", l'app lit toujours la chaine elle-meme.
+ */
+function upstreamFor(mode, source) {
+  return mode === 'warp' || source?.network === 'warp' ? config.get().settings.upstream : undefined;
 }
 
 function headersFor(channel, source) {
@@ -117,7 +122,7 @@ class Feed {
   }
 
   async start() {
-    const { res } = await request(this.channel.url, { upstream: upstreamFor(this.mode), headers: headersFor(this.channel, this.source), timeout: 20000, keepAlive: true });
+    const { res } = await request(this.channel.url, { upstream: upstreamFor(this.mode, this.source), headers: headersFor(this.channel, this.source), timeout: 20000, keepAlive: true });
     const code = res.statusCode || 0;
     const type = String(res.headers['content-type'] || '').toLowerCase();
     if (code >= 400 || /text\/html|application\/json/.test(type)) {
@@ -233,7 +238,7 @@ async function servePlaylist(req, res, sess, channel, source, url, base) {
   const key = `${source.id}|${channel.key}`;
   if (!hlsActive.has(key) && !feeds.has(key)) makeRoom(source, sess.profileId, key);
   hlsActive.set(key, { at: Date.now(), profileId: sess.profileId, rec: req.query?.rec === '1' || hlsActive.get(key)?.rec });
-  const { res: r, finalUrl } = await request(url, { upstream: upstreamFor(sess.mode), headers: headersFor(channel, source), timeout: 20000 });
+  const { res: r, finalUrl } = await request(url, { upstream: upstreamFor(sess.mode, source), headers: headersFor(channel, source), timeout: 20000 });
   const body = (await readAll(r)).toString('utf8').replace(/^﻿/, '');
   if ((r.statusCode || 0) >= 400 || !body.trimStart().startsWith('#EXTM3U')) throw new Error(`liste HLS illisible (${r.statusCode})`);
   const abs = (u) => new URL(u, finalUrl).toString();
@@ -268,7 +273,7 @@ async function serveHidden(req, res, sess, channel, source, id) {
   const hit = rewritten.get(String(id));
   if (!hit) return res.status(404).end();
   hlsActive.set(`${source.id}|${channel.key}`, { at: Date.now(), profileId: sess.profileId });
-  const { res: r } = await request(hit.url, { upstream: upstreamFor(sess.mode), headers: headersFor(channel, source), timeout: 20000, keepAlive: true });
+  const { res: r } = await request(hit.url, { upstream: upstreamFor(sess.mode, source), headers: headersFor(channel, source), timeout: 20000, keepAlive: true });
   res.status(r.statusCode || 502);
   // Segment deguise en image par certains fournisseurs : on l'annonce comme video.
   const type = String(r.headers['content-type'] || '');

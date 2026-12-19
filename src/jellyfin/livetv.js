@@ -520,7 +520,7 @@ async function replayPlaybackInfo(req, entry, request = {}) {
   if (mode === 'none') mode = 'direct';
   const headers = { 'user-agent': r.headers?.['user-agent'] || src.userAgent || require('../iptv/fetch').BROWSER_UA, ...(r.headers || {}) };
   const id = crypto.createHash('sha1').update(`${entry.uuid}|${url}`).digest('hex').slice(0, 32);
-  const s = { id, uuid: entry.uuid, url, headers, name: `Replay · ${r.name}`, addon: src.name, mode, relay: true, container: 'ts', text: '', bucket: 'unknown', iptvKey: key, iptvProfile: profile.id };
+  const s = { id, uuid: entry.uuid, url, headers, name: `Replay · ${r.name}`, addon: src.name, mode, relay: true, serverProxy: src.network === 'warp', container: 'ts', text: '', bucket: 'unknown', iptvKey: key, iptvProfile: profile.id };
   cache.put('src|' + id, s, 12 * 3600e3);
   const playback = require('./playback');
   res.MediaSources = [playback.mediaSource(entry.uuid, s, req.tok?.token || '', [], { profile, request, name: `Replay · ${r.name}` })];

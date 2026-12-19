@@ -1435,3 +1435,13 @@ UI.add({
   "Cette image fait {w} × {h} px : elle n’est pas en 16:9 et sera recadrée.": "Esta imagen mide {w} × {h} px: no es 16:9 y se recortará.",
   "Cette image fait {w} × {h} px : 1280 × 720 px donne un rendu plus net.": "Esta imagen mide {w} × {h} px: 1280 × 720 px se ve más nítido."
 });
+
+UI.add({
+  "Requêtes du serveur vers le fournisseur": "Peticiones del servidor al proveedor",
+  "Listes, guides, fiches, et flux que le serveur relaie ou convertit (client web, FFmpeg, Replay, enregistrements). Proxy externe : pour un fournisseur qui refuse l’IP du serveur. Les apps en « lu à la source » lisent toujours le flux elles-mêmes.": "Listas, guías, fichas y flujos que el servidor retransmite o convierte (cliente web, FFmpeg, Replay, grabaciones). Proxy externo: para un proveedor que rechaza la IP del servidor. Las apps en «leído en el origen» siguen leyendo el flujo ellas mismas."
+});
+
+UI.add({
+  "Un fichier .json de collections Nuvio (exporté de Nuvio ou d’Xperience, même format) et l’adresse des addons qu’il utilise. Une collection déjà ajoutée est simplement mise à jour.": "Un archivo .json de colecciones de Nuvio (exportado de Nuvio o de Xperience, mismo formato) y la dirección de los addons que usa. Una colección ya añadida simplemente se actualiza.",
+  "Fichier .json de collections Nuvio": "Archivo .json de colecciones de Nuvio"
+});

@@ -90,7 +90,7 @@ function get(id) {
 /** Adresse du flux de Stremfin que FFmpeg lit (memes routes que les apps). */
 function inputUrl(s) {
   if (s.input) return s.input;
-  return `http://127.0.0.1:${PORT}/Videos/${s.itemUuid}/stream?static=true&mediaSourceId=${encodeURIComponent(s.msid)}&api_key=${encodeURIComponent(s.token)}`;
+  return `http://127.0.0.1:${PORT}/Videos/${s.itemUuid}/stream?static=true&mediaSourceId=${encodeURIComponent(s.msid)}&api_key=${encodeURIComponent(s.token)}&relay=1`;
 }
 
 /** Duree de la source : ffprobe, sinon la duree de la fiche. */

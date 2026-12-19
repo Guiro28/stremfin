@@ -101,6 +101,17 @@ sous-titres et sous-titres au lancement : *Par défaut* (pistes forcées ou marq
 *Intelligent* (sous-titres complets si l'audio est dans une autre langue), *Toujours*,
 *Seulement les forcés* ou *Aucun*.
 
+### Chapitres
+
+Les **chapitres du fichier** (MKV) sont lus avec ses pistes, dans le même en-tête, et envoyés aux
+apps : Jellyfin (liste des chapitres, Scènes), Emby (avec les marqueurs d'intro et de générique)
+et Plex (chapitres de la fiche et du lecteur), avec leurs noms (dans la langue des libellés du
+serveur si le fichier la propose), sans images. Ils dépendent du fichier : un film ou un épisode
+montre ceux de la dernière version lue (gardés 7 jours), sinon ceux de la version par défaut une
+fois son fichier lu. Aucun fichier n'est ouvert exprès pour les chapitres (un lien de débrideur
+peut lancer un téléchargement) : dans les apps Jellyfin et Emby, ils apparaissent après une
+première lecture ; les apps Plex lisent les pistes dès la fiche, et les voient tout de suite.
+
 ### Passer l'intro et le générique
 
 Les timestamps viennent de [TheIntroDB](https://theintrodb.org) (base communautaire,
@@ -410,6 +421,11 @@ Page **TV en direct** de l'interface (admin), et onglet **TV en direct** de chaq
   proxy externe (WARP), ou lue à la source par l'app (identifiants visibles par l'app). Le
   client web reçoit toujours du HLS : la liste du fournisseur relayée, ou fabriquée par FFmpeg
   (son converti en AAC, image désentrelacée si besoin).
+- **Requêtes du serveur vers le fournisseur** (réglage de la source) : par l'IP du serveur ou par
+  le proxy externe. Il vaut pour tout ce que le serveur lit lui-même chez le fournisseur : listes,
+  guides, fiches, et flux relayés ou convertis (client web, FFmpeg, analyse des pistes, Replay,
+  enregistrements). Pour un fournisseur qui refuse l'IP du serveur : proxy externe ici, et les
+  apps en « lu à la source » continuent de lire le flux elles-mêmes, sans proxy.
 - **Une connexion par chaîne** chez le fournisseur, partagée entre les apps, l'analyse et les
   enregistrements. La limite de connexions d'un compte Xtream est respectée : on ferme une
   chaîne que plus personne ne regarde, puis la plus ancienne du même profil, sinon refus.
