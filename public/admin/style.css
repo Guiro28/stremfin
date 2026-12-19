@@ -514,12 +514,31 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--input); pa
 .ch-epg-empty { padding: 10px; color: var(--muted); font-size: 13px; }
 
 /* Telechargements : code Downloader en grand dans l'onglet du profil. */
-.dl-code { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 14px; border-radius: var(--radius-sm); background: var(--input); border: 1px solid var(--line-2); flex: none; }
-.dl-code b { font-family: var(--mono); font-size: 22px; letter-spacing: .08em; color: var(--accent-ink); }
-.dl-code .btn { padding: 3px; }
-@media (max-width: 640px) { .dl-item { flex-wrap: wrap; } .dl-item .actions { width: 100%; justify-content: flex-end; } }
+/* Carte d'un telechargement (onglet Telechargements du profil) */
+.dl-card { display: flex; flex-direction: column; gap: 14px; padding: 16px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.dl-top { display: flex; gap: 16px; align-items: flex-start; }
+.dl-info { flex: 1; min-width: 0; }
+.dl-name { font-weight: 660; font-size: 16px; }
+.dl-file { color: var(--faint); font-size: 12.5px; margin-top: 2px; word-break: break-all; }
+.dl-note { color: var(--text-2); font-size: 14px; line-height: 1.55; margin-top: 8px; white-space: pre-line; }
+.dl-get { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding-top: 14px; border-top: 1px solid var(--line); }
+.dl-code { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--input); border: 1px solid var(--line-2); }
+.dl-code-txt { flex: 0 1 auto; max-width: 280px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+.dl-code-txt b { color: var(--text); font-weight: 620; }
+.dl-code-val { display: flex; align-items: center; gap: 6px; }
+.dl-code-val span { font-family: var(--mono); font-size: 24px; font-weight: 600; letter-spacing: .08em; color: var(--accent-ink); }
+.dl-code-val .btn { padding: 3px; }
+.dl-btns { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+@media (max-width: 640px) {
+  .dl-top { display: grid; grid-template-columns: 112px 1fr; gap: 2px 12px; align-items: start; }
+  .dl-info { display: contents; }
+  .dl-top .dl-banner { grid-row: 1 / 3; }
+  .dl-name, .dl-file { grid-column: 2; }
+  .dl-note { grid-column: 1 / -1; margin-top: 10px; }
+  .dl-btns { width: 100%; justify-content: flex-end; }
+}
 /* Icone Android TV des telechargements : banniere 16:9 (1280 x 720 sur le Play Store). */
 .dl-banner { width: 160px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; flex: none; background: var(--input); border: 1px solid var(--line-2); display: grid; place-items: center; color: var(--faint); }
 .dl-banner.sm { width: 112px; }
 .dl-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
-@media (max-width: 640px) { .dl-item .dl-banner { width: 112px; } }
+@media (max-width: 640px) { .dl-top .dl-banner { width: 112px; } }

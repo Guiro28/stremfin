@@ -235,18 +235,24 @@ async function tabDownloads(el, p) {
   const card = (d) => {
     const href = dlHref(d);
     const what = d.file ? `${esc(d.file.name)} · ${fmtSize(d.file.size)}` : d.url ? esc(d.urlFile || shortUrl(d.url)) : '';
-    return `<div class="item dl-item">
-      <div class="dl-banner">${d.banner ? `<img src="${esc(d.banner)}" alt="" loading="lazy">` : icon('download')}</div>
-      <div class="body">
-        <div class="title">${esc(d.name)}</div>
-        ${what ? `<div class="small faint" style="margin-top:2px;word-break:break-all">${what}</div>` : ''}
-        ${d.note ? `<div class="small muted" style="margin-top:3px;white-space:pre-line">${esc(d.note)}</div>` : ''}
-        ${d.code ? `<div class="small faint" style="margin-top:4px">${t('Sur la TV : ouvre l’app Downloader et tape ce code.')}</div>` : ''}
+    // En haut : icone, nom, fichier et description ; en bas : le code Downloader (consigne a cote
+    // du code) et le bouton Telecharger.
+    return `<div class="dl-card">
+      <div class="dl-top">
+        <div class="dl-banner">${d.banner ? `<img src="${esc(d.banner)}" alt="" loading="lazy">` : icon('download')}</div>
+        <div class="dl-info">
+          <div class="dl-name">${esc(d.name)}</div>
+          ${what ? `<div class="dl-file">${what}</div>` : ''}
+          ${d.note ? `<div class="dl-note">${esc(d.note)}</div>` : ''}
+        </div>
       </div>
-      ${d.code ? `<div class="dl-code"><span class="small muted">${t('Code Downloader')}</span><span class="row" style="gap:4px"><b>${esc(d.code)}</b><button type="button" class="btn ghost icon-only sm" data-copy="${esc(d.code)}" data-msg="code" title="${esc(t('Copier le code'))}" aria-label="${esc(t('Copier le code'))}">${icon('copy')}</button></span></div>` : ''}
-      <div class="actions">
-        ${href ? `<button type="button" class="btn ghost icon-only" data-copy="${esc(href)}" data-msg="link" title="${esc(t('Copier le lien'))}" aria-label="${esc(t('Copier le lien'))}">${icon('link')}</button><a class="btn primary sm" href="${esc(href)}" ${d.file ? 'download' : 'target="_blank" rel="noopener noreferrer"'}>${icon('download')}${t('Télécharger')}</a>` : ''}
-      </div>
+      ${d.code || href ? `<div class="dl-get">
+        ${d.code ? `<div class="dl-code">
+          <div class="dl-code-txt"><b>${t('Code Downloader')}</b><span>${t('Sur la TV : ouvre l’app Downloader et tape ce code.')}</span></div>
+          <div class="dl-code-val"><span>${esc(d.code)}</span><button type="button" class="btn ghost icon-only sm" data-copy="${esc(d.code)}" data-msg="code" title="${esc(t('Copier le code'))}" aria-label="${esc(t('Copier le code'))}">${icon('copy')}</button></div>
+        </div>` : ''}
+        ${href ? `<div class="dl-btns"><button type="button" class="btn ghost icon-only" data-copy="${esc(href)}" data-msg="link" title="${esc(t('Copier le lien'))}" aria-label="${esc(t('Copier le lien'))}">${icon('link')}</button><a class="btn primary" href="${esc(href)}" ${d.file ? 'download' : 'target="_blank" rel="noopener noreferrer"'}>${icon('download')}${t('Télécharger')}</a></div>` : ''}
+      </div>` : ''}
     </div>`;
   };
   el.innerHTML = `<div class="card">
