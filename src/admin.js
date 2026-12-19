@@ -62,12 +62,31 @@ const VERSION = (() => {
   return { version: pkg.version, sha: /^[0-9a-f]{7,40}$/.test(sha) ? sha : '', date: process.env.BUILD_DATE || '', repoUrl: 'https://github.com/Guiro28/stremfin' };
 })();
 router.get('/api/version', (req, res) => res.json(VERSION));
+// Icone (banniere Android TV) d'une ressource de la page Telechargements : publique, comme le fichier.
+router.get('/dl-icon/:id', (req, res) => {
+  const img = require('./downloads').bannerFile(req.params.id);
+  if (!img) return res.status(404).end();
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.type(img.type).sendFile(img.file);
+});
+// Fichier envoye dans la page Telechargements : adresse publique a jeton, sans connexion (l'app
+// Downloader de la TV n'a pas de session). Plages (Range) acceptees pour reprendre un telechargement.
+router.get('/dl/:token/:name', (req, res) => {
+  const f = require('./downloads').publicFile(req.params.token);
+  if (!f) return res.status(404).type('text').send('Fichier introuvable');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex');
+  if (/\.apk$/i.test(f.name)) res.type('application/vnd.android.package-archive');
+  res.attachment(f.name);
+  res.sendFile(f.file);
+});
 router.use('/api', adminAuth.requireApi);
 router.put('/api/profiles/:id/library-image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/profiles/:id/avatar', express.raw({ type: () => true, limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/backups/upload', express.raw({ type: () => true, limit: '1gb' }));
 router.put('/api/no-source', express.raw({ type: () => true, limit: '51mb' }));
 router.put('/api/iptv/:id/groups/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
+router.put('/api/downloads/:id/banner', express.raw({ type: () => true, limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/collections/:id/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 // 8 Mo : fichiers .json de collections envoyes depuis l'interface.
 router.use('/api', express.json({ limit: '8mb' }));
@@ -137,6 +156,7 @@ function profileSummary(p) {
     disabled: !!p.disabled,
     addonsCount: p.addons.length,
     librariesCount: libraries.visible(p).length,
+    downloadsCount: require('./downloads').forProfile(p.id).length,
     devicesCount: devices.length,
     lastSeen: Math.max(0, ...devices.map((d) => d.lastSeen)),
     watchedCount: st.udCount.get(p.id).n
@@ -461,6 +481,65 @@ router.post('/api/plex/refresh', adminOnly, async (req, res) => {
 });
 
 // Invitations : liens a usage unique pour creer un profil (et lier son compte Plex).
+// Telechargements (page Telechargements de l'admin) et ceux d'un profil (onglet de sa page).
+const downloads = require('./downloads');
+async function downloadsCall(res, fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    fail(res, e.status || 500, e.message);
+    return undefined;
+  }
+}
+router.get('/api/downloads', adminOnly, (req, res) => res.json(downloads.adminView()));
+router.post('/api/downloads', adminOnly, async (req, res) => {
+  const d = await downloadsCall(res, () => downloads.create(req.body));
+  if (d) res.json(d);
+});
+router.put('/api/downloads/order', adminOnly, (req, res) => {
+  downloads.reorder(req.body?.ids);
+  res.json(downloads.adminView());
+});
+router.put('/api/downloads/:id', adminOnly, async (req, res) => {
+  const d = await downloadsCall(res, () => downloads.update(req.params.id, req.body));
+  if (d === null) return fail(res, 404, 'Ressource introuvable');
+  if (d) res.json(d);
+});
+router.post('/api/downloads/:id/refresh', adminOnly, async (req, res) => {
+  const d = await downloadsCall(res, () => downloads.refresh(req.params.id));
+  if (d === null) return fail(res, 404, 'Ressource introuvable');
+  if (d) res.json(d);
+});
+router.delete('/api/downloads/:id', adminOnly, (req, res) => {
+  if (!downloads.remove(req.params.id)) return fail(res, 404, 'Ressource introuvable');
+  res.json({ ok: true });
+});
+// Fichier de la ressource (APK...) : corps brut lu en flux, nom dans ?name=.
+router.put('/api/downloads/:id/file', adminOnly, async (req, res) => {
+  const d = await downloadsCall(res, () => downloads.saveFile(req.params.id, req.query.name, req));
+  if (d === null) return fail(res, 404, 'Ressource introuvable');
+  if (d) res.json(d);
+});
+router.put('/api/downloads/:id/banner', adminOnly, async (req, res) => {
+  const d = await downloadsCall(res, () => downloads.saveBanner(req.params.id, req.body));
+  if (d === null) return fail(res, 404, 'Ressource introuvable');
+  if (d) res.json(d);
+});
+router.delete('/api/downloads/:id/banner', adminOnly, (req, res) => {
+  const d = downloads.removeBanner(req.params.id);
+  if (!d) return fail(res, 404, 'Ressource introuvable');
+  res.json(d);
+});
+router.delete('/api/downloads/:id/file', adminOnly, (req, res) => {
+  const d = downloads.removeFile(req.params.id);
+  if (!d) return fail(res, 404, 'Ressource introuvable');
+  res.json(d);
+});
+router.get('/api/profiles/:id/downloads', (req, res) => {
+  const p = profileOr404(req, res);
+  if (p) res.json(downloads.forProfile(p.id));
+});
+
 router.get('/api/invites', adminOnly, (req, res) => res.json(require('./invites').view()));
 
 router.post('/api/invites', adminOnly, (req, res) => {

@@ -220,6 +220,19 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
   la page `/invite/…`, utilisable dans les apps Jellyfin, Emby et Plex ; si les apps Plex sont
   actives, elle lie aussi son compte Plex sur la même page. Seule l'empreinte du lien est
   gardée.
+- **Téléchargements** (page du menu) : applications et fichiers proposés aux profils. Pour
+  chacun : le **fichier** (APK…) envoyé sur le serveur depuis la page, ou un lien, et son
+  **code Downloader** (app AFTVnews, à taper sur la TV ; Stremfin affiche l'adresse vers
+  laquelle le code renvoie), et son **icône Android TV** (bannière 16:9, 1280 × 720 px comme sur
+  le Play Store). Pour tous les profils (y compris ceux créés plus tard) ou pour
+  certains, avec une note facultative, dans l'ordre choisi. Chaque profil les retrouve dans
+  l'onglet *Téléchargements* de sa page : icône, bouton **Télécharger** et code en grand.
+  - Un fichier envoyé (4 Go max., gardé dans `data/downloads/`, hors sauvegardes) se
+    télécharge **sans connexion**, pour que l'app Downloader de la TV puisse le récupérer : son
+    adresse contient un jeton aléatoire, renouvelé à chaque nouvel envoi. Copie-la depuis la
+    liste pour créer le code sur aftv.news.
+  - Derrière un reverse-proxy, la taille d'envoi peut être limitée par celui-ci (par exemple
+    100 Mo par requête chez Cloudflare en offre gratuite).
 - **Addons** : bibliothèque d'addons du serveur, reprise de Nuvio Manager. Chaque addon est
   ajouté une fois (URL du manifest, nom facultatif), avec les profils qui l'utilisent ; on
   l'attribue à un ou plusieurs profils, ou plusieurs addons d'un coup à un profil (dans l'ordre

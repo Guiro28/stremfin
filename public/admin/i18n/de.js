@@ -1372,3 +1372,66 @@ UI.add({
   "Sans image choisie : celle de l’app.": "Ohne gewähltes Bild: das der App.",
   "Ce que voient les apps Jellyfin, Emby et Plex, dans cet ordre (TV en direct et Replay : apps Jellyfin et Emby). Clique sur une bibliothèque pour régler son nom et ses rangées.": "Was die Apps Jellyfin, Emby und Plex sehen, in dieser Reihenfolge (Live-TV und Replay: Apps Jellyfin und Emby). Klicke auf eine Bibliothek, um Name und Reihen einzustellen."
 });
+
+UI.add({
+  "Téléchargements": "Downloads",
+  "Ajouter une ressource": "Ressource hinzufügen",
+  "Applications et fichiers proposés par l’administrateur.": "Vom Administrator angebotene Apps und Dateien.",
+  "Applications et fichiers à proposer aux profils : par un lien, ou par un code de l’app Downloader (AFTVnews) à taper sur la TV. Chaque profil les retrouve dans l’onglet Téléchargements de sa page.": "Apps und Dateien für die Profile: per Link oder per Code der App Downloader (AFTVnews), der auf dem Fernseher eingegeben wird. Jedes Profil findet sie im Tab Downloads seiner Seite.",
+  "Aucun téléchargement proposé.": "Keine Downloads angeboten.",
+  "Aucune ressource pour l’instant.": "Noch keine Ressourcen.",
+  "Choisis au moins un profil, ou « Tous les profils »": "Wähle mindestens ein Profil oder „Alle Profile“",
+  "Code Downloader": "Downloader-Code",
+  "Code copié": "Code kopiert",
+  "Copier le code": "Code kopieren",
+  "Copier le lien": "Link kopieren",
+  "Destination du code inconnue (code inexistant ou site AFTVnews injoignable)": "Ziel des Codes unbekannt (Code existiert nicht oder AFTVnews nicht erreichbar)",
+  "Destination du code inconnue": "Ziel des Codes unbekannt",
+  "Destination du code lue": "Ziel des Codes gelesen",
+  "Elle disparaît de l’onglet Téléchargements des profils.": "Sie verschwindet aus dem Tab Downloads der Profile.",
+  "Gérer les téléchargements": "Downloads verwalten",
+  "Le code à taper dans l’app Downloader (AFTVnews) sur la TV. Stremfin lit l’adresse vers laquelle il renvoie, pour l’afficher.": "Der Code, der in der App Downloader (AFTVnews) auf dem Fernseher eingegeben wird. Stremfin liest die Adresse, auf die er verweist, und zeigt sie an.",
+  "Lien": "Link",
+  "Lien direct vers le fichier (APK, archive…) ou vers sa page.": "Direkter Link zur Datei (APK, Archiv…) oder zu ihrer Seite.",
+  "Nouvelle ressource": "Neue Ressource",
+  "Pour : {who}": "Für: {who}",
+  "Relire la destination du code": "Ziel des Codes neu lesen",
+  "Ressource ajoutée": "Ressource hinzugefügt",
+  "Ressource enregistrée": "Ressource gespeichert",
+  "Ressource retirée": "Ressource entfernt",
+  "Ressources proposées à ce profil (page Téléchargements).": "Diesem Profil angebotene Ressourcen (Seite Downloads).",
+  "Sur la TV : ouvre l’app Downloader et tape ce code.": "Auf dem Fernseher: App Downloader öffnen und diesen Code eingeben.",
+  "Tous les profils (y compris ceux créés plus tard)": "Alle Profile (auch später erstellte)",
+  "Version, conseils d’installation…": "Version, Installationshinweise…",
+  "Wholphin pour Android TV": "Wholphin für Android TV",
+  "Code Downloader invalide (4 à 10 chiffres)": "Ungültiger Downloader-Code (4 bis 10 Ziffern)"
+});
+
+UI.add({
+  "Choisis un fichier pour remplacer celui-ci.": "Wähle eine Datei, um diese zu ersetzen.",
+  "APK ou autre fichier, envoyé sur le serveur (4 Go max.).": "APK oder andere Datei, auf den Server hochgeladen (max. 4 GB).",
+  "Ou lien (facultatif)": "Oder Link (optional)",
+  "Adresse du fichier ailleurs. Le bouton Télécharger prend le fichier envoyé s’il y en a un, sinon ce lien.": "Adresse der Datei woanders. Der Download-Button nimmt die hochgeladene Datei, falls vorhanden, sonst diesen Link.",
+  "Code Downloader (facultatif)": "Downloader-Code (optional)",
+  "Le code à taper dans l’app Downloader (AFTVnews) sur la TV. Tu le crées sur aftv.news avec l’adresse du fichier (copie-la depuis la liste après l’envoi).": "Der Code, der in der App Downloader (AFTVnews) auf dem Fernseher eingegeben wird. Erstelle ihn auf aftv.news mit der Adresse der Datei (nach dem Hochladen aus der Liste kopieren).",
+  "Le code {code} renvoie vers {target}": "Code {code} verweist auf {target}",
+  "Destination du code {code} inconnue (code inexistant ou AFTVnews injoignable)": "Ziel von Code {code} unbekannt (Code existiert nicht oder AFTVnews nicht erreichbar)",
+  "Copier l’adresse": "Adresse kopieren",
+  "Adresse copiée": "Adresse kopiert",
+  "Applications et fichiers à proposer aux profils : envoie l’APK sur le serveur (ou donne un lien) et ajoute son code Downloader (AFTVnews) à taper sur la TV. Chaque profil les retrouve dans l’onglet Téléchargements de sa page, avec un bouton Télécharger et le code.": "Apps und Dateien für die Profile: lade die APK auf den Server hoch (oder gib einen Link an) und füge ihren Downloader-Code (AFTVnews) für den Fernseher hinzu. Jedes Profil findet sie im Tab Downloads seiner Seite, mit einem Download-Button und dem Code.",
+  "Elle disparaît de l’onglet Téléchargements des profils, et son fichier est supprimé du serveur.": "Sie verschwindet aus dem Tab Downloads der Profile, und ihre Datei wird vom Server gelöscht.",
+  "Envoi interrompu": "Hochladen unterbrochen",
+  "Donne un lien, un code Downloader ou un fichier": "Gib einen Link, einen Downloader-Code oder eine Datei an",
+  "Fichier trop lourd (4 Go max.)": "Datei zu groß (max. 4 GB)",
+  "Ressource introuvable": "Ressource nicht gefunden",
+  "Donne un nom à la ressource": "Gib der Ressource einen Namen",
+  "Adresse invalide : http ou https seulement": "Ungültige Adresse: nur http oder https"
+});
+
+UI.add({
+  "Icône Android TV": "Android-TV-Symbol",
+  "Retirer l’icône": "Symbol entfernen",
+  "Bannière 16:9, comme sur le Play Store pour Android TV : 1280 × 720 px (PNG, JPEG ou WebP, 3 Mo max.).": "16:9-Banner wie im Play Store für Android TV: 1280 × 720 px (PNG, JPEG oder WebP, max. 3 MB).",
+  "Cette image fait {w} × {h} px : elle n’est pas en 16:9 et sera recadrée.": "Dieses Bild hat {w} × {h} px: es ist nicht 16:9 und wird zugeschnitten.",
+  "Cette image fait {w} × {h} px : 1280 × 720 px donne un rendu plus net.": "Dieses Bild hat {w} × {h} px: 1280 × 720 px wirkt schärfer."
+});

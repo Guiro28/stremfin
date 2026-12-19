@@ -512,3 +512,14 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--input); pa
 .ch-epg-text { display: flex; flex-direction: column; min-width: 0; }
 .ch-epg-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-epg-empty { padding: 10px; color: var(--muted); font-size: 13px; }
+
+/* Telechargements : code Downloader en grand dans l'onglet du profil. */
+.dl-code { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 14px; border-radius: var(--radius-sm); background: var(--input); border: 1px solid var(--line-2); flex: none; }
+.dl-code b { font-family: var(--mono); font-size: 22px; letter-spacing: .08em; color: var(--accent-ink); }
+.dl-code .btn { padding: 3px; }
+@media (max-width: 640px) { .dl-item { flex-wrap: wrap; } .dl-item .actions { width: 100%; justify-content: flex-end; } }
+/* Icone Android TV des telechargements : banniere 16:9 (1280 x 720 sur le Play Store). */
+.dl-banner { width: 160px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; flex: none; background: var(--input); border: 1px solid var(--line-2); display: grid; place-items: center; color: var(--faint); }
+.dl-banner.sm { width: 112px; }
+.dl-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@media (max-width: 640px) { .dl-item .dl-banner { width: 112px; } }

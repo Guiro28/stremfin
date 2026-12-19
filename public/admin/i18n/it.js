@@ -1372,3 +1372,66 @@ UI.add({
   "Sans image choisie : celle de l’app.": "Senza immagine scelta: quella dell'app.",
   "Ce que voient les apps Jellyfin, Emby et Plex, dans cet ordre (TV en direct et Replay : apps Jellyfin et Emby). Clique sur une bibliothèque pour régler son nom et ses rangées.": "Ciò che vedono le app Jellyfin, Emby e Plex, in quest'ordine (TV in diretta e Replay: app Jellyfin ed Emby). Clicca su una libreria per regolarne nome e file."
 });
+
+UI.add({
+  "Téléchargements": "Download",
+  "Ajouter une ressource": "Aggiungi una risorsa",
+  "Applications et fichiers proposés par l’administrateur.": "App e file proposti dall’amministratore.",
+  "Applications et fichiers à proposer aux profils : par un lien, ou par un code de l’app Downloader (AFTVnews) à taper sur la TV. Chaque profil les retrouve dans l’onglet Téléchargements de sa page.": "App e file da proporre ai profili: tramite un link o un codice dell’app Downloader (AFTVnews) da digitare sulla TV. Ogni profilo li trova nella scheda Download della sua pagina.",
+  "Aucun téléchargement proposé.": "Nessun download proposto.",
+  "Aucune ressource pour l’instant.": "Ancora nessuna risorsa.",
+  "Choisis au moins un profil, ou « Tous les profils »": "Scegli almeno un profilo, o «Tutti i profili»",
+  "Code Downloader": "Codice Downloader",
+  "Code copié": "Codice copiato",
+  "Copier le code": "Copia il codice",
+  "Copier le lien": "Copia il link",
+  "Destination du code inconnue (code inexistant ou site AFTVnews injoignable)": "Destinazione del codice sconosciuta (codice inesistente o AFTVnews non raggiungibile)",
+  "Destination du code inconnue": "Destinazione del codice sconosciuta",
+  "Destination du code lue": "Destinazione del codice letta",
+  "Elle disparaît de l’onglet Téléchargements des profils.": "Scompare dalla scheda Download dei profili.",
+  "Gérer les téléchargements": "Gestisci i download",
+  "Le code à taper dans l’app Downloader (AFTVnews) sur la TV. Stremfin lit l’adresse vers laquelle il renvoie, pour l’afficher.": "Il codice da digitare nell’app Downloader (AFTVnews) sulla TV. Stremfin legge l’indirizzo a cui rimanda, per mostrarlo.",
+  "Lien": "Link",
+  "Lien direct vers le fichier (APK, archive…) ou vers sa page.": "Link diretto al file (APK, archivio…) o alla sua pagina.",
+  "Nouvelle ressource": "Nuova risorsa",
+  "Pour : {who}": "Per: {who}",
+  "Relire la destination du code": "Rileggi la destinazione del codice",
+  "Ressource ajoutée": "Risorsa aggiunta",
+  "Ressource enregistrée": "Risorsa salvata",
+  "Ressource retirée": "Risorsa rimossa",
+  "Ressources proposées à ce profil (page Téléchargements).": "Risorse proposte a questo profilo (pagina Download).",
+  "Sur la TV : ouvre l’app Downloader et tape ce code.": "Sulla TV: apri l’app Downloader e digita questo codice.",
+  "Tous les profils (y compris ceux créés plus tard)": "Tutti i profili (anche quelli creati in seguito)",
+  "Version, conseils d’installation…": "Versione, consigli di installazione…",
+  "Wholphin pour Android TV": "Wholphin per Android TV",
+  "Code Downloader invalide (4 à 10 chiffres)": "Codice Downloader non valido (da 4 a 10 cifre)"
+});
+
+UI.add({
+  "Choisis un fichier pour remplacer celui-ci.": "Scegli un file per sostituire questo.",
+  "APK ou autre fichier, envoyé sur le serveur (4 Go max.).": "APK o altro file, inviato al server (max 4 GB).",
+  "Ou lien (facultatif)": "Oppure link (facoltativo)",
+  "Adresse du fichier ailleurs. Le bouton Télécharger prend le fichier envoyé s’il y en a un, sinon ce lien.": "Indirizzo del file altrove. Il pulsante Scarica usa il file inviato se c’è, altrimenti questo link.",
+  "Code Downloader (facultatif)": "Codice Downloader (facoltativo)",
+  "Le code à taper dans l’app Downloader (AFTVnews) sur la TV. Tu le crées sur aftv.news avec l’adresse du fichier (copie-la depuis la liste après l’envoi).": "Il codice da digitare nell’app Downloader (AFTVnews) sulla TV. Crealo su aftv.news con l’indirizzo del file (copialo dall’elenco dopo l’invio).",
+  "Le code {code} renvoie vers {target}": "Il codice {code} rimanda a {target}",
+  "Destination du code {code} inconnue (code inexistant ou AFTVnews injoignable)": "Destinazione del codice {code} sconosciuta (codice inesistente o AFTVnews non raggiungibile)",
+  "Copier l’adresse": "Copia l’indirizzo",
+  "Adresse copiée": "Indirizzo copiato",
+  "Applications et fichiers à proposer aux profils : envoie l’APK sur le serveur (ou donne un lien) et ajoute son code Downloader (AFTVnews) à taper sur la TV. Chaque profil les retrouve dans l’onglet Téléchargements de sa page, avec un bouton Télécharger et le code.": "App e file da proporre ai profili: invia l’APK al server (o indica un link) e aggiungi il suo codice Downloader (AFTVnews) da digitare sulla TV. Ogni profilo li trova nella scheda Download della sua pagina, con un pulsante Scarica e il codice.",
+  "Elle disparaît de l’onglet Téléchargements des profils, et son fichier est supprimé du serveur.": "Scompare dalla scheda Download dei profili e il suo file viene eliminato dal server.",
+  "Envoi interrompu": "Invio interrotto",
+  "Donne un lien, un code Downloader ou un fichier": "Indica un link, un codice Downloader o un file",
+  "Fichier trop lourd (4 Go max.)": "File troppo grande (max 4 GB)",
+  "Ressource introuvable": "Risorsa non trovata",
+  "Donne un nom à la ressource": "Dai un nome alla risorsa",
+  "Adresse invalide : http ou https seulement": "Indirizzo non valido: solo http o https"
+});
+
+UI.add({
+  "Icône Android TV": "Icona Android TV",
+  "Retirer l’icône": "Rimuovi l’icona",
+  "Bannière 16:9, comme sur le Play Store pour Android TV : 1280 × 720 px (PNG, JPEG ou WebP, 3 Mo max.).": "Banner 16:9, come sul Play Store per Android TV: 1280 × 720 px (PNG, JPEG o WebP, max 3 MB).",
+  "Cette image fait {w} × {h} px : elle n’est pas en 16:9 et sera recadrée.": "Questa immagine è di {w} × {h} px: non è in 16:9 e sarà ritagliata.",
+  "Cette image fait {w} × {h} px : 1280 × 720 px donne un rendu plus net.": "Questa immagine è di {w} × {h} px: 1280 × 720 px è più nitida."
+});

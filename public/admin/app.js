@@ -264,7 +264,7 @@ const state = { authed: false, setup: false, role: null, username: '', profileId
 // Libelles en francais (cles de traduction), traduits a l'affichage.
 const NAV_ADMIN = [
   { group: null, items: [{ id: 'dashboard', label: 'Tableau de bord', icon: 'dashboard' }, { id: 'stats', label: 'Statistiques', icon: 'chart' }] },
-  { group: 'Utilisateurs', items: [{ id: 'profiles', label: 'Profils', icon: 'users' }, { id: 'devices', label: 'Appareils', icon: 'devices' }] },
+  { group: 'Utilisateurs', items: [{ id: 'profiles', label: 'Profils', icon: 'users' }, { id: 'devices', label: 'Appareils', icon: 'devices' }, { id: 'downloads', label: 'Téléchargements', icon: 'download' }] },
   { group: 'Bibliothèque', items: [{ id: 'libraries', label: 'Bibliothèques', icon: 'layers' }, { id: 'home', label: 'Accueil', icon: 'dashboard' }, { id: 'library', label: 'Addons', icon: 'puzzle' }, { id: 'collections', label: 'Collections', icon: 'layers' }, { id: 'iptv', label: 'TV en direct', icon: 'tv' }, { id: 'recordings', label: 'Enregistrements', icon: 'film' }] },
   {
     group: 'Réglages',
@@ -716,6 +716,7 @@ const PROFILE_TABS = [
   { id: 'libraries', label: 'Bibliothèques', icon: 'layers' },
   { id: 'iptv', label: 'TV en direct', icon: 'tv' },
   { id: 'tracking', label: 'Source de suivi', icon: 'refresh' },
+  { id: 'downloads', label: 'Téléchargements', icon: 'download' },
   { id: 'devices', label: 'Appareils', icon: 'devices' }
 ];
 
@@ -729,7 +730,7 @@ async function profilePage(main, id, tab, self) {
   const p = (state.profile = await api('GET', `/profiles/${id}`));
   p.self = self;
   const base = self ? '#/me/' : `#/profiles/${p.id}/`;
-  const counts = { addons: p.addons.length, libraries: p.librariesCount, iptv: (p.iptv || []).length, devices: p.devices.length };
+  const counts = { addons: p.addons.length, libraries: p.librariesCount, iptv: (p.iptv || []).length, downloads: p.downloadsCount, devices: p.devices.length };
   main.innerHTML = `${self ? '' : `<div class="row" style="margin-bottom:14px"><a class="btn ghost sm" href="#/profiles">${t('← Profils')}</a></div>`}
     <div class="profile-hero">
       <button class="avatar-edit" id="avatarBtn" title="${esc(t("Changer l'avatar"))}" aria-label="${esc(t("Changer l'avatar"))}">${avatar(p, 'l')}<span class="overlay">${icon('camera')}</span></button>
@@ -776,7 +777,7 @@ async function profilePage(main, id, tab, self) {
     };
   }
   const tabIptv = (el, prof) => window.StremfinIptv.profileTab(el, prof, state.subparts || []);
-  const tabs = { login: tabLogin, prefs: tabPrefs, home: tabHome, addons: tabAddons, libraries: tabLibraries, iptv: tabIptv, tracking: tabTracking, devices: tabDevices };
+  const tabs = { login: tabLogin, prefs: tabPrefs, home: tabHome, addons: tabAddons, libraries: tabLibraries, iptv: tabIptv, tracking: tabTracking, downloads: tabDownloads, devices: tabDevices };
   (tabs[tab] || tabLogin)($('#tab'), p);
 }
 

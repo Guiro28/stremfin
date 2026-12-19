@@ -212,6 +212,8 @@ function load() {
     migrations: Array.isArray(raw.migrations) ? raw.migrations : [],
     // Liens d'invitation pour creer un profil (voir invites.js) : empreinte du jeton seulement.
     invites: Array.isArray(raw.invites) ? raw.invites : [],
+    // Telechargements proposes aux profils (lien ou code Downloader, voir downloads.js).
+    downloads: Array.isArray(raw.downloads) ? raw.downloads : [],
     // Accueil des apps Plex par defaut (page Accueil, voir home.js) ; null : celui de depart.
     homeDefaults: raw.homeDefaults && Array.isArray(raw.homeDefaults.rows) ? { rows: raw.homeDefaults.rows } : null,
     // Accueil des apps Jellyfin et Emby par defaut (sections, voir jfHome.js) ; null : pas encore regle.

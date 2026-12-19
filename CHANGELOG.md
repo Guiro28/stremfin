@@ -31,6 +31,10 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   par défaut ou par profil.
 - **Invitations** : lien à usage unique pour qu'une personne crée son profil (et lie son compte
   Plex).
+- **Téléchargements** : page de l'admin pour proposer des applications ou des fichiers aux
+  profils, à tous ou à certains : APK envoyé sur le serveur depuis la page (ou lien) et son code
+  Downloader (AFTVnews), icône Android TV (bannière 1280 × 720 du Play Store). Onglet *Téléchargements* dans la page de chaque profil, avec un bouton
+  Télécharger et le code.
 - **IPTV** : édition rapide des chaînes (numéro, nom, guide avec les correspondances de tous les
   guides), priorité des guides EPG, groupes dans l'onglet *Tags* des apps Emby avec leur image.
 
