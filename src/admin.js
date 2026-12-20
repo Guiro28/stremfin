@@ -311,7 +311,7 @@ router.delete('/api/no-source', adminOnly, (req, res) => {
 // ---- Statut des proxys (carte "Etat" du tableau de bord) ------------------------------------------
 
 /**
- * Sortie testee via la page "trace" de Cloudflare : joignable ou non, et WARP actif ou non.
+ * Sortie testee via la page "trace" de Cloudflare : joignable ou non.
  * Resultat garde 5 min par sortie (IP du serveur, ou proxy externe configure).
  */
 const proxyChecks = new Map();
@@ -322,11 +322,10 @@ async function traceVia(upstream) {
   let value;
   try {
     const { res } = await request('https://www.cloudflare.com/cdn-cgi/trace', { upstream, timeout: 8000 });
-    const text = (await readAll(res)).toString('utf8');
-    const warp = /^warp=(\w+)/m.exec(text)?.[1] || 'off';
-    value = { ok: res.statusCode === 200, warp: warp === 'on' || warp === 'plus' };
+    await readAll(res);
+    value = { ok: res.statusCode === 200 };
   } catch {
-    value = { ok: false, warp: false };
+    value = { ok: false };
   }
   proxyChecks.set(key, { at: Date.now(), value });
   return value;
@@ -335,15 +334,14 @@ async function traceVia(upstream) {
 /** Adresse de proxy sans identifiants (messages d'erreur, journal). */
 const hideCreds = (s) => String(s || '').replace(/(\w+:\/\/)[^@\s/]*@/g, '$1***@');
 
-/** Page trace de Cloudflare par des agents donnes (ou en direct) : ip, lieu, WARP, temps. */
+/** Page trace de Cloudflare par des agents donnes (ou en direct) : ip, lieu, temps. */
 async function traceWith(agents) {
   const t0 = Date.now();
   const { res } = await request('https://www.cloudflare.com/cdn-cgi/trace', { agents, timeout: 10000 });
   const text = (await readAll(res)).toString('utf8');
   const field = (k) => new RegExp(`^${k}=(.*)$`, 'm').exec(text)?.[1]?.trim() || null;
   if (res.statusCode !== 200 || !field('ip')) throw new Error(`Réponse inattendue (HTTP ${res.statusCode})`);
-  const warp = field('warp') || 'off';
-  return { ip: field('ip'), loc: field('loc'), colo: field('colo'), warp: warp === 'on' || warp === 'plus', ms: Date.now() - t0 };
+  return { ip: field('ip'), loc: field('loc'), colo: field('colo'), ms: Date.now() - t0 };
 }
 
 // Test du proxy externe saisi dans les reglages (avant ou apres l'enregistrement) : la sortie
@@ -389,7 +387,7 @@ router.get('/api/overview/proxies', adminOnly, async (req, res) => {
   const [internal, external] = await Promise.all([traceVia(undefined), configured ? traceVia(up) : null]);
   res.json({
     internal: { ...internal, addons: uses('direct') },
-    external: { configured, ...(external || { ok: false, warp: false }), addons: uses('warp') }
+    external: { configured, ...(external || { ok: false }), addons: uses('proxy') }
   });
 });
 
@@ -1351,7 +1349,7 @@ function libraryView() {
     })),
     profiles: profiles.map((p) => ({ id: p.id, name: p.name, avatarUrl: avatarUrl(p), disabled: !!p.disabled })),
     defaultMode: s.addonMode,
-    // Proxy externe configure (mode "warp" utilisable).
+    // Proxy externe configure (mode "proxy" utilisable).
     external: s.upstream.mode !== 'direct' && !!s.upstream.url
   };
 }

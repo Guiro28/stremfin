@@ -6,13 +6,13 @@
 const MODES = [
   ["none", "Sans proxy"],
   ["direct", "Proxy interne"],
-  ["warp", "Proxy externe"],
+  ["proxy", "Proxy externe"],
 ];
 const modeOptions = (selected) =>
   [
     ["none", "Sans proxy · URL d’origine"],
     ["direct", "Proxy · IP du serveur"],
-    ["warp", "Proxy externe · WARP, SOCKS ou HTTP"],
+    ["proxy", "Proxy externe · SOCKS ou HTTP"],
   ]
     .map(([m, label]) => `<option value="${m}" ${m === selected ? "selected" : ""}>${esc(t(label))}</option>`)
     .join("");

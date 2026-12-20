@@ -4,20 +4,58 @@
 
 <p align="center"><a href="https://discordapp.com/invite/ZhWvKVmTuh">Discord</a> · <a href="https://github.com/Guiro28/stremfin">GitHub</a></p>
 
-Un serveur auto-hébergé **compatible Jellyfin** qui sert tes **addons Stremio / Nuvio**.
-Tu ajoutes tes addons (catalogues, fiches, sources débridées) dans l'admin. Ensuite,
-n'importe quelle application Jellyfin (Android TV, Swiftfin, Findroid, Streamyfin, Infuse,
-Jellyfin Media Player, web…) s'y connecte comme à un vrai serveur Jellyfin.
+Un serveur auto-hébergé **compatible Jellyfin, Emby et Plex** qui sert tes **addons Stremio /
+Nuvio** et tes **sources IPTV**. Tu ajoutes tes addons (catalogues, fiches, sources débridées)
+dans l'admin. Ensuite, les applications s'y connectent comme à un vrai serveur :
+
+- **Jellyfin** : Android TV, Swiftfin, Findroid, Streamyfin, Infuse, Jellyfin Media Player, web… ;
+- **Emby** : Emby pour Android TV, Android, iOS, web… ;
+- **Plex** : Plex pour Android, Android TV, iOS, Apple TV, Windows, TV connectées (port 32400).
 
 ```
-App Jellyfin  ──►  Stremfin (API Jellyfin)  ──►  addons Stremio (catalog / meta / stream / subtitles)
-                        │
-                        └──►  vidéo : selon l'addon, relayée par le serveur (son IP ou WARP), ou lue en direct
+Apps Jellyfin / Emby / Plex  ──►  Stremfin  ──►  addons Stremio (catalog / meta / stream / subtitles)
+                                     │       ──►  TMDB, TheIntroDB, sources IPTV (Xtream, M3U)
+                                     │
+                                     └──►  vidéo : selon l'addon, relayée par le serveur (son IP ou un
+                                           proxy externe), ou lue en direct par l'app
 ```
+
+## Fonctions principales
+
+- **Trois familles d'apps** sur les mêmes profils : Jellyfin, Emby et Plex (bibliothèques,
+  fiches, recherche, reprise, vus, favoris synchronisés entre tous les appareils).
+- **Bibliothèques sur le modèle d'Ether** : Films, Séries et une bibliothèque à thème par
+  collection Nuvio (« Streaming · Films »…), avec rangées, collections et sagas TMDB ; images
+  générées (mur de jaquettes) ; organisation par défaut ou par profil
+  ([détails](#mes-médias-collections-et-accueil)).
+- **Fiches TMDB dans ta langue**, catalogues Tendances / Populaires / Mieux notés, sagas,
+  similaires ([détails](#tmdb-intégré-recommandé)).
+- **Versions** par qualité (4K, 1080p, 720p, SD) ou par release, langues préférées d'abord
+  ([détails](#versions--par-qualité-ou-par-release)).
+- **Pistes audio, sous-titres intégrés et chapitres** lus dans l'en-tête des MKV, sous-titres des
+  addons, **passer l'intro et le générique** (TheIntroDB).
+- **Conversion vidéo** avec FFmpeg pour les apps qui ne lisent pas une vidéo telle quelle (client
+  web), sur carte graphique si possible ([détails](#conversion-vidéo)).
+- **TV en direct (IPTV)** : comptes Xtream Codes et listes M3U, guide des programmes, Replay,
+  films et séries de la source, enregistrements ; dans les apps Jellyfin, Emby et Plex
+  ([détails](#tv-en-direct-iptv--xtream-codes-et-m3u)).
+- **Accueils réglables** pour Jellyfin / Emby et pour Plex (Reprendre, Top 10, listes TMDB,
+  Parce que tu as regardé…, Nouveaux épisodes…).
+- **Suivi** : Trakt, Simkl, Scrob et historique Nuvio, dans les deux sens
+  ([détails](#suivi--trakt-simkl-scrob-et-historique-nuvio)).
+- **Statistiques** des lectures, par profil ([détails](#statistiques)).
+- **Profils et invitations** : un compte par personne, lien d'invitation à usage unique, liaison
+  des comptes Plex.
+- **Téléchargements** : APK et fichiers proposés aux profils, avec code Downloader et icône
+  Android TV.
+- **Proxy** : la vidéo et les requêtes d'un addon ou d'une source IPTV peuvent passer par le
+  serveur (son IP) ou par un proxy externe SOCKS5 / HTTP.
+- **Interface web** en 5 langues (français, anglais, espagnol, allemand, italien), sauvegardes
+  quotidiennes, image Docker amd64 et arm64.
 
 ## Ce que ça fait
 
-| Côté Jellyfin | Côté Stremio |
+| Dans les apps | Côté Stremio |
 | --- | --- |
 | Bibliothèques (« Films », « Séries ») | Catalogues de tes addons (activables, renommables, ordonnables) |
 | Rangées « Derniers ajouts » de l'accueil | Première page de chaque catalogue |
@@ -112,6 +150,20 @@ fois son fichier lu. Aucun fichier n'est ouvert exprès pour les chapitres (un l
 peut lancer un téléchargement) : dans les apps Jellyfin et Emby, ils apparaissent après une
 première lecture ; les apps Plex lisent les pistes dès la fiche, et les voient tout de suite.
 
+### Conversion vidéo
+
+Les apps qui annoncent ce qu'elles savent lire (le client web dans un navigateur, surtout)
+reçoivent une version qu'elles ne lisent pas telle quelle **en HLS, avec FFmpeg** : seul le
+nécessaire est converti (le son en AAC, l'image en H.264 en 1080p au plus, couleurs corrigées
+pour le HDR). À qualité égale, une release que l'app lit telle quelle passe devant. Les apps TV
+lisent presque tout sans conversion.
+
+L'encodeur est détecté et vérifié par un essai : NVIDIA (NVENC), Intel (QuickSync, VA-API), AMD
+(VA-API, AMF), Apple (VideoToolbox), sinon le processeur. *Réglages → Lecture et réseau →
+Conversion vidéo* : mode (son et image, son seulement, désactivée), encodeur, conversions
+simultanées, débit maximal, chemin de FFmpeg. L'image Docker inclut FFmpeg et les pilotes Intel
+et AMD (voir le compose pour la carte graphique).
+
 ### Passer l'intro et le générique
 
 Les timestamps viennent de [TheIntroDB](https://theintrodb.org) (base communautaire,
@@ -148,12 +200,10 @@ de créer le compte administrateur. Un profil « Moi » est créé, sans addon :
 catalogues et la traduction viennent de l'intégration TMDB (clé dans les *Réglages*), et les
 addons que tu ajoutes servent surtout aux sources.
 
-## Déployer (Docker + WARP)
+## Déployer (Docker)
 
-Le [`docker-compose.yml`](docker-compose.yml) démarre Stremfin **et** un conteneur
-Cloudflare WARP ([caomingjun/warp](https://github.com/cmj2002/warp-docker)) exposant un
-SOCKS5 (le « proxy externe »). Stremfin y fait passer TMDB, les catalogues et les addons en mode
-« Proxy externe » dès le premier démarrage (`UPSTREAM_MODE=socks`, `UPSTREAM_URL=socks5://warp:1080`).
+Le [`docker-compose.yml`](docker-compose.yml) démarre Stremfin (et, en option, un serveur de
+streaming Stremio pour les torrents).
 
 ```bash
 mkdir stremfin && cd stremfin
@@ -166,19 +216,15 @@ administrateur. Tout le reste (clé TMDB, profils, addons, sortie réseau…) se
 l'interface.
 
 - **Image** : `ghcr.io/guiro28/stremfin:latest` (amd64 et arm64), construite par GitHub
-  Actions à chaque envoi sur `main`. Pour la construire toi-même, remplace `image:` par
-  `build: .` dans le compose.
-- **Données** : profils, progression et cache dans `./data` ; identité WARP dans
-  `./warp-data`.
-- **WARP** : l'hôte doit fournir `/dev/net/tun` (c'est le cas sur la plupart des VPS). Les
-  variables `UPSTREAM_*` ne servent qu'au 1er démarrage ; ensuite la sortie réseau se
-  change dans *Réglages → Lecture et réseau* (Direct, SOCKS5 ou HTTP). Pour vérifier que
-  WARP fonctionne :
-  ```bash
-  docker exec stremfin-warp curl -s --socks5 localhost:1080 https://cloudflare.com/cdn-cgi/trace | grep warp
-  ```
-  (doit afficher `warp=on`). Sans WARP, supprime le service `warp`, le `depends_on` et les
-  deux variables `UPSTREAM_*`.
+  Actions ; chaque version a aussi son étiquette (`0.3.0`, `0.3`). Pour la construire
+  toi-même, remplace `image:` par `build: .` dans le compose.
+- **Données** : profils, progression, réglages et cache dans `./data`.
+- **Ports** : `8096` (Jellyfin, Emby et interface web), `32400` (apps Plex, si activées),
+  `7359/udp` (découverte sur le réseau local).
+- **Proxy externe** (facultatif) : un proxy SOCKS5 ou HTTP par lequel passent TMDB, les
+  catalogues, les addons et les sources IPTV qui le demandent. Il se règle dans *Réglages →
+  Lecture et réseau* (bouton **Tester** : IP de sortie, lieu, temps de réponse) ; les variables
+  `UPSTREAM_MODE` / `UPSTREAM_URL` du compose ne servent qu'à le fournir dès le 1er démarrage.
 
 L'image embarque le client web officiel de Jellyfin (servi sur `/web`), dont ont besoin
 l'app Android « Jellyfin » et Jellyfin Media Player.
@@ -253,7 +299,7 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
   - *Sans proxy* : l'app lit la vidéo directement à la source (redirection) ;
   - *Proxy interne* : la vidéo passe par le serveur, avec son IP ;
   - *Proxy externe* : l'addon et la vidéo passent par le proxy externe (*Réglages → Lecture et
-    réseau*, ex. WARP).
+    réseau*, SOCKS5 ou HTTP).
 
   Les sources qui exigent des en-têtes et les torrents (serveur de streaming) passent toujours
   par le serveur. Le mode proposé pour un nouvel addon se règle dans *Lecture et réseau*.
@@ -418,7 +464,7 @@ Page **TV en direct** de l'interface (admin), et onglet **TV en direct** de chaq
   **privées** (seul son profil les utilise, l'admin les voit sans pouvoir les donner à
   d'autres). Seul l'admin peut ajouter une adresse du réseau local.
 - **Lecture**, par profil et par source, comme les addons : via le serveur (son IP), via le
-  proxy externe (WARP), ou lue à la source par l'app (identifiants visibles par l'app). Le
+  proxy externe, ou lue à la source par l'app (identifiants visibles par l'app). Le
   client web reçoit toujours du HLS : la liste du fournisseur relayée, ou fabriquée par FFmpeg
   (son converti en AAC, image désentrelacée si besoin).
 - **Requêtes du serveur vers le fournisseur** (réglage de la source) : par l'IP du serveur ou par
@@ -547,7 +593,7 @@ Règles de Plex, que Stremfin ne contourne pas :
 - chez soi (même réseau), la lecture est gratuite ; hors de chez soi, Plex demande un
   Plex Pass sur le compte du propriétaire, ou un Remote Watch Pass pour le spectateur.
 
-Limites : pas de TV en direct dans les apps Plex ; l'app web Plex (app.plex.tv) ne lit que
+Limites : pas d'enregistrement depuis les apps Plex ; l'app web Plex (app.plex.tv) ne lit que
 les vidéos lisibles telles quelles (pas de DASH).
 
 ## Variables d'environnement
@@ -561,7 +607,7 @@ dans l'admin. Seuls `PORT` et `DATA_DIR` restent des réglages de déploiement.
 | `PLEX_PORT` | Port des apps Plex au premier démarrage (défaut 32400, modifiable dans l'admin) |
 | `DATA_DIR` | Dossier des données (défaut `./data`) |
 | `AUTH_USER` / `AUTH_PASS` | Compte admin initial (sinon créé depuis l'interface au premier accès) |
-| `UPSTREAM_MODE` / `UPSTREAM_URL` | Proxy externe initial : `direct` (aucun), `socks` (WARP) ou `http` |
+| `UPSTREAM_MODE` / `UPSTREAM_URL` | Proxy externe initial : `direct` (aucun), `socks` (SOCKS5) ou `http` |
 | `TORRENT_SERVER` | URL d'un serveur de streaming Stremio pour les torrents |
 | `SERVER_NAME` | Nom affiché dans les apps (modifiable dans l'admin) |
 | `TMDB_API_KEY` | Clé API TMDB v3 (modifiable dans l'admin) |
@@ -570,9 +616,11 @@ dans l'admin. Seuls `PORT` et `DATA_DIR` restent des réglages de déploiement.
 
 ## Limites actuelles
 
-- Pas de transcodage : l'app lit le fichier tel quel. Les apps natives (Android TV,
-  Swiftfin, Infuse, Findroid) lisent presque tout. Le client web dépend du navigateur
-  (MKV/HEVC souvent refusés).
-- Les infos techniques (résolution, codecs, HDR) sont déduites du nom de la source.
+- La conversion vidéo ne sert qu'aux apps qui annoncent ce qu'elles lisent (client web
+  surtout) ; les apps TV reçoivent le fichier tel quel, et le lisent presque toujours.
+- La résolution et le HDR sont déduits du nom de la source ; les pistes audio, les sous-titres
+  intégrés et les chapitres ne sont lus que dans les MKV.
+- Chapitres sans images, connus après une première lecture dans les apps Jellyfin et Emby.
 - Saut d'intro : seulement pour les épisodes et films présents dans TheIntroDB.
 - Les sagas se limitent à celles des films populaires et les mieux notés du moment.
+- Pas d'enregistrement de la TV en direct depuis les apps Plex.

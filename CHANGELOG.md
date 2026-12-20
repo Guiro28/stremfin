@@ -3,6 +3,18 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
+## 0.3.1 — 2026-12-20
+
+### Changements
+- **Proxy externe** : plus aucune mention de WARP, on parle seulement de proxy (SOCKS5 ou HTTP).
+  Le mode s'appelle maintenant « proxy » dans les réglages ; les anciens réglages sont convertis
+  tout seuls au démarrage (addons, lecture et requêtes des sources IPTV). Le test du proxy et la
+  carte « État » n'indiquent plus si WARP est actif.
+- **docker-compose** : plus de conteneur WARP ; le proxy externe y est facultatif (lignes
+  commentées), sinon il se règle dans l'interface.
+- **README** : présentation Jellyfin, Emby et Plex, résumé des fonctions principales, section
+  Conversion vidéo, déploiement Docker et limites mis à jour.
+
 ## 0.3.0 — 2026-12-20
 
 Première version avec les apps Plex. Regroupe aussi les versions de développement 0.2.10-dev.3

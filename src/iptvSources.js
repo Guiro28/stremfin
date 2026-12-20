@@ -4,7 +4,7 @@
 //     l'admin et attribuable aux profils) ou l'id d'un profil (source privee, ajoutee par
 //     l'utilisateur lui-meme : seul son profil l'utilise) ;
 //   - profile.iptv : [{ lib, enabled, mode }] dans l'ordre, mode de lecture comme les addons
-//     (none = l'app lit le flux a la source, direct = via le serveur, warp = via le proxy externe).
+//     (none = l'app lit le flux a la source, direct = via le serveur, proxy = via le proxy externe).
 // Les identifiants ne sortent jamais vers l'interface ni le journal (voir describe et fetch.redact).
 const crypto = require('crypto');
 const config = require('./config');
@@ -20,7 +20,7 @@ function log(...args) {
 }
 
 const KINDS = ['xtream', 'm3u'];
-const NETWORKS = ['direct', 'warp'];
+const NETWORKS = ['direct', 'proxy'];
 
 function all() {
   return config.get().iptv;

@@ -2,7 +2,7 @@
 // vue "TV en direct" (CollectionType livetv) quand le profil a des chaines, chaines (TvChannel),
 // routes /LiveTv/*, et lecture d'une chaine :
 //   - app qui lit le flux tel quel (apps TV, sans profil de lecture) : flux de la chaine, relaye
-//     par le serveur (modes direct et warp) ou lu a la source (mode none, redirection) ;
+//     par le serveur (modes direct et proxy) ou lu a la source (mode none, redirection) ;
 //   - client web (qui ne lit pas le MPEG-TS), ou app qui ne lit pas les codecs : HLS fabrique par
 //     FFmpeg (video copiee quand l'app la lit, son converti en AAC), ou la liste HLS du
 //     fournisseur relayee quand l'app en lit les codecs.
@@ -520,7 +520,7 @@ async function replayPlaybackInfo(req, entry, request = {}) {
   if (mode === 'none') mode = 'direct';
   const headers = { 'user-agent': r.headers?.['user-agent'] || src.userAgent || require('../iptv/fetch').BROWSER_UA, ...(r.headers || {}) };
   const id = crypto.createHash('sha1').update(`${entry.uuid}|${url}`).digest('hex').slice(0, 32);
-  const s = { id, uuid: entry.uuid, url, headers, name: `Replay · ${r.name}`, addon: src.name, mode, relay: true, serverProxy: src.network === 'warp', container: 'ts', text: '', bucket: 'unknown', iptvKey: key, iptvProfile: profile.id };
+  const s = { id, uuid: entry.uuid, url, headers, name: `Replay · ${r.name}`, addon: src.name, mode, relay: true, serverProxy: src.network === 'proxy', container: 'ts', text: '', bucket: 'unknown', iptvKey: key, iptvProfile: profile.id };
   cache.put('src|' + id, s, 12 * 3600e3);
   const playback = require('./playback');
   res.MediaSources = [playback.mediaSource(entry.uuid, s, req.tok?.token || '', [], { profile, request, name: `Replay · ${r.name}` })];

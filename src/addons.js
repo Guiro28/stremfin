@@ -2,7 +2,7 @@
 // (config.addons), puis attribue aux profils avec un mode de connexion par profil :
 //   none   : l'app lit la video directement a la source (redirection) ;
 //   direct : la video passe par le serveur, avec son IP ;
-//   warp   : la video et les requetes a l'addon passent par le proxy externe (Reglages).
+//   proxy  : la video et les requetes a l'addon passent par le proxy externe (Reglages).
 // Les profils gardent une copie de l'URL et du manifest (lib = id), remise a jour a chaque
 // enregistrement de la configuration.
 const crypto = require('crypto');

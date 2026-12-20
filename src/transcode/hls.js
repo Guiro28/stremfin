@@ -1,5 +1,5 @@
 // Diffusion HLS des versions qu'une app ne lit pas telles quelles (voir decide.js), sur le modele
-// de Polyfin et de Jellyfin : FFmpeg lit la source par le flux de Stremfin (memes routes : WARP,
+// de Polyfin et de Jellyfin : FFmpeg lit la source par le flux de Stremfin (memes routes : proxy,
 // proxy, en-tetes), copie la video et le son quand l'app les lit, convertit le reste (son en AAC,
 // image en H.264 sur la carte graphique si possible), et ecrit des segments de 6 s.
 // La liste des segments couvre toute la duree des le depart (lecture "VOD") ; un segment demande

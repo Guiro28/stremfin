@@ -9,11 +9,11 @@ function upstream() {
 }
 
 /**
- * Sortie reseau d'un addon de profil selon son mode : proxy externe en mode "warp",
+ * Sortie reseau d'un addon de profil selon son mode : proxy externe en mode "proxy",
  * IP du serveur sinon (mode "direct", ou "none" ou seule la video est lue par l'app).
  */
 function netOf(a) {
-  return a.mode === 'warp' ? upstream() : undefined;
+  return a.mode === 'proxy' ? upstream() : undefined;
 }
 
 /** Nom affiche d'un addon : celui choisi dans la bibliotheque, sinon celui du manifest. */

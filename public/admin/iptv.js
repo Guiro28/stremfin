@@ -7,7 +7,7 @@
 (() => {
 const MODE_LABELS = [
   ['direct', 'Via le serveur (IP du serveur)'],
-  ['warp', 'Via le proxy externe (WARP, SOCKS ou HTTP)'],
+  ['proxy', 'Via le proxy externe (SOCKS ou HTTP)'],
   ['none', "Lu à la source par l'app (identifiants visibles par l'app)"]
 ];
 const modeOptions = (selected) => MODE_LABELS.map(([m, l]) => `<option value="${m}" ${m === selected ? 'selected' : ''}>${esc(t(l))}</option>`).join('');
@@ -74,7 +74,7 @@ async function addSourceDialog(view) {
       </div>
       <details><summary class="small">${t('Options avancées')}</summary><div class="stack" style="margin-top:10px">
         <div class="field"><label>${t('User agent (optionnel)')}</label><input name="userAgent" placeholder="VLC/3.0.20"><span class="help">${t('Certains fournisseurs n’acceptent que leur app ou VLC.')}</span></div>
-        <div class="field"><label>${t('Requêtes du serveur vers le fournisseur')}</label><select name="network"><option value="direct">${t('Par l’IP du serveur')}</option><option value="warp">${t('Par le proxy externe')}</option></select><span class="help">${t('Listes, guides, fiches, et flux que le serveur relaie ou convertit (client web, FFmpeg, Replay, enregistrements). Proxy externe : pour un fournisseur qui refuse l’IP du serveur. Les apps en « lu à la source » lisent toujours le flux elles-mêmes.')}</span></div>
+        <div class="field"><label>${t('Requêtes du serveur vers le fournisseur')}</label><select name="network"><option value="direct">${t('Par l’IP du serveur')}</option><option value="proxy">${t('Par le proxy externe')}</option></select><span class="help">${t('Listes, guides, fiches, et flux que le serveur relaie ou convertit (client web, FFmpeg, Replay, enregistrements). Proxy externe : pour un fournisseur qui refuse l’IP du serveur. Les apps en « lu à la source » lisent toujours le flux elles-mêmes.')}</span></div>
       </div></details>
     </div>`,
     onOk: async (f) => {
@@ -176,7 +176,7 @@ async function assignDialog(s, view) {
     okLabel: t('Attribuer'),
     body: `<div class="stack">
       <div class="iptv-group-list">${profiles.map((p) => `<label class="check-label"><input type="checkbox" value="${p.id}" ${s.users.some((u) => u.profileId === p.id) ? 'checked disabled' : ''}> ${esc(p.name)}</label>`).join('')}</div>
-      <div class="field"><label>${t('Lecture des chaînes')}</label><select name="mode">${modeOptions(view.defaultMode === 'warp' && view.external ? 'warp' : 'direct')}</select>
+      <div class="field"><label>${t('Lecture des chaînes')}</label><select name="mode">${modeOptions(view.defaultMode === 'proxy' && view.external ? 'proxy' : 'direct')}</select>
         ${view.external ? '' : `<span class="help">${t('Proxy externe : à configurer dans Réglages → Lecture et réseau.')}</span>`}</div>
     </div>`,
     onOk: (f) => {
@@ -273,7 +273,7 @@ async function editAccount(s) {
           <div class="field grow"><label>${t('Mot de passe')}</label><input name="password" type="password" autocomplete="new-password" placeholder="${esc(t('Inchangé'))}"></div></div>`
         : `<div class="field"><label>${t('Adresse de la liste M3U')}</label><input name="url" placeholder="${esc(s.host)}"><span class="help">${t('Laisse vide pour garder l’adresse actuelle ({host}).', { host: esc(s.host) })}</span></div>`}
       <div class="field"><label>${t('User agent (optionnel)')}</label><input name="userAgent" value="${esc(s.userAgent || '')}"></div>
-      <div class="field"><label>${t('Requêtes du serveur vers le fournisseur')}</label><select name="network"><option value="direct" ${s.network !== 'warp' ? 'selected' : ''}>${t('Par l’IP du serveur')}</option><option value="warp" ${s.network === 'warp' ? 'selected' : ''}>${t('Par le proxy externe')}</option></select><span class="help">${t('Listes, guides, fiches, et flux que le serveur relaie ou convertit (client web, FFmpeg, Replay, enregistrements). Proxy externe : pour un fournisseur qui refuse l’IP du serveur. Les apps en « lu à la source » lisent toujours le flux elles-mêmes.')}</span></div>
+      <div class="field"><label>${t('Requêtes du serveur vers le fournisseur')}</label><select name="network"><option value="direct" ${s.network !== 'proxy' ? 'selected' : ''}>${t('Par l’IP du serveur')}</option><option value="proxy" ${s.network === 'proxy' ? 'selected' : ''}>${t('Par le proxy externe')}</option></select><span class="help">${t('Listes, guides, fiches, et flux que le serveur relaie ou convertit (client web, FFmpeg, Replay, enregistrements). Proxy externe : pour un fournisseur qui refuse l’IP du serveur. Les apps en « lu à la source » lisent toujours le flux elles-mêmes.')}</span></div>
     </div>`,
     onOk: (f) => {
       const b = { name: f.name.value.trim(), userAgent: f.userAgent.value.trim(), network: f.network.value };

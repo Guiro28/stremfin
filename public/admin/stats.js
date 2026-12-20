@@ -729,7 +729,7 @@ async function renderStatistics(container) {
     </article>`);
   };
   const addonModeLabel = (mode) =>
-    ({ none: t("Sans proxy"), direct: t("Proxy interne"), warp: t("Proxy externe") })[mode] || mode;
+    ({ none: t("Sans proxy"), direct: t("Proxy interne"), proxy: t("Proxy externe") })[mode] || mode;
   const showAddonDetail = (addon) => {
     const logo = safeImageUrl(addon.logo);
     const rows = addon.breakdown || [];

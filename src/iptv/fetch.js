@@ -1,7 +1,7 @@
 // Telechargements IPTV (listes M3U, API Xtream, guides XMLTV), sur le modele de Polyfin :
 // requetes vers un meme serveur espacees d'une seconde au moins, reponse "trop de requetes"
-// (429) redemandee deux fois au plus, taille limitee, gzip decompresse, proxy externe (WARP)
-// pour une source en mode "warp". Les adresses (qui contiennent les identifiants) ne sont
+// (429) redemandee deux fois au plus, taille limitee, gzip decompresse, proxy externe
+// pour une source en mode "proxy". Les adresses (qui contiennent les identifiants) ne sont
 // jamais ecrites dans le journal : seulement le schema et l'hote (voir redact).
 const zlib = require('zlib');
 const config = require('../config');
@@ -32,9 +32,9 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** Proxy externe a utiliser pour les listes d'une source (reseau "warp"), sinon sortie directe. */
+/** Proxy externe a utiliser pour les listes d'une source (reseau "proxy"), sinon sortie directe. */
 function upstreamFor(source) {
-  return source?.network === 'warp' ? config.get().settings.upstream : undefined;
+  return source?.network === 'proxy' ? config.get().settings.upstream : undefined;
 }
 
 /**

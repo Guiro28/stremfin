@@ -50,7 +50,7 @@ setInterval(() => {
  * le serveur relaie ; en mode "lu a la source", l'app lit toujours la chaine elle-meme.
  */
 function upstreamFor(mode, source) {
-  return mode === 'warp' || source?.network === 'warp' ? config.get().settings.upstream : undefined;
+  return mode === 'proxy' || source?.network === 'proxy' ? config.get().settings.upstream : undefined;
 }
 
 function headersFor(channel, source) {

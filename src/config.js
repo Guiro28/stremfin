@@ -34,10 +34,10 @@ function defaultSettings() {
     language: 'fr',
     // Mode de connexion propose pour un addon ajoute a un profil (comme Nuvio Manager) :
     // none = l'app lit la video a la source, direct = via le serveur (son IP),
-    // warp = via le serveur et le proxy externe ci-dessous.
-    // Par defaut : via le proxy externe s'il est fourni au premier lancement (Docker + WARP).
-    addonMode: ['socks', 'http'].includes(process.env.UPSTREAM_MODE) && process.env.UPSTREAM_URL ? 'warp' : 'direct',
-    // Proxy externe (direct | socks | http), ex. WARP : addons en mode "warp", catalogues et manifests.
+    // proxy = via le serveur et le proxy externe ci-dessous.
+    // Par defaut : via le proxy externe s'il est fourni au premier lancement (Docker).
+    addonMode: ['socks', 'http'].includes(process.env.UPSTREAM_MODE) && process.env.UPSTREAM_URL ? 'proxy' : 'direct',
+    // Proxy externe (direct | socks | http) : addons en mode "proxy", catalogues et manifests.
     upstream: {
       mode: ['direct', 'socks', 'http'].includes(process.env.UPSTREAM_MODE) ? process.env.UPSTREAM_MODE : 'direct',
       url: process.env.UPSTREAM_URL || ''
@@ -233,6 +233,7 @@ function load() {
   // Index des catalogues (essai sur la branche dev, retire) : ses reglages sont supprimes.
   for (const k of Object.keys(state.settings)) if (/^index[A-Z]/.test(k)) delete state.settings[k];
   migrateStreamMode();
+  migrateProxyMode();
   migrateLiveKeys();
   // Theme GlassFin retire : ElegantFin, dont il derive, prend sa place.
   if (state.settings.webTheme === 'glassfin') state.settings.webTheme = 'elegantfin';
@@ -281,13 +282,37 @@ function migrateStreamMode() {
   const s = state.settings;
   if (s.streamMode === undefined) return;
   const external = s.upstream.mode !== 'direct' && !!s.upstream.url;
-  s.addonMode = s.streamMode === 'redirect' ? 'none' : external ? 'warp' : 'direct';
+  s.addonMode = s.streamMode === 'redirect' ? 'none' : external ? 'proxy' : 'direct';
   delete s.streamMode;
   for (const p of state.profiles) for (const a of p.addons) if (!a.mode) a.mode = s.addonMode;
   console.log(`[config] Mode des addons : ${s.addonMode} (ancien reglage "Lecture des videos")`);
 }
 
-const MODES = ['none', 'direct', 'warp'];
+const MODES = ['none', 'direct', 'proxy'];
+
+// Ancien nom du mode "proxy externe" (OLD_PROXY_MODE) : renomme partout dans les reglages enregistres
+// (mode des addons et des sources IPTV des profils, reseau des sources IPTV).
+const OLD_PROXY_MODE = 'warp';
+function migrateProxyMode() {
+  let n = 0;
+  const fix = (o, k) => {
+    if (o && o[k] === OLD_PROXY_MODE) {
+      o[k] = 'proxy';
+      n++;
+    }
+  };
+  fix(state.settings, 'addonMode');
+  for (const p of state.profiles) {
+    for (const a of p.addons || []) fix(a, 'mode');
+    for (const a of p.iptv || []) fix(a, 'mode');
+  }
+  for (const s of state.iptv || []) {
+    fix(s, 'network');
+    fix(s, 'mode');
+  }
+  if (n) console.log(`[config] Ancien mode du proxy externe renomme en "proxy" (${n} reglage(s))`);
+  return n;
+}
 
 /**
  * Chaque addon d'un profil renvoie a la bibliotheque (lib = id) : addons des profils sans

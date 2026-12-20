@@ -546,7 +546,7 @@ PAGES.dashboard = async (main) => {
 
 /**
  * Statut des proxys (carte "Etat") : proxy interne = sortie par l'IP du serveur, proxy externe =
- * sortie par le proxy des Reglages (WARP...). Teste via Cloudflare, resultat garde 5 min.
+ * sortie par le proxy des Reglages. Teste via Cloudflare, resultat garde 5 min.
  */
 async function proxyStatus() {
   let r;
@@ -567,7 +567,7 @@ async function proxyStatus() {
   set('proxyExternal',
     !ext.configured ? `<a class="btn sm" href="#/settings/playback">${t('Configurer')}</a>`
       : !ext.ok ? `<span class="badge bad">${t('Injoignable')}</span>`
-      : ext.warp ? `<span class="badge ok">${t('WARP actif')}</span>` : `<span class="badge ok">${t('Actif (sans WARP)')}</span>`,
+      : `<span class="badge ok">${t('Actif')}</span>`,
     ext.configured ? `${t('La vidéo passe par le serveur et le proxy externe.')} ${uses(ext.addons)}` : t('Aucun proxy externe configuré (Réglages → Lecture et réseau).'));
 }
 
@@ -1457,7 +1457,7 @@ PAGES['settings/playback'] = async (main) => {
     <form class="card" id="f">
       <div class="setting"><div class="text"><b>${t('Mode de connexion par défaut')}</b><span>${t('Proposé pour les addons ajoutés à un profil ; chaque addon garde ensuite son mode, profil par profil (page Addons).')}</span></div>
         <div class="control"><div class="segmented" id="mode">${window.StremfinLibrary.MODES.map(([m, label]) => `<button type="button" data-v="${m}" class="${s.addonMode === m ? 'on' : ''}">${t(label)}</button>`).join('')}</div></div></div>
-      <div class="setting"><div class="text"><b>${t('Proxy externe')}</b><span>${t('Pour les addons en mode « Proxy externe » (ex. Cloudflare WARP en SOCKS5), ainsi que pour les catalogues et les manifests.')}</span></div>
+      <div class="setting"><div class="text"><b>${t('Proxy externe')}</b><span>${t('Pour les addons en mode « Proxy externe » (SOCKS5 ou HTTP), ainsi que pour les catalogues et les manifests.')}</span></div>
         <div class="control"><select name="upMode"><option value="direct">${t('Aucun')}</option><option value="socks">SOCKS5</option><option value="http">${t('Proxy HTTP')}</option></select></div></div>
       <div class="setting" id="upUrlRow"><div class="text"><b>${t('Adresse du proxy de sortie')}</b><span>${t('Ex. {a} ou {b}.', { a: '<code>socks5://127.0.0.1:40000</code>', b: '<code>http://user:pass@hote:port</code>' })}</span></div>
         <div class="control wide"><div class="row" style="flex-wrap:nowrap"><input name="upUrl" type="text" value="${esc(s.upstream.url)}" placeholder="socks5://127.0.0.1:40000" style="flex:1;min-width:0"><button class="btn" type="button" id="upTest">${t('Tester')}</button></div>
@@ -1489,7 +1489,7 @@ PAGES['settings/playback'] = async (main) => {
       return;
     }
     const where = [r.loc, r.colo].filter(Boolean).join(' · ');
-    const parts = [t('IP de sortie {ip}', { ip: esc(r.ip) }), where ? esc(where) : null, `${r.ms} ms`, r.warp ? t('WARP actif') : null].filter(Boolean);
+    const parts = [t('IP de sortie {ip}', { ip: esc(r.ip) }), where ? esc(where) : null, `${r.ms} ms`].filter(Boolean);
     out.innerHTML = r.sameIp
       ? `<span class="badge warn">${t('Même IP que le serveur')}</span> ${parts.join(' · ')}<br><span class="muted">${t('Le proxy répond, mais la sortie ne change pas : les addons verront l’IP du serveur.')}</span>`
       : `<span class="badge ok">${t('Fonctionne')}</span> ${parts.join(' · ')}`;

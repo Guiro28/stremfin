@@ -541,7 +541,7 @@ async function tracksOf(src) {
   let tracks = null;
   let chapters = [];
   const t0 = Date.now();
-  const opts = { headers: src.headers || undefined, upstream: mode === 'warp' || src.serverProxy ? settings.upstream : undefined, lang: settings.language || 'fr' };
+  const opts = { headers: src.headers || undefined, upstream: mode === 'proxy' || src.serverProxy ? settings.upstream : undefined, lang: settings.language || 'fr' };
   // Un lien de debrideur peut repondre 404 / 5xx le temps de preparer le fichier : 2e essai 2 s apres.
   for (let attempt = 1; attempt <= 2 && !tracks; attempt++) {
     try {
@@ -1073,7 +1073,7 @@ async function pipe(req, res, src) {
   if (!headers.accept) headers.accept = '*/*';
 
   const { res: origin } = await request(src.url, {
-    upstream: mode === 'warp' || src.serverProxy ? settings.upstream : undefined,
+    upstream: mode === 'proxy' || src.serverProxy ? settings.upstream : undefined,
     headers,
     method: req.method === 'HEAD' ? 'HEAD' : 'GET',
     timeout: 30000,
