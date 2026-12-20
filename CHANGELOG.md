@@ -3,7 +3,10 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
-## 0.2.10-dev.8 — en développement (branche `dev`, image `ghcr.io/guiro28/stremfin:dev`)
+## 0.3.0 — 2026-12-20
+
+Première version avec les apps Plex. Regroupe aussi les versions de développement 0.2.10-dev.3
+à 0.2.10-dev.7 (détaillées plus bas).
 
 ### Ajouts
 - **Bouton « Tester » du proxy externe** (Réglages › Lecture et réseau) : essaie l'adresse saisie,
@@ -48,6 +51,12 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   lui-même : relais du client web, FFmpeg et ffprobe, Replay, enregistrements, films et séries.
   Un fournisseur qui refuse l'IP du serveur fonctionne donc même quand le profil est en « lu à
   la source » ; les apps lisent toujours le flux elles-mêmes, sans proxy.
+- **Téléchargements** : la carte du profil met la description en avant, et la consigne
+  Downloader est à côté du code (au-dessus sur téléphone).
+
+### Corrections
+- **Images des bibliothèques de l'organisation par défaut** : « Générer l'image » échouait
+  (« Aucune jaquette utilisable ») ; les titres sont lus avec les sources de tous les profils.
 
 ## 0.2.10-dev.7
 

@@ -196,7 +196,10 @@ function libraryView(profile, lib) {
 async function libCatalog(type, id, extra = {}) {
   const rest = String(id).replace(/^lib:/, '');
   const i = rest.indexOf(':');
-  const profile = require('./config').getProfile(rest.slice(0, i));
+  // Organisation par defaut : son profil virtuel (sources de tous les profils), pas un vrai profil.
+  const pid = rest.slice(0, i);
+  const layout = require('./layout');
+  const profile = pid === layout.DEFAULT_ID ? layout.defaultProfile() : require('./config').getProfile(pid);
   const lib = profile && byId(profile, rest.slice(i + 1));
   if (!lib) return { metas: [] };
   const max = Math.max(2000, require('./config').get().settings.catalogMaxItems || 0);
