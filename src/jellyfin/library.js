@@ -28,7 +28,9 @@ async function metaFor(profile, type, sid) {
       const m = await tmdb.meta(type, sid);
       if (m) return m;
     } catch (e) {
-      log(`[tmdb] fiche ${type}/${sid} KO : ${e.message}`);
+      // Titre absent de TMDB (404) : sans gravite, la fiche vient d'un addon.
+      if (/\b404\b/.test(e.message)) console.debug(`[tmdb] pas de fiche TMDB pour ${type} ${sid}, fiche de l'addon utilisée`);
+      else log(`[tmdb] fiche ${type} ${sid} illisible : ${e.message}`);
     }
   }
   return stremio.meta(profile, type, sid);
@@ -948,7 +950,7 @@ async function warmLibraries() {
       const filter = releasedFilter(profile);
       for (const view of require('../libraries').rowViews(profile)) await warmOne(profile, view, filter);
     }
-    log(`[warm] ${lists} listes prechauffees en ${Math.round((Date.now() - t0) / 1000)} s`);
+    log(`[warm] préchauffage : ${lists} listes chargées en ${Math.round((Date.now() - t0) / 1000)} s`);
   } finally {
     warming = false;
   }

@@ -45,6 +45,7 @@ const ICONS = {
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
   restore: '<path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v5h5"/>',
+  terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>',
   chart: '<path d="M4 20V11M10 20V5M16 20v-8M21 20H3"/>'
 };
 
@@ -277,7 +278,7 @@ const NAV_ADMIN = [
       { id: 'plex', label: 'Apps Plex', icon: 'devices' }
     ]
   },
-  { group: 'Système', items: [{ id: 'backups', label: 'Sauvegardes', icon: 'archive' }, { id: 'maintenance', label: 'Maintenance', icon: 'wrench' }, { id: 'security', label: 'Sécurité', icon: 'shield' }] }
+  { group: 'Système', items: [{ id: 'backups', label: 'Sauvegardes', icon: 'archive' }, { id: 'maintenance', label: 'Maintenance', icon: 'wrench' }, { id: 'logs', label: 'Journal', icon: 'terminal' }, { id: 'security', label: 'Sécurité', icon: 'shield' }] }
 ];
 
 /** Un utilisateur ne voit que les onglets de son propre profil. */

@@ -82,8 +82,9 @@ function sync() {
   return syncing;
 }
 
-function startSync() {
-  sync();
+/** Lecture des comptes maintenant (apres after, une promesse, s'il est donne), puis toutes les 30 min. */
+function startSync(after) {
+  Promise.resolve(after).catch(() => {}).then(() => sync());
   return setInterval(sync, SYNC_EVERY).unref();
 }
 

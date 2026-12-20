@@ -3,6 +3,28 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
+## En développement (branche `dev`)
+
+### Ajouts
+- **Journal** : page de l'admin (*Système › Journal*) avec une console en direct (heure, niveau,
+  catégorie, message), filtres par niveau et par catégorie, recherche, pause et téléchargement.
+  **Niveau du journal** réglable (débogage, infos, avertissements, erreurs), aussi pour la sortie
+  Docker ; option **Requêtes HTTP** en débogage (sans redémarrer, à la place de `LOG_REQUESTS=1`,
+  qui reste possible). Jetons, mots de passe, identifiants Xtream et adresses d'addons masqués.
+  Fichier tournant `data/logs/stremfin.log` (5 Mo).
+  Chaque ligne liée à une requête dit **qui** l'a lancée (profil, app, appareil). Messages de
+  lecture plus clairs : sources trouvées et version choisie, lecture lancée (reprise), arrêtée
+  (position, %), marquée vue ; une seule ligne par flux redirigé.
+
+### Corrections
+- **Apps Plex** : la liste des comptes Plex est lue après l'annonce du serveur à plex.tv (plus de
+  « HTTP 403 » au démarrage), et Plex Web obtient la fiche du compte (`/accounts/<id>`).
+- **Routes des apps** : avatar par `/UserImage` (Jellyfin 10.9+), sections d'accueil et vignettes
+  de défilement d'Emby, épisodes à venir, musiques de générique, journal du client web Jellyfin
+  (gardé en débogage), recherche de mise à jour de Plex : réponses propres, plus de « route non
+  gérée » dans le journal. Un corps de requête illisible renvoie 400 avec un avertissement au lieu
+  d'une erreur 500.
+
 ## 0.3.1 — 2026-12-20
 
 ### Changements

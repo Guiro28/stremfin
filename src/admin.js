@@ -249,6 +249,48 @@ function publicSettings(s) {
 
 // ---- Tableau de bord -----------------------------------------------------------------
 
+// ---- Journal (page Journal) ------------------------------------------------------------------
+
+/** Dernieres lignes du journal (apres l'id donne) et reglages du journal. */
+router.get('/api/logs', adminOnly, (req, res) => {
+  const logger = require('./logger');
+  const s = config.get().settings;
+  res.json({ level: logger.level(), logRequests: !!s.logRequests, forcedRequests: process.env.LOG_REQUESTS === '1', entries: logger.since(Number(req.query.after) || 0, Math.min(3000, Number(req.query.limit) || 1000)) });
+});
+
+/** Lignes en direct (Server-Sent Events). */
+router.get('/api/logs/stream', adminOnly, (req, res) => {
+  const logger = require('./logger');
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  // Premiere trame tout de suite : le navigateur sait que le flux est ouvert.
+  res.write(': ouvert\n\n');
+  const send = (e) => res.write(`id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`);
+  for (const e of logger.since(Number(req.query.after) || Number(req.headers['last-event-id']) || 0, 500)) send(e);
+  const off = logger.subscribe(send);
+  // Commentaire regulier : garde la connexion ouverte derriere un reverse proxy.
+  const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+  req.on('close', () => {
+    clearInterval(ping);
+    off();
+  });
+});
+
+/** Fichier du journal (ancien puis courant), jetons deja masques. */
+router.get('/api/logs/download', adminOnly, (req, res) => {
+  const files = require('./logger').files();
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="stremfin-${new Date().toISOString().slice(0, 10)}.log"`);
+  if (!files.length) return res.end('');
+  const next = (i) => {
+    if (i >= files.length) return res.end();
+    const r = require('fs').createReadStream(files[i]);
+    r.on('end', () => next(i + 1));
+    r.on('error', () => next(i + 1));
+    r.pipe(res, { end: false });
+  };
+  next(0);
+});
+
 router.get('/api/overview', adminOnly, (req, res) => {
   const c = config.get();
   const now = Date.now();

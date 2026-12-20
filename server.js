@@ -1,3 +1,6 @@
+// Journal (niveaux, console de l'admin, fichier) : avant tout le reste, pour tout recevoir.
+require('./src/logger').install();
+
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -22,6 +25,8 @@ const PORT = Number(process.env.PORT) || 8096; // port par defaut de Jellyfin
 const WEB_DIR = process.env.WEB_DIR || path.join(__dirname, 'web');
 
 const app = express();
+// Chaque requete en contexte : le journal dit qui (profil, app, appareil) a lance quoi.
+app.use((req, res, next) => require('./src/logger').run(req, next));
 app.disable('x-powered-by');
 app.set('etag', false);
 // En-tetes X-Forwarded-* acceptes seulement d'un reverse-proxy local (Docker, reseau prive).
@@ -37,19 +42,18 @@ app.use((req, res, next) => {
   next();
 });
 
-// Journal des requetes (LOG_REQUESTS=1) : pour diagnostiquer une app qui se comporte mal.
-if (process.env.LOG_REQUESTS === '1') {
-  app.use((req, res, next) => {
-    const t0 = Date.now();
-    res.on('finish', () => {
-      const ua = String(req.headers['x-emby-client'] || req.headers['user-agent'] || '').slice(0, 40);
-      // Jetons masques dans le journal.
-      const url = req.originalUrl.replace(/(api_key|X-Emby-Token|ApiKey)=[^&]+/gi, '$1=…');
-      console.log(new Date().toISOString(), `[http] ${res.statusCode} ${req.method} ${url} ${Date.now() - t0}ms (${ua})`);
-    });
-    next();
+// Journal des requetes (niveau Debogage + "Requetes HTTP" dans la page Journal, ou LOG_REQUESTS=1) :
+// pour diagnostiquer une app qui se comporte mal. Jetons masques par le journal.
+const logger = require('./src/logger');
+app.use((req, res, next) => {
+  if (!logger.requestsEnabled() || req.path.startsWith('/stremfin/api/logs')) return next();
+  const t0 = Date.now();
+  res.on('finish', () => {
+    const ua = String(req.headers['x-emby-client'] || req.headers['user-agent'] || '').slice(0, 40);
+    logger.write(res.statusCode >= 500 ? 'warn' : 'debug', 'http', `${res.statusCode} ${req.method} ${req.originalUrl} ${Date.now() - t0}ms (${ua})`);
   });
-}
+  next();
+});
 
 // Certaines apps prefixent les routes par /emby (heritage Emby).
 app.use((req, res, next) => {
@@ -60,6 +64,8 @@ app.use((req, res, next) => {
   next();
 });
 
+// Journal envoye par le client web Jellyfin : texte brut (pas du JSON).
+app.use('/ClientLog', express.text({ type: () => true, limit: '1mb' }));
 app.use(express.json({ limit: '5mb', strict: false, type: ['application/json', 'text/json', 'application/*+json', 'text/plain'] }));
 // Les apps Emby envoient la connexion en formulaire (Username=...&Pw=...).
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
@@ -135,7 +141,13 @@ app.use(auth.attach);
 app.use(api);
 
 app.use((err, req, res, next) => {
-  console.log(new Date().toISOString(), `[erreur] ${req.method} ${req.path}: ${err.stack || err.message}`);
+  // Corps illisible envoye par une app : sa faute, pas une panne du serveur.
+  if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') {
+    console.warn(`[serveur] ${req.method} ${req.path} : corps de requête refusé (${err.type === 'entity.too.large' ? 'trop gros' : 'illisible'})`);
+    if (!res.headersSent) res.status(err.status || 400).send('Requête invalide');
+    return;
+  }
+  console.error(`[serveur] ${req.method} ${req.path} : ${err.stack || err.message}`);
   if (!res.headersSent) res.status(500).send('Erreur serveur');
 });
 
@@ -143,7 +155,7 @@ const server = http.createServer(app);
 socket.attach(server);
 
 server.listen(PORT, () => {
-  console.log(`Stremfin sur http://localhost:${PORT}  (connexion : /${hasWeb ? ', client web : /web' : ''})`);
+  console.log(`[serveur] Stremfin ${require('./package.json').version} sur http://localhost:${PORT}  (connexion : /${hasWeb ? ', client web : /web' : ''}) ; journal : niveau ${require('./src/logger').level()}`);
   discovery.start(PORT);
   tmdb.warm();
   for (const p of config.get().profiles) stremio.refreshManifests(p).catch(() => {});

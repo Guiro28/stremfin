@@ -627,7 +627,10 @@ function importProfile(profile) {
         commit();
         Object.assign(holder, { lastSync: Date.now(), lastError: null, lastResult: { ...r, events: events.length } });
         results[service] = r;
-        log(`${profile.name} : ${service} -> ${events.length} evenement(s), ${r.watched} vu(s), ${r.progress} reprise(s)`);
+        const svc = { scrob: 'Scrob', simkl: 'Simkl', trakt: 'Trakt', nuvio: 'Nuvio' }[service] || service;
+        const line = `${profile.name} : synchro ${svc}, ${events.length} événement(s), ${r.watched} vu(s) et ${r.progress} reprise(s) importés`;
+        if (events.length) log(line);
+        else console.debug(`[suivi] ${line}`);
       } catch (e) {
         holder.lastError = e.message;
         results[service] = { error: e.message };

@@ -932,7 +932,7 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
     const x = await withIptvProbe(entry.uuid, release, id, token, { id, name: versionLabel(QUALITY_NAME[release.bucket], release), profile, request, tracks: await tracksOf(release) });
     keep(entry.uuid, release);
     res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
-    log(`[play] ${entry.data.name || entry.data.vid} : release choisie ${QUALITY_NAME[release.bucket]} (${Date.now() - t0} ms)`);
+    log(`[play] ${titleOf(entry)} : release choisie, ${srcLabel(release)} (${Date.now() - t0} ms)`);
   } else {
     // Sinon : la version choisie (4K/1080p/720p) ou la qualite par defaut du profil.
     const q = qualityOf(entry.uuid, mediaSourceId) || defaultQuality(profile);
@@ -948,7 +948,7 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
       const x = await withIptvProbe(entry.uuid, src, id, token, { id, name: versionLabel(label, src), profile, request, tracks: await tracksOf(src) });
       keep(entry.uuid, src);
       res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
-      log(`[play] ${entry.data.name || entry.data.vid} : ${sources.length} source(s), qualite ${QUALITY_NAME[q]} -> ${QUALITY_NAME[src.bucket]} (${Date.now() - t0} ms)`);
+      log(`[play] ${titleOf(entry)} : ${sources.length} source(s) trouvée(s), version ${label} choisie${src.addon ? ` chez ${src.addon}` : ''} (${Date.now() - t0} ms)`);
     }
   }
   if (!res.MediaSources.length && noSourceClip.enabled()) {
@@ -956,10 +956,10 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
     const lines = NO_SOURCE[config.get().settings.language] || NO_SOURCE.fr;
     res.MediaSources = [noSourceClip.mediaSource(entry.uuid, token, lines[0])];
     clipSessions.set(res.PlaySessionId, Date.now());
-    log(`[play] ${entry.data.name || entry.data.vid} : aucune source lisible, clip "aucune source" lance`);
+    log(`[play] ${titleOf(entry)} : aucune source lisible, clip « aucune source » lancé`);
   } else if (!res.MediaSources.length) {
     res.ErrorCode = 'NoCompatibleStream';
-    log(`[play] ${entry.data.name || entry.data.vid} : aucune source lisible`);
+    log(`[play] ${titleOf(entry)} : aucune source lisible`);
   }
   return res;
 }
@@ -1064,7 +1064,12 @@ async function pipe(req, res, src) {
   // l'IP du serveur : relayee par le proxy au lieu d'etre redirigee vers le fournisseur.
   const internal = req.query?.relay === '1' && /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket?.remoteAddress || '');
   if (mode === 'none' && !src.headers && !src.relay && !(src.serverProxy && internal)) {
-    log(`[play] redirection -> ${hostOf(src.url)}`);
+    const now = Date.now();
+    if ((redirected.get(src.url) || 0) < now - 10 * 60e3) {
+      log(`[play] flux envoyé directement à l'app depuis ${hostOf(src.url)}${src.addon ? ` (${srcLabel(src)})` : ''}`);
+      if (redirected.size > 500) redirected.clear();
+    } else console.debug(`[play] flux relu depuis ${hostOf(src.url)}`);
+    redirected.set(src.url, now);
     return res.redirect(302, src.url);
   }
   const headers = { ...(src.headers || {}) };
@@ -1096,6 +1101,32 @@ async function pipe(req, res, src) {
   origin.on('data', (chunk) => stats.addBytes(src.uuid, req.profile?.id, chunk.length));
   origin.pipe(res);
 }
+
+/** Titre lisible pour le journal : "Zootopie 2", "Dark S1E3 · Secrets". */
+function titleOf(entry) {
+  const d = entry?.data || {};
+  if (entry?.kind === 'episode') {
+    const series = d.seriesUuid ? ids.get(d.seriesUuid)?.data?.name : '';
+    const code = `S${d.season}E${d.episode}`;
+    return [series ? `${series} ${code}` : code, d.name && !/^(episode|épisode) \d+$/i.test(d.name) ? d.name : ''].filter(Boolean).join(' · ');
+  }
+  return d.name || d.vid || entry?.uuid || '?';
+}
+
+/** Duree lisible : 1 h 05, 42 min. */
+function hm(ticks) {
+  const min = Math.round(ticks / TICKS_PER_MIN);
+  return min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}` : `${min} min`;
+}
+const TICKS_PER_MIN = 60 * 1000 * 10000;
+
+/** Source pour le journal : "1080p · Lumio AD". */
+function srcLabel(src) {
+  return src ? [QUALITY_NAME[src.bucket] && src.bucket !== 'unknown' ? QUALITY_NAME[src.bucket] : '', src.addon].filter(Boolean).join(' · ') : '';
+}
+
+// Redirection vers le fournisseur : une ligne par source (l'app relit le flux par morceaux).
+const redirected = new Map();
 
 function hostOf(url) {
   try { return new URL(url).host; } catch { return '?'; }
@@ -1164,6 +1195,9 @@ function current(profile, uuid) {
 }
 
 /** Rapport de lecture (debut / progression / arret) envoye par l'app (req : appareil, pour les statistiques). */
+// Lectures en cours (une ligne "lecture lancee" par lecture, meme si l'app renvoie "start").
+const played = new Set();
+
 function report(profile, body, stage, req) {
   // Le clip "aucune source" ne compte pas : ni progression, ni statistiques, ni suivi.
   if (isClipReport(body)) return;
@@ -1204,6 +1238,14 @@ function report(profile, body, stage, req) {
   // apps n'envoient pas MediaSourceId dans leurs rapports).
   const src = (body.MediaSourceId ? cache.peek('src|' + ids.norm(body.MediaSourceId))?.v : null) || served.get(profile, entry.uuid);
   const tok = req?.tok || {};
+  if (stage === 'start' && !played.has(`${profile.id}|${entry.uuid}`)) {
+    played.add(`${profile.id}|${entry.uuid}`);
+    log(`[play] lecture lancée : ${titleOf(entry)}${src ? ` (${srcLabel(src)})` : ''}${position > 0 && ticks ? `, reprise à ${hm(position)}` : ''}`);
+  } else if (stage === 'stopped') {
+    played.delete(`${profile.id}|${entry.uuid}`);
+    log(`[play] lecture arrêtée : ${titleOf(entry)}${ticks && Number.isFinite(pos) ? ` à ${hm(pos)} sur ${hm(ticks)} (${Math.min(100, Math.round((pos / ticks) * 100))} %)` : ''}`);
+  }
+  if (completed) log(`[play] ${titleOf(entry)} marqué comme vu`);
   require('../stats').onReport(profile, entry, stage, {
     position,
     ticks,

@@ -88,6 +88,7 @@ const ROOT_DIRS = ['activities', 'butler', 'channels', 'clients', 'devices', 'di
 
 function build() {
   const app = express();
+  app.use((req, res, next) => require('../logger').run(req, next));
   app.disable('x-powered-by');
   app.set('etag', false);
   app.set('trust proxy', 'loopback, uniquelocal');
@@ -114,16 +115,17 @@ function build() {
     next();
   });
 
-  if (process.env.LOG_REQUESTS === '1') {
-    app.use((req, res, next) => {
-      const t0 = Date.now();
-      res.on('finish', () => {
-        const who = String(req.headers['x-plex-product'] || req.query['X-Plex-Product'] || req.headers['user-agent'] || '').slice(0, 30);
-        console.log(new Date().toISOString(), `[plex-http] ${res.statusCode} ${req.method} ${plextv.redact(req.originalUrl)} ${Date.now() - t0}ms (${who})`);
-      });
-      next();
+  // Journal des requetes (voir server.js) : niveau Debogage + "Requetes HTTP", ou LOG_REQUESTS=1.
+  const logger = require('../logger');
+  app.use((req, res, next) => {
+    if (!logger.requestsEnabled()) return next();
+    const t0 = Date.now();
+    res.on('finish', () => {
+      const who = String(req.headers['x-plex-product'] || req.query['X-Plex-Product'] || req.headers['user-agent'] || '').slice(0, 30);
+      logger.write(res.statusCode >= 500 ? 'warn' : 'debug', 'plex-http', `${res.statusCode} ${req.method} ${plextv.redact(req.originalUrl)} ${Date.now() - t0}ms (${who})`);
     });
-  }
+    next();
+  });
 
   app.use(express.json({ limit: '2mb', strict: false }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
@@ -175,9 +177,13 @@ function build() {
     })
   );
   app.put('/:/prefs', (req, res) => res.status(200).end());
-  app.get('/accounts', (req, res) => {
+  // Compte de la personne connectee (Plex Web demande aussi /accounts/<son id>).
+  const accountOf = (a) => ({ id: a.id, key: `/accounts/${a.id}`, name: a.title || a.username, defaultAudioLanguage: '', autoSelectAudio: true, defaultSubtitleLanguage: '', subtitleMode: 0, thumb: a.thumb || '' });
+  app.get('/accounts', (req, res) => send(req, res, { identifier: 'com.plexapp.system.accounts', Account: [accountOf(req.account)] }));
+  app.get('/accounts/:id', (req, res) => {
     const a = req.account;
-    send(req, res, { identifier: 'com.plexapp.system.accounts', Account: [{ id: a.id, key: `/accounts/${a.id}`, name: a.title || a.username, defaultAudioLanguage: '', autoSelectAudio: true, defaultSubtitleLanguage: '', subtitleMode: 0, thumb: a.thumb || '' }] });
+    if (String(req.params.id) !== String(a.id)) return res.status(404).end();
+    send(req, res, { identifier: 'com.plexapp.system.accounts', Account: [accountOf(a)] });
   });
   app.get('/system/agents', (req, res) =>
     send(req, res, {
@@ -206,6 +212,11 @@ function build() {
   require('./library').routes(app, { serverAttrs });
   require('./playback').routes(app);
   require('./livetv').routes(app);
+
+  // Recherche de mise a jour (Plex Web, reglages) : jamais de mise a jour par Plex.
+  app.put('/updater/check', (req, res) => res.status(200).end());
+  // Notifications sans WebSocket (requete ordinaire) : le canal s'ouvre par une mise a niveau.
+  app.get('/:/websockets/notifications', (req, res) => res.status(426).set('Upgrade', 'websocket').end());
 
   // Chemin inconnu : 404, note une fois dans le journal (pour savoir ce qui manque).
   const unknown = new Set();

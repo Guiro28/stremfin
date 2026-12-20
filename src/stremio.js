@@ -168,7 +168,7 @@ async function streams(profile, type, ids) {
           const t0 = Date.now();
           const j = await getJson(url, { upstream: netOf(a), timeout });
           const list = Array.isArray(j?.streams) ? j.streams : [];
-          log(`[addon] ${nameOf(a)} ${type}/${id}: ${list.length} source(s) en ${Date.now() - t0} ms`);
+          log(`[addon] ${nameOf(a)} : ${list.length ? `${list.length} source(s)` : 'aucune source'} pour ${type === 'movie' ? 'le film' : type === 'series' ? "l'épisode" : type} ${id} en ${Date.now() - t0} ms`);
           // On ne met pas en cache une reponse vide : l'addon peut avoir eu un raté.
           return list.length ? { streams: list } : null;
         });

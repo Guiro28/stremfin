@@ -601,7 +601,7 @@ function loadSagas() {
       [...found.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => collection(id).catch(() => null))
     );
     sagasList = cols.filter((c) => c && c.parts.length > 1);
-    log(`[tmdb] ${sagasList.length} sagas indexees en ${Date.now() - t0} ms`);
+    log(`[tmdb] ${sagasList.length} sagas indexées en ${Date.now() - t0} ms`);
     return sagasList;
   })().finally(() => {
     sagasLoading = null;

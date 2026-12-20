@@ -100,7 +100,10 @@ function defaultSettings() {
     recordingsPath: '',
     recordingPrePadding: 2,
     recordingPostPadding: 5,
-    recordingMaxConcurrent: 2
+    recordingMaxConcurrent: 2,
+    // Journal : niveau (debug | info | warn | error) et requetes HTTP (en debug seulement).
+    logLevel: 'info',
+    logRequests: false
   };
 }
 
@@ -404,6 +407,7 @@ function updateSettings(patch) {
   if (!['abyss', 'elegantfin', 'none'].includes(s.webTheme)) s.webTheme = 'abyss';
   if (!['trending', 'resume'].includes(s.webSpotlightSource)) s.webSpotlightSource = 'trending';
   if (!['catalog', 'name'].includes(s.embySort)) s.embySort = 'catalog';
+  if (!['debug', 'info', 'warn', 'error'].includes(s.logLevel)) s.logLevel = 'info';
   if (!['full', 'audio', 'off'].includes(s.transcodeMode)) s.transcodeMode = 'full';
   if (!['auto', 'nvenc', 'qsv', 'vaapi', 'videotoolbox', 'amf', 'software'].includes(s.transcodeHw)) s.transcodeHw = 'auto';
   s.transcodeMaxSessions = Math.min(10, Math.max(1, Math.round(Number(s.transcodeMaxSessions)) || 2));

@@ -542,3 +542,24 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--input); pa
 .dl-banner.sm { width: 112px; }
 .dl-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
 @media (max-width: 640px) { .dl-top .dl-banner { width: 112px; } }
+
+/* Page Journal : console en direct */
+.log-card { padding: 0; overflow: hidden; }
+.log-tools { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.log-tools select, .log-tools input[type=search] { width: auto; min-width: 170px; }
+.log-console { height: min(62vh, 640px); overflow: auto; background: #0b0d14; color: #d5d9e6; font-family: var(--mono); font-weight: 400; font-size: 12.5px; line-height: 1.55; padding: 8px 0; }
+.log-line { display: grid; grid-template-columns: 66px 62px minmax(70px, max-content) 1fr; gap: 10px; padding: 1px 16px; align-items: baseline; }
+.log-line:hover { background: rgba(255, 255, 255, .04); }
+.log-time { color: #6f7690; }
+.log-lvl { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-align: center; border-radius: 4px; padding: 0 4px; }
+.log-tag { color: #9aa3c7; white-space: nowrap; }
+.log-who { display: inline-block; color: #c7b8ff; background: rgba(145, 114, 255, .16); border-radius: 4px; padding: 0 6px; margin-right: 8px; font-size: 11.5px; }
+.log-tag::before { content: '['; color: #5b6180; } .log-tag::after { content: ']'; color: #5b6180; }
+.log-msg { white-space: pre-wrap; word-break: break-word; }
+.lv-debug .log-lvl { color: #8a90a8; background: rgba(138, 144, 168, .14); } .lv-debug .log-msg { color: #9aa0b8; }
+.lv-info .log-lvl { color: #7cc4ff; background: rgba(124, 196, 255, .14); }
+.lv-warn .log-lvl { color: #ffcf6b; background: rgba(255, 207, 107, .16); } .lv-warn .log-msg { color: #ffe2a3; }
+.lv-error .log-lvl { color: #ff8a8a; background: rgba(255, 138, 138, .16); } .lv-error .log-msg { color: #ffb3b3; } .lv-error { background: rgba(255, 90, 90, .06); }
+.log-empty { padding: 24px 16px; color: #6f7690; }
+.log-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 16px; border-top: 1px solid var(--line); min-height: 44px; }
+@media (max-width: 640px) { .log-line { grid-template-columns: 58px 1fr; } .log-tag, .log-lvl { display: none; } .lv-warn .log-time { color: #ffcf6b; } .lv-error .log-time { color: #ff8a8a; } }

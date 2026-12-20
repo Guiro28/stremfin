@@ -998,6 +998,32 @@ router.get('/Playback/BitrateTest', (req, res) => {
   res.type('application/octet-stream').send(crypto.randomBytes(size));
 });
 
+// ---- Routes des apps sans equivalent dans Stremfin (reponse vide, sans bruit dans le journal) ----
+
+// Avatar par la route de Jellyfin 10.9+ (/UserImage?userId=...).
+router.get('/UserImage', (req, res) => {
+  const img = avatars.get(config.getProfile(String(lq(req).userid || req.profile?.id || '')));
+  if (!img) return res.status(404).end();
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.type(img.type).sendFile(img.file);
+});
+// Sections d'accueil de l'app Emby Android TV : aucune, l'app garde son accueil par defaut.
+router.get(['/Users/:u/Sections', '/Users/:u/Sections/:s/Items'], (req, res) => res.json(dto.queryResult([])));
+// Vignettes de defilement d'Emby (ThumbnailSet) : pas de vignettes.
+router.get('/Items/:id/ThumbnailSet', (req, res) => res.json({ ...dto.queryResult([]), Thumbnails: [] }));
+// Episodes a venir : pas de calendrier de diffusion.
+router.get('/Shows/Upcoming', (req, res) => res.json(dto.queryResult([])));
+// Musiques de generique d'un titre : aucune.
+router.get(['/Items/:id/ThemeSongs', '/Items/:id/ThemeVideos'], (req, res) => res.json({ Items: [], TotalRecordCount: 0, StartIndex: 0, OwnerId: req.params.id }));
+// Infos d'un flux en direct demandees par Emby : la lecture passe par PlaybackInfo.
+router.post('/LiveStreams/MediaInfo', (req, res) => res.status(204).end());
+// Journal envoye par le client web Jellyfin (erreurs de lecture) : garde en debogage.
+router.post('/ClientLog/Document', (req, res) => {
+  const text = typeof req.body === 'string' ? req.body : req.body && Object.keys(req.body).length ? JSON.stringify(req.body) : '';
+  if (text) console.debug(`[api] journal envoyé par l'app : ${text.slice(0, 1500)}`);
+  res.json({ FileName: 'stremfin-client.log' });
+});
+
 // ---- Le reste : reponse vide plutot qu'une erreur (on note la route pour l'ajouter) ----
 
 const unknown = new Set();
@@ -1005,7 +1031,7 @@ router.use((req, res) => {
   const key = `${req.method} ${req.path.replace(/[0-9a-f]{32}/gi, ':id')}`;
   if (!unknown.has(key)) {
     unknown.add(key);
-    log(`[api] route non geree : ${key}`);
+    log(`[api] route Jellyfin/Emby non gérée (réponse vide) : ${key}`);
   }
   if (req.method === 'GET') return res.json(dto.queryResult([]));
   res.status(204).end();

@@ -50,6 +50,8 @@ Apps Jellyfin / Emby / Plex  ──►  Stremfin  ──►  addons Stremio (cat
   Android TV.
 - **Proxy** : la vidéo et les requêtes d'un addon ou d'une source IPTV peuvent passer par le
   serveur (son IP) ou par un proxy externe SOCKS5 / HTTP.
+- **Journal en direct** dans l'admin, avec niveaux (débogage, infos, avertissements, erreurs),
+  filtres et secrets masqués.
 - **Interface web** en 5 langues (français, anglais, espagnol, allemand, italien), sauvegardes
   quotidiennes, image Docker amd64 et arm64.
 
@@ -310,6 +312,14 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
 - **Réglages** : serveur, lecture et réseau, métadonnées (TMDB, identifiant d'app Trakt),
   client web.
 - **Maintenance** : vider le cache, recharger les addons, réindexer TMDB.
+- **Journal** (page du menu, *Système*) : ce que fait le serveur, **en direct**, dans une console :
+  heure, niveau (débogage, infos, avertissements, erreurs), catégorie (`tmdb`, `plex`, `play`,
+  `iptv`…) et message. Filtres par niveau et par catégorie, recherche, pause, téléchargement du
+  fichier. Le **niveau du journal** se règle sur la même page (*Infos* par défaut) et vaut aussi
+  pour la sortie Docker (`docker logs`) ; en *Débogage*, l'option **Requêtes HTTP** ajoute chaque
+  requête des apps. Les jetons, mots de passe, identifiants Xtream et adresses d'addons sont
+  masqués avant d'être écrits. Fichier : `data/logs/stremfin.log` (5 Mo, l'ancien gardé en
+  `stremfin.1.log`), hors sauvegardes.
 - **Sauvegardes** : une archive `.tar.gz` par jour dans `data/backups` (base de données sans
   le cache, réglages, avatars, images des tuiles), à l'heure choisie, gardée 7 jours par
   défaut. On peut aussi sauvegarder à la demande, télécharger, envoyer une archive et
@@ -612,7 +622,7 @@ dans l'admin. Seuls `PORT` et `DATA_DIR` restent des réglages de déploiement.
 | `SERVER_NAME` | Nom affiché dans les apps (modifiable dans l'admin) |
 | `TMDB_API_KEY` | Clé API TMDB v3 (modifiable dans l'admin) |
 | `WEB_DIR` | Dossier du client web Jellyfin (fourni dans l'image Docker) |
-| `LOG_REQUESTS` | `1` : journal de chaque requête (méthode, adresse, statut, durée, app), jetons masqués. Pour diagnostiquer une app |
+| `LOG_REQUESTS` | `1` : journal de chaque requête (méthode, adresse, statut, durée, app), jetons masqués, quel que soit le réglage de la page *Journal*. Pour diagnostiquer une app |
 
 ## Limites actuelles
 

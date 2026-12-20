@@ -95,12 +95,16 @@ function startLinked() {
   stopLinked();
   const p = plexCfg();
   if (!p.enabled || !p.serverToken || !listening) return;
-  publish();
+  // Comptes des spectateurs lus apres la premiere publication : demandes avant, plex.tv peut
+  // repondre 403 (serveur pas encore annonce).
+  const first = publish();
   timers.push(setInterval(publish, PUBLISH_EVERY).unref());
-  timers.push(auth.startSync());
+  timers.push(auth.startSync(first));
   pres = plextv.presence(plexCfg, serverName(), (cmd) => {
     if (cmd === '_online' || cmd === '_offline') {
       online = cmd === '_online';
+      // En ligne apres un echec de lecture des comptes : nouvel essai tout de suite.
+      if (online && auth.status().error) auth.sync();
       return;
     }
     if (cmd === 'notifySharingChange' || cmd === 'notifyHomeChange' || cmd === 'notifyAccountChange') auth.sync();
