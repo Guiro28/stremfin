@@ -168,7 +168,8 @@ function toFile(line) {
 /** Ecrit une ligne au niveau donne (si le niveau choisi la laisse passer). */
 function write(lvl, tag, msg) {
   if (!LEVELS[lvl]) lvl = 'info';
-  if (!enabled(lvl)) return;
+  // LOG_REQUESTS=1 : requetes HTTP notees quel que soit le niveau choisi.
+  if (!enabled(lvl) && !(process.env.LOG_REQUESTS === '1' && (tag === 'http' || tag === 'plex-http'))) return;
   const entry = { id: ++seq, at: Date.now(), level: lvl, tag: tag || 'serveur', who: who(), msg: redact(msg) };
   lines.push(entry);
   if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
@@ -232,4 +233,7 @@ function files() {
   return ['stremfin.1.log', 'stremfin.log'].map((f) => path.join(dir, f)).filter((f) => fs.existsSync(f));
 }
 
-module.exports = { LEVELS, install, run, who, child, write, level, enabled, requestsEnabled, redact, since, subscribe, files, _test: { parse, fromConsole } };
+/** Requete en cours (contexte pose par run()), sinon null. */
+const request = () => current.getStore() || null;
+
+module.exports = { LEVELS, install, run, who, request, child, write, level, enabled, requestsEnabled, redact, since, subscribe, files, _test: { parse, fromConsole } };

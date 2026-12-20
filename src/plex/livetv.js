@@ -93,6 +93,30 @@ function programOf(profile, key) {
 /** Numero stable d'une chaine (channelID : un entier, pas le numero de chaine). */
 const chanNum = (uuid) => parseInt(crypto.createHash('sha1').update(`chan:${uuid}`).digest('hex').slice(0, 7), 16);
 
+// Images du guide en http sur un serveur qui sait aussi repondre en https (les apps Android
+// refusent souvent les images non chiffrees).
+const HTTPS_HOSTS = /^http:\/\/(static-cdn\.tv\.sfr\.net)\//i;
+const secureImage = (u) => (u && HTTPS_HOSTS.test(u) ? u.replace(/^http:/i, 'https:') : u);
+
+// Images du guide et logos : adresse du serveur, de la forme des jaquettes de la bibliotheque
+// (/library/metadata/<n>/thumb/<marque>), redirigee vers l'image. Les apps Android TV ne chargent
+// sur l'accueil que les images du serveur ; la marque (adresse signee) evite tout autre renvoi.
+const imgSecret = () => config.get().plex?.partSecret || 'stremfin';
+const imgSign = (d) => crypto.createHmac('sha256', imgSecret()).update(d).digest('base64url').slice(0, 12);
+function serverImage(u) {
+  if (!u || !/^https?:\/\//i.test(u)) return u || undefined;
+  const d = Buffer.from(u).toString('base64url');
+  const n = parseInt(crypto.createHash('sha1').update(u).digest('hex').slice(0, 7), 16);
+  return `/library/metadata/${n}/thumb/${imgSign(d)}.${d}`;
+}
+/** Adresse d'origine d'une marque fabriquee par serverImage(), sinon null. */
+function imageOfMark(mark) {
+  const m = /^([\w-]{12})\.([\w-]+)$/.exec(String(mark || ''));
+  if (!m || imgSign(m[2]) !== m[1]) return null;
+  const u = Buffer.from(m[2], 'base64url').toString('utf8');
+  return /^https?:\/\//i.test(u) ? u : null;
+}
+
 function programMeta(c, p) {
   const now = Date.now();
   const uuid = p.filler ? fillerKey(c, p) : jl().programUuid(c.r.uuid, p.start);
@@ -101,7 +125,9 @@ function programMeta(c, p) {
   const f = p.filler ? {} : jl().flagsOf(p);
   const movie = !!f.IsMovie;
   const onAir = p.start <= now && p.stop > now;
-  const image = p.icon || c.r.logo || undefined;
+  const icon = serverImage(secureImage(p.icon));
+  const logo = serverImage(c.r.logo);
+  const image = icon || logo;
   const m = {
     _el: 'Video',
     ratingKey: uuid,
@@ -111,7 +137,7 @@ function programMeta(c, p) {
     title: !movie && p.subtitle ? p.subtitle : p.title,
     summary: p.descr || '',
     thumb: image,
-    art: p.icon || undefined,
+    art: icon,
     duration: p.stop - p.start,
     addedAt: sec(p.start),
     onAir: onAir ? true : undefined,
@@ -138,10 +164,16 @@ function programMeta(c, p) {
   };
   if (!movie) {
     // Episode : titre de l'emission (grandparent) ; saison et numero seulement s'ils sont connus.
-    Object.assign(m, { grandparentTitle: p.title, grandparentThumb: c.r.logo || undefined, grandparentKey: `${P}/metadata/${uuid}`, grandparentRatingKey: uuid });
+    Object.assign(m, { grandparentTitle: p.title, grandparentThumb: image, grandparentKey: `${P}/metadata/${uuid}`, grandparentRatingKey: uuid });
     if (p.season) Object.assign(m, { parentIndex: p.season, parentTitle: `Saison ${p.season}` });
     if (p.episode) m.index = p.episode;
   }
+  // Images aussi en liste (Image) : les apps Plex recentes s'en servent pour les cartes et le fond.
+  const alt = m.grandparentTitle || m.title;
+  m.Image = [];
+  if (image) m.Image.push({ alt, type: 'coverPoster', url: image }, { alt, type: 'snapshot', url: image });
+  if (icon) m.Image.push({ alt, type: 'background', url: icon });
+  if (!m.Image.length) delete m.Image;
   return m;
 }
 
@@ -658,4 +690,4 @@ function routes(app) {
   });
 }
 
-module.exports = { enabledFor, provider, routes, publicRoutes, isLivePath, decision, start, timeline, PROVIDER };
+module.exports = { enabledFor, provider, routes, publicRoutes, isLivePath, decision, start, timeline, PROVIDER, imageOfMark };

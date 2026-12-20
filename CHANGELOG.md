@@ -3,7 +3,7 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
-## En développement (branche `dev`)
+## 0.3.2 — 2026-12-20
 
 ### Ajouts
 - **Journal** : page de l'admin (*Système › Journal*) avec une console en direct (heure, niveau,
@@ -16,7 +16,18 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   lecture plus clairs : sources trouvées et version choisie, lecture lancée (reprise), arrêtée
   (position, %), marquée vue ; une seule ligne par flux redirigé.
 
+- **Top 10 de l'accueil Plex** : jaquettes numérotées comme sur Ether (grand chiffre du classement
+  en police Anton, jaquette à droite, fond flou), dans la rangée et sa page « Tout voir » ; la fiche
+  garde la jaquette normale. Images fabriquées à l'avance (toutes les 30 min) ou à la demande,
+  puis gardées dans `data/cache/top10`.
+
 ### Corrections
+- **TV en direct sur l'accueil Plex** : l'image du programme en cours (guide) sert de jaquette et de
+  fond, le logo de la chaîne seulement s'il n'y en a pas (images SFR en https). Les apps Android TV
+  n'affichaient aucune image de la TV en direct : le serveur annonce maintenant son redimensionneur
+  d'images (`/photo/:/transcode`), par lequel ces apps les chargent, et y accepte les adresses de
+  lui-même (`http://127.0.0.1:32400/...`).
+- **Journal** : `LOG_REQUESTS=1` note les requêtes quel que soit le niveau du journal.
 - **Apps Plex** : la liste des comptes Plex est lue après l'annonce du serveur à plex.tv (plus de
   « HTTP 403 » au démarrage), et Plex Web obtient la fiche du compte (`/accounts/<id>`).
 - **Routes des apps** : avatar par `/UserImage` (Jellyfin 10.9+), sections d'accueil et vignettes
@@ -24,6 +35,9 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   (gardé en débogage), recherche de mise à jour de Plex : réponses propres, plus de « route non
   gérée » dans le journal. Un corps de requête illisible renvoie 400 avec un avertissement au lieu
   d'une erreur 500.
+- **Accueil Plex** : un nom égal à un titre automatique (« Top 10 du jour ») n'est plus gardé ;
+  le titre suit la période et le type choisis (« Top 10 de la semaine »), aussi dans l'admin avant
+  l'enregistrement. Les rangées limitées aux films n'affichent plus « · undefined ».
 
 ## 0.3.1 — 2026-12-20
 

@@ -43,11 +43,11 @@ const L = {
 };
 const t = () => L[config.get().settings.language] || L.en;
 
-/** Titre par defaut d'une rangee (sans le nom choisi). */
-function defaultTitle(row) {
-  const s = t();
+/** Titre par defaut d'une rangee (sans le nom choisi), dans la langue donnee. */
+function defaultTitle(row, s = t()) {
   const o = row.opts || {};
-  const media = (base) => (o.media === 'movie' || o.media === 'series' ? `${base} · ${s[o.media]}` : base);
+  // Libelles "films" / "series" (cles movies / series des textes).
+  const media = (base) => (o.media === 'movie' ? `${base} · ${s.movies}` : o.media === 'series' ? `${base} · ${s.series}` : base);
   switch (row.type) {
     case 'continue':
       return s.continue;
@@ -64,6 +64,42 @@ function defaultTitle(row) {
     default:
       return '';
   }
+}
+
+/**
+ * Nom garde par erreur egal a un titre automatique (ancien reglage, autre periode, autre langue) :
+ * ignore, pour que le titre suive les options (Top 10 du jour -> de la semaine).
+ */
+/** Titres automatiques de toutes les options (admin : le nom affiche suit la periode choisie). */
+function autoTitles() {
+  const out = {};
+  for (const type of ['top10', 'tmdb']) {
+    for (const period of ['day', 'week']) {
+      for (const list of TMDB_LISTS) {
+        for (const media of MEDIA) out[`${type}|${type === 'top10' ? period : list}|${media}`] = defaultTitle({ type, opts: { period, list, media } });
+      }
+    }
+  }
+  return out;
+}
+
+function isAutoName(row, name) {
+  const n = String(name || '').trim().toLowerCase();
+  if (!n) return true;
+  const variants = [];
+  for (const s of Object.values(L)) {
+    for (const period of ['day', 'week']) {
+      for (const list of TMDB_LISTS) {
+        for (const media of MEDIA) variants.push(defaultTitle({ ...row, opts: { ...row.opts, period, list, media } }, s));
+      }
+    }
+  }
+  return variants.some((v) => v && v.toLowerCase() === n);
+}
+
+/** Titre affiche : le nom choisi, sinon le titre automatique. */
+function titleOf(row) {
+  return row.name && !isAutoName(row, row.name) ? row.name : defaultTitle(row);
 }
 
 // ---- Reglages : accueil par defaut ou celui du profil ------------------------------------------
@@ -96,7 +132,6 @@ function sanitize(rows) {
     const o = r.opts || {};
     const row = { id, type: r.type };
     const name = cleanName(r.name);
-    if (name) row.name = name;
     if (r.hidden) row.hidden = true;
     if (r.type === 'continue') row.opts = { hero: o.hero !== false };
     else if (r.type === 'top10') row.opts = { period: pick(o.period, ['day', 'week'], 'day'), media: pick(o.media, MEDIA, 'all') };
@@ -107,6 +142,8 @@ function sanitize(rows) {
       if (!String(o.lib || '').startsWith('lib:') || !o.row) continue;
       row.opts = { lib: String(o.lib), row: String(o.row) };
     }
+    // Nom egal a un titre automatique : pas garde (le titre suit les options).
+    if (name && (r.type === 'row' || r.type === 'because' || !isAutoName(row, name))) row.name = name;
     out.push(row);
   }
   return out;
@@ -236,7 +273,7 @@ async function hubsFor(profile) {
   for (const row of rowsOf(profile)) {
     if (row.hidden) continue;
     const o = row.opts || {};
-    const base = { id: row.id, row, title: row.name || defaultTitle(row), type: 'mixed', style: 'shelf' };
+    const base = { id: row.id, row, title: titleOf(row), type: 'mixed', style: 'shelf' };
     switch (row.type) {
       case 'continue':
       case 'libraries':
@@ -287,4 +324,4 @@ function choices(profile) {
     .map((l) => ({ lib: l.key, name: l.name, type: l.type, rows: l.rows.map((r) => ({ id: r.id, name: r.name })) }));
 }
 
-module.exports = { DEFAULT_ID, TYPES, BUILTIN, defaultRows, followsDefault, rowsOf, sanitize, save, useDefault, hubsFor, defaultTitle, choices };
+module.exports = { DEFAULT_ID, TYPES, BUILTIN, defaultRows, followsDefault, rowsOf, sanitize, save, useDefault, hubsFor, defaultTitle, titleOf, isAutoName, autoTitles, choices };

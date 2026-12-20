@@ -1167,6 +1167,8 @@ function homeDetail(target) {
   return {
     layout: isDefault ? 'base' : home.followsDefault(target) ? 'default' : 'custom',
     rows: rows.map((r) => ({ ...r, defaultName: home.defaultTitle(r) })),
+    // Titres automatiques de chaque option : le nom grise suit la periode choisie avant l'enregistrement.
+    titles: home.autoTitles(),
     // Rangees des bibliotheques, pour le type "row".
     libraries: home.choices(target),
     tmdb: tmdb.enabled()

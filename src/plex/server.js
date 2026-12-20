@@ -71,7 +71,7 @@ function serverAttrs(req) {
     transcoderActiveVideoSessions: 0,
     transcoderAudio: hls,
     transcoderLyrics: false,
-    transcoderPhoto: false,
+    transcoderPhoto: true,
     transcoderSubtitles: hls,
     transcoderVideo: hls || liveHls,
     transcoderVideoBitrates: '64,96,208,320,720,1500,2000,3000,4000,8000,10000,12000,20000',

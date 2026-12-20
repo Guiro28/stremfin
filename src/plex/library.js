@@ -292,6 +292,46 @@ function isCollection(d) {
  * Plusieurs fiches (listes) : versions factices pour que les apps sachent qu'elles se lisent.
  * Les collections sont retirees.
  */
+/**
+ * Rangee Top 10 : jaquettes numerotees (comme Ether), seulement dans la rangee (la fiche garde la
+ * jaquette normale). offset : rang du premier titre - 1 (page "Tout voir").
+ */
+function rankMetas(metas, offset = 0) {
+  metas.forEach((m, i) => {
+    const rank = offset + i + 1;
+    if (rank > 10 || !m.ratingKey || (m.type !== 'movie' && m.type !== 'show')) return;
+    const url = `/library/metadata/${m.ratingKey}/thumb?ranked=${rank}`;
+    m.thumb = url;
+    m.Image = [...(m.Image || []).filter((x) => x.type !== 'coverPoster'), { alt: m.title, type: 'coverPoster', url }];
+  });
+  return metas;
+}
+
+/** Jaquettes numerotees preparees en arriere-plan (items : titres du Top 10 dans l'ordre). */
+function warmRanked(items) {
+  const rank = require('../rankImages');
+  (async () => {
+    for (const [i, d] of items.slice(0, 10).entries()) {
+      const url = await jlib.imageUrl(d.Id, 'primary').catch(() => null);
+      if (/^https?:\/\//i.test(url || '')) await rank.file(url, i + 1).catch(() => {});
+    }
+  })();
+}
+
+/** Top 10 de l'accueil de chaque profil, prepare toutes les 30 min (jaquettes numerotees pretes). */
+async function warmTop10() {
+  for (const p of config.get().profiles) {
+    if (p.disabled) continue;
+    for (const h of await home.hubsFor(p).catch(() => [])) {
+      if (h.row?.type !== 'top10' || !h.load) continue;
+      const r = await h.load(0, 10).catch(() => null);
+      if (r?.items?.length) warmRanked(r.items);
+    }
+  }
+}
+setTimeout(() => warmTop10().catch(() => {}), 90e3).unref();
+setInterval(() => warmTop10().catch(() => {}), 30 * 60e3).unref();
+
 function toMetas(profile, items, opts = {}) {
   return items
     .filter((d) => d && !isCollection(d))
@@ -479,7 +519,12 @@ async function homeHubs(req, count = 12) {
       if (!items.length) return { h, hubs: [] };
       await jlib.withSeriesCounts(p, items);
       const section = h.lib ? sectionsFor(p).find((s) => s.lib.key === h.lib.key) : undefined;
-      return { h, hubs: [hub({ key: `/hubs/stremfin/${encodeURIComponent(h.id)}`, title: h.title, type: h.type, id: `home.stremfin.${h.id}`, context: 'hub.home.stremfin', items: toMetas(p, items, { section }), size: items.length, more: (r.total ?? 0) > items.length, style: h.style })] };
+      const metas = toMetas(p, items, { section });
+      if (h.row?.type === 'top10') {
+        rankMetas(metas);
+        warmRanked(items);
+      }
+      return { h, hubs: [hub({ key: `/hubs/stremfin/${encodeURIComponent(h.id)}`, title: h.title, type: h.type, id: `home.stremfin.${h.id}`, context: 'hub.home.stremfin', items: metas, size: items.length, more: (r.total ?? 0) > items.length, style: h.style })] };
     })
   );
   for (const x of loaded) out.push(...x.hubs);
@@ -865,21 +910,44 @@ function routes(app) {
     const TYPE = { thumb: 'primary', poster: 'primary', art: 'backdrop', background: 'backdrop', banner: 'backdrop', clearLogo: 'logo', logo: 'logo' };
     const type = TYPE[req.params.img];
     if (!type) return next();
+    // Image du guide TV ou logo de chaine (src/plex/livetv.js) : redirection vers l'image.
+    const live = req.params.ts && require('./livetv').imageOfMark?.(req.params.ts);
+    if (live) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.redirect(302, live);
+    }
     const uuid = keys.uuidOf(req.params.n);
     const url = uuid && (await jlib.imageUrl(uuid, type));
     if (!url) return notFound(res);
     res.setHeader('Cache-Control', 'public, max-age=86400');
+    // Rangee Top 10 : jaquette numerotee (fabriquee une fois), sinon la jaquette normale.
+    const rank = Number(req.query.ranked);
+    if (type === 'primary' && rank >= 1 && rank <= 10 && /^https?:\/\//i.test(url)) {
+      try {
+        return res.type('image/jpeg').sendFile(await require('../rankImages').file(url, rank));
+      } catch (e) {
+        console.debug(`[plex] jaquette numérotée ${rank} impossible (${e.message}) : jaquette normale`);
+      }
+    }
     res.redirect(302, url);
   }));
 
   // Redimensionnement d'image des apps : on renvoie l'image d'origine (url = chemin du serveur ou adresse).
   app.get('/photo/:/transcode', (req, res) => {
-    const url = String(qp(req, 'url') || '');
+    let url = String(qp(req, 'url') || '');
     if (!url) return notFound(res);
+    // Adresse de ce serveur vu de lui-meme (http://127.0.0.1:32400/library/...) : son chemin.
+    const own = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/.*)$/i.exec(url);
+    if (own) url = own[3];
     if (/^https?:\/\//i.test(url)) return res.redirect(302, url);
     const clean = url.split('?')[0];
     if (!/^\/library\//.test(clean)) return notFound(res);
-    res.redirect(302, clean + (req.query['X-Plex-Token'] ? `?X-Plex-Token=${encodeURIComponent(req.query['X-Plex-Token'])}` : ''));
+    // Seuls le rang (jaquette numerotee du Top 10) et le jeton sont gardes.
+    const q = new URLSearchParams();
+    const rank = new URLSearchParams(url.split('?')[1] || '').get('ranked');
+    if (/^(10|[1-9])$/.test(rank || '')) q.set('ranked', rank);
+    if (req.query['X-Plex-Token']) q.set('X-Plex-Token', String(req.query['X-Plex-Token']));
+    res.redirect(302, clean + (q.size ? `?${q}` : ''));
   });
 
   // Accueil.
@@ -896,7 +964,9 @@ function routes(app) {
     const r = await h.load(start, limit || 50).catch(() => ({ items: [] }));
     await jlib.withSeriesCounts(p, r.items);
     const section = h.lib ? sectionsFor(p).find((s) => s.lib.key === h.lib.key) : undefined;
-    send(req, res, { identifier: LIB_ID, title1: h.title, offset: start, totalSize: r.total ?? start + r.items.length, Metadata: toMetas(p, r.items, { section }) });
+    const metas = toMetas(p, r.items, { section });
+    if (h.row?.type === 'top10') rankMetas(metas, start);
+    send(req, res, { identifier: LIB_ID, title1: h.title, offset: start, totalSize: r.total ?? start + r.items.length, Metadata: metas });
   }));
   const continueRoute = wrap(async (req, res) => {
     const { start, limit } = paging(req, 20);

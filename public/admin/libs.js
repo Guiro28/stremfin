@@ -542,6 +542,9 @@ async function plexHomeEditor(el, profileId) {
           r.opts.lib = v;
           r.opts.row = libOf(v)?.rows[0]?.id || '';
         } else r.opts[d.opt] = v;
+        // Nom grise : le titre automatique des nouvelles options (Top 10 du jour -> de la semaine).
+        const key = r.type === 'top10' ? `top10|${r.opts.period}|${r.opts.media}` : r.type === 'tmdb' ? `tmdb|${r.opts.list}|${r.opts.media}` : '';
+        if (key && data.titles?.[key]) r.defaultName = data.titles[key];
         draw();
       }
     });

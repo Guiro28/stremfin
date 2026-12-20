@@ -547,8 +547,12 @@ défaut se règle dans Admin › **Accueil** ; chaque profil peut avoir le sien 
 *Accueil* de son espace, bouton « Revenir à l'accueil par défaut »). Rangées possibles :
 
 - **Reprendre** (en grand ou normale) : reprises et épisodes à suivre ;
-- **Top 10** du jour ou de la semaine (films, séries ou les deux) et **listes TMDB**
-  (tendances de la semaine, populaires, les mieux notés, à l'affiche) ;
+- **Top 10** du jour ou de la semaine (films, séries ou les deux), avec des **jaquettes
+  numérotées** comme sur Ether : grand chiffre du classement à gauche, jaquette à droite, sur un
+  fond flou (seulement dans la rangée, la fiche garde la jaquette normale ; images faites une
+  fois puis gardées dans `data/cache/top10`, police Anton sous licence SIL OFL 1.1, voir
+  `assets/fonts/Anton-OFL.txt`) ;
+- **listes TMDB** (tendances de la semaine, populaires, les mieux notés, à l'affiche) ;
 - **Les plus regardés sur Stremfin** (7 ou 30 jours, tous profils) ;
 - **Parce que tu as regardé…** (1 à 3 rangées) : titres similaires (TMDB) aux derniers
   titres terminés, sans ceux déjà vus ;

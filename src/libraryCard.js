@@ -344,4 +344,4 @@ function render({ posters, title, poster = false }) {
   return jpeg.encode({ data: dst, width: W, height: H }, 88).data;
 }
 
-module.exports = { render, wallSlots };
+module.exports = { render, wallSlots, decode, shrink, polygons };
