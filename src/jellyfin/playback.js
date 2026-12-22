@@ -473,10 +473,12 @@ function topReleases(profile, sources) {
  * Versions d'une fiche selon le profil : les qualites trouvees, ou les releases trouvees par les
  * addons (mode "releases"). Sans release a temps, on revient aux qualites.
  */
-async function versionSources(profile, itemUuid) {
+async function versionSources(profile, itemUuid, maxWait = Infinity) {
   const releases = profile.versionMode === 'releases';
-  // null = addons trop lents (la recherche continue en arriere-plan).
-  const timeout = new Promise((r) => setTimeout(() => r(null), releases ? RELEASES_WAIT : QUALITY_WAIT));
+  // null = addons trop lents (la recherche continue en arriere-plan). maxWait : temps qui reste a
+  // l'appelant (fiche Plex, que les apps abandonnent au bout de 10 s).
+  const wait = Math.max(0, Math.min(releases ? RELEASES_WAIT : QUALITY_WAIT, maxWait));
+  const timeout = new Promise((r) => setTimeout(() => r(null), wait));
   const sources = await Promise.race([sourcesFor(profile, itemUuid).catch(() => null), timeout]);
   if (sources && !sources.length) return noSource(itemUuid, profile);
   // Seulement des versions IPTV (bibliotheque VOD, ou secours sans addon) : elles-memes, sans

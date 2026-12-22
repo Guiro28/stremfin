@@ -7,6 +7,8 @@
 // Le tout passe par un addon virtuel : pagination, anticipation et prechauffage de
 // src/catalog.js s'appliquent sans changement.
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const config = require('./config');
 const cache = require('./cache');
 const { getJson } = require('./http');
@@ -70,8 +72,21 @@ function parseCollections(json) {
   return out;
 }
 
-/** Collections lues dans le fichier envoye (json) ou a l'adresse du .json (jsonUrl). */
-async function readCollections({ json, jsonUrl }) {
+// Collections fournies avec Stremfin (Streaming, Kids, Genres) : listes TMDB, sans addon.
+const BUILTIN = path.join(__dirname, '..', 'assets', 'collections');
+
+/** Fichier image des collections fournies (/stremfin/collections/<nom>), ou null. */
+function builtinImage(name) {
+  const f = path.join(BUILTIN, 'img', path.basename(String(name)));
+  return /\.(webp|jpg|gif)$/.test(f) && fs.existsSync(f) ? f : null;
+}
+
+/** Collections lues dans le fichier envoye (json), a l'adresse du .json (jsonUrl), ou fournies (builtin). */
+async function readCollections({ json, jsonUrl, builtin }) {
+  if (builtin) {
+    if (!require('./tmdb').enabled()) throw new Error('Ajoute d’abord ta clé TMDB (Réglages → Métadonnées)');
+    return parseCollections(fs.readFileSync(path.join(BUILTIN, 'stremfin.json'), 'utf8'));
+  }
   if (jsonUrl) {
     if (!safeUrl(jsonUrl)) throw new Error('Adresse du .json invalide');
     let j;
@@ -131,10 +146,25 @@ async function resolveAddons(addonUrls, raws) {
   return { addons, missing: [...wanted].filter((id) => !addons[id]), errors };
 }
 
-/** Ajoute ou met a jour une collection ; origin = { json: adresse du .json ou null, addonUrls }. */
+/**
+ * Collection remplacee par celle de Stremfin : une image choisie qui venait de l'ancien .json
+ * (couverture ou GIF d'un dossier) devient la meme image, servie par Stremfin.
+ */
+function keepChosenImages(c, raw) {
+  const fields = ['coverImageUrl', 'heroBackdropUrl', 'focusGifUrl', 'titleLogoUrl'];
+  const urls = new Map();
+  for (const f of c.data.folders || []) {
+    const next = raw.folders.find((x) => String(x.id) === String(f.id));
+    for (const k of fields) if (next?.[k] && safeUrl(f[k])) urls.set(f[k], next[k]);
+  }
+  for (const h of [c, ...Object.values(c.images || {})]) if (urls.has(h.image)) h.image = urls.get(h.image);
+}
+
+/** Ajoute ou met a jour une collection ; origin = { json: adresse du .json ou null, addonUrls } ou { builtin: true }. */
 function store(raw, addons, origin) {
   const now = Date.now();
   let c = byRawId(raw.id);
+  if (c && origin.builtin) keepChosenImages(c, raw);
   if (!c) {
     c = { id: newId(raw.id), importedAt: now };
     all().push(c);
@@ -168,8 +198,10 @@ async function preview(input) {
       title: String(raw.title || raw.name || 'Collection'),
       folders: raw.folders.length,
       sources: raw.folders.reduce((n, f) => n + (f.sources?.length || 0), 0),
-      backdrop: imageOf({ data: raw }),
-      imported: !!byRawId(raw.id)
+      backdrop: imageOf({ data: raw }) || safeUrl(raw.folders[0]?.coverImageUrl),
+      imported: !!byRawId(raw.id),
+      // Deja la version fournie avec Stremfin (et non la meme collection venue d'un .json).
+      builtin: !!byRawId(raw.id)?.origin?.builtin
     })),
     addons: Object.values(r.addons).map((a) => a.name),
     missing: r.missing,
@@ -184,21 +216,30 @@ async function importFrom(input, rawIds) {
   if (!raws.length) throw new Error('Aucune collection choisie');
   const addonUrls = addonList(input.addonUrls);
   const { addons } = await resolveAddons(addonUrls, raws);
-  const origin = { json: input.jsonUrl ? String(input.jsonUrl) : null, addonUrls };
+  const origin = input.builtin ? { builtin: true } : { json: input.jsonUrl ? String(input.jsonUrl) : null, addonUrls };
   const added = raws.map((raw) => store(raw, addons, origin).id);
   config.save();
-  log(`${added.length} collection(s) ajoutee(s) depuis ${origin.json ? hostOf(origin.json) : 'un fichier .json'}`);
+  log(`${added.length} collection(s) ajoutee(s) depuis ${origin.builtin ? 'Stremfin' : origin.json ? hostOf(origin.json) : 'un fichier .json'}`);
   return added;
 }
 
 /**
  * Met a jour les collections venues d'une adresse de .json (relue) ; celles qui n'y sont plus
  * restent, marquees. Les collections venues d'un fichier se mettent a jour en le renvoyant.
+ * Celles fournies avec Stremfin suivent sa version.
  */
 async function refresh() {
   let updated = 0;
   let missing = 0;
   const errors = [];
+  if (all().some((c) => c.origin?.builtin) && require('./tmdb').enabled()) {
+    for (const raw of await readCollections({ builtin: true })) {
+      const c = byRawId(raw.id);
+      if (!c?.origin?.builtin || revOf({ raw, used: {} }) === c.rev) continue;
+      store(raw, {}, c.origin);
+      updated++;
+    }
+  }
   const groups = new Map();
   for (const c of all()) {
     if (!c.origin?.json) continue;
@@ -231,6 +272,88 @@ async function refresh() {
   return { updated, missing, errors };
 }
 
+// ---- Collections creees dans l'admin -------------------------------------------------------------
+
+const MAX_FOLDERS = 60;
+const MAX_LISTS = 40;
+
+/**
+ * Cree (id null) ou modifie une collection faite dans l'admin : { title, folders: [{ id?, title,
+ * lists: [{ from: "dossier:n" (liste deja presente) ou source, title }] }] }, dans l'ordre voulu.
+ * Les images choisies suivent leur dossier ou leur liste. owner : profil qui la cree pour lui seul.
+ */
+function saveManual(id, body, owner = null) {
+  const { cleanSource } = require('./tmdbLinks');
+  const c = id ? byId(id) : null;
+  if (id && !c?.origin?.manual) throw new Error('Cette collection ne se modifie pas ici');
+  const text = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const title = text(body?.title, 80);
+  if (!title) throw new Error('Donne un nom à la collection');
+  const input = Array.isArray(body.folders) ? body.folders : [];
+  if (!input.length) throw new Error('Ajoute au moins un dossier');
+  if (input.length > MAX_FOLDERS) throw new Error(`${MAX_FOLDERS} dossiers au plus`);
+  const old = new Map((c?.data.folders || []).map((f) => [fid(f), f]));
+  // Cibles d'images ("dossier", "dossier:n") : sans nouvelle place, elles disparaissent.
+  const moves = new Map();
+  for (const [key, f] of old) {
+    moves.set(key, null);
+    f.sources.forEach((_, i) => moves.set(`${key}:${i}`, null));
+  }
+  const used = new Set();
+  const folders = input.map((f) => {
+    const name = text(f?.title, 80);
+    if (!name) throw new Error('Donne un nom à chaque dossier');
+    const lists = Array.isArray(f.lists) ? f.lists : [];
+    if (lists.length > MAX_LISTS) throw new Error(`${MAX_LISTS} listes au plus par dossier`);
+    const key = old.has(f.id) && !used.has(f.id) ? f.id : crypto.randomBytes(8).toString('hex');
+    used.add(key);
+    if (old.has(key)) moves.set(key, key);
+    const sources = lists.map((l, i) => {
+      const [from, n] = String(l?.from || '').split(':');
+      const src = l?.from ? old.get(from)?.sources[Number(n)] : l?.source;
+      if (!src) throw new Error('Liste TMDB invalide');
+      if (l.from) moves.set(l.from, `${key}:${i}`);
+      return cleanSource({ ...src, title: text(l.title, 120) || src.title });
+    });
+    return { id: key, title: name, tileShape: 'LANDSCAPE', sources };
+  });
+  for (const [from, to] of moves) if (from === to) moves.delete(from);
+  if (c) {
+    libraryImages.moveTargets(c, moves);
+    // Images generees d'apres les titres : a refaire pour ce dont le contenu a change.
+    const same = (a, b) => JSON.stringify(a?.sources) === JSON.stringify(b?.sources);
+    for (const f of folders) if (old.has(f.id) && !same(old.get(f.id), f)) libraryImages.dropAuto(c, f.id);
+    if (!same(c.data.folders[0], folders[0])) libraryImages.dropAuto(c, '');
+  }
+  const created = !c;
+  const saved = store({ id: c?.data.id || `stremfin-${crypto.randomBytes(8).toString('hex')}`, title, autoTile: true, folders }, {}, { manual: true });
+  if (created && owner) saved.owner = owner;
+  config.save();
+  log(`collection « ${title} » ${c ? 'modifiee' : 'creee'} (${folders.length} dossier(s))`);
+  return saved.id;
+}
+
+/**
+ * Image d'un dossier ou d'une liste pour l'admin (celle des apps) : choisie, fournie par la
+ * collection, generee, sinon celle du premier titre en attendant.
+ */
+async function thumbUrl(c, target) {
+  const [folderId, index] = String(target).split(':');
+  const own = customImage(c, target);
+  if (own) return own;
+  if (index === undefined) {
+    const f = (c.data.folders || []).find((x) => fid(x) === folderId);
+    const cover = safeUrl(f?.coverImageUrl) || safeUrl(f?.heroBackdropUrl);
+    if (cover) return cover;
+  }
+  const spec = generationSpec(c, target);
+  if (!spec) return null;
+  const auto = libraryImages.autoCollectionImage(c, target, spec);
+  if (auto) return auto;
+  const first = await firstOf(spec.view);
+  return (first?.background || first?.poster || '').replace('/w1280/', '/w300/').replace('/w500/', '/w185/') || null;
+}
+
 function remove(id) {
   const c = byId(id);
   if (c) require('./libraryImages').clearCollectionAll(c);
@@ -245,7 +368,9 @@ function remove(id) {
 /** Attribue une collection a la liste de profils donnee (et la retire des autres). */
 function assign(id, profileIds) {
   if (!byId(id)) return false;
-  const keep = new Set((profileIds || []).map(String));
+  const owner = byId(id).owner;
+  // Collection d'un utilisateur : seulement pour lui.
+  const keep = new Set((profileIds || []).map(String).filter((x) => !owner || x === owner));
   for (const p of config.get().profiles) {
     const list = (p.collections || []).filter((x) => x !== id);
     if (keep.has(p.id)) list.push(id);
@@ -275,14 +400,15 @@ function start() {
 /** Image GIF (d'apres son adresse) : animee, mais ignoree par les apps Emby. */
 function isGif(u) {
   try {
-    return /\.gif$/i.test(new URL(u).pathname);
+    return /\.gif$/i.test(new URL(u, 'http://stremfin').pathname);
   } catch {
     return false;
   }
 }
 
+/** Adresse http(s) d'un .json, ou image fournie avec Stremfin. */
 function safeUrl(u) {
-  return /^https?:\/\/\S+$/i.test(String(u || '')) ? String(u) : null;
+  return /^(https?:\/\/\S+|\/stremfin\/collections\/[\w.-]+)$/i.test(String(u || '')) ? String(u) : null;
 }
 
 /** Adresse du manifest d'une source "addon" : donnee par la source, trouvee chez Nuvio, ou l'addon de meme id d'un profil. */
@@ -302,6 +428,15 @@ const fid = (f) => encodeURIComponent(String(f.id));
 
 const mediaTypeOf = (src) => (String(src.mediaType || '').toUpperCase() === 'TV' ? 'series' : 'movie');
 
+// Titres prepares d'avance par liste TMDB (pages de 20) : le reste est charge au defilement.
+const TMDB_WARM = 200;
+
+/** Dossier fait seulement de listes TMDB : prepare moins loin, lui aussi. */
+function folderWarmMax(c, folderId) {
+  const sources = (c?.data.folders || []).find((f) => fid(f) === folderId)?.sources || [];
+  return sources.length && sources.every((s) => s.provider === 'tmdb') ? TMDB_WARM : undefined;
+}
+
 /** Catalogue (au sens de src/catalog.js) d'une source, ou null si inutilisable. */
 function sourceView(c, folderId, i, src) {
   const provider = src.provider || 'addon';
@@ -312,7 +447,7 @@ function sourceView(c, folderId, i, src) {
     return { key: `csrc|${url}|${src.type}|${src.catalogId}|${genre || ''}`, addonUrl: url, type: src.type, catId: src.catalogId, hasSkip: true, defaultGenre: genre };
   }
   if (provider === 'tmdb' || provider === 'trakt') {
-    return { key: `csrc|${c.id}|${c.rev}|${folderId}|${i}`, addonUrl: ADDON_URL, type: mediaTypeOf(src), catId: `src:${c.id}:${folderId}:${i}`, hasSkip: true };
+    return { key: `csrc|${c.id}|${c.rev}|${folderId}|${i}`, addonUrl: ADDON_URL, type: mediaTypeOf(src), catId: `src:${c.id}:${folderId}:${i}`, hasSkip: true, warmMax: provider === 'tmdb' ? TMDB_WARM : undefined };
   }
   return null;
 }
@@ -334,9 +469,21 @@ function folderCatalogs(c, folderId, type) {
 
 const folderSources = (c, folderId, type) => folderCatalogs(c, folderId, type).map((x) => x.view);
 
+// Sorte de liste des collections fournies (champ "list" d'une source), dans la langue du serveur.
+const LIST_KIND = {
+  fr: { new: 'nouveautés', top: 'les mieux notés', now: 'populaires en ce moment', originals: 'productions originales' },
+  en: { new: 'new releases', top: 'top rated', now: 'popular right now', originals: 'originals' },
+  es: { new: 'novedades', top: 'los mejor valorados', now: 'populares ahora', originals: 'producciones originales' },
+  de: { new: 'Neuheiten', top: 'am besten bewertet', now: 'gerade beliebt', originals: 'Eigenproduktionen' },
+  it: { new: 'novità', top: 'i più votati', now: 'popolari ora', originals: 'produzioni originali' }
+};
+
 /** Nom d'un catalogue de source (nom du manifest de l'addon de preference). */
 function catalogName(c, src) {
-  if (src.provider === 'tmdb' || src.provider === 'trakt') return String(src.title || (src.provider === 'tmdb' ? 'TMDB' : 'Trakt'));
+  const name = String(src.title || { tmdb: 'TMDB', trakt: 'Trakt' }[src.provider] || '');
+  const kind = (LIST_KIND[config.get().settings.language] || LIST_KIND.en)[src.list];
+  if (kind) return `${name} : ${kind}`;
+  if (src.provider === 'tmdb' || src.provider === 'trakt') return name;
   return String(src.title || src.catalogName || c.addons?.[src.addonId]?.catalogs?.[`${src.type}|${src.catalogId}`] || src.catalogId);
 }
 
@@ -370,6 +517,8 @@ const customImage = (c, target) => c.images?.[target]?.image || null;
 
 /** Image d'origine de la collection (.json) : son fond, sinon celui de son premier dossier. */
 function nuvioImageOf(c) {
+  // Collections fournies : tuile generee par Stremfin (jaquettes et nom), sauf image choisie.
+  if (c.data.autoTile) return safeUrl(c.data.backdropImageUrl);
   const f = (c.data.folders || [])[0] || {};
   return safeUrl(c.data.backdropImageUrl) || safeUrl(f.heroBackdropUrl) || safeUrl(f.coverImageUrl);
 }
@@ -377,6 +526,11 @@ function nuvioImageOf(c) {
 /** Image de la bibliotheque ("Mes medias") : celle choisie dans l'interface, sinon celle du .json. */
 function imageOf(c) {
   return c.image || nuvioImageOf(c);
+}
+
+/** Tuile de ses bibliotheques a theme : son image, sinon celle generee (null tant qu'elle n'est pas prete). */
+function tileOf(c) {
+  return imageOf(c) || libraryImages.autoCollectionImage(c, '', generationSpec(c, ''));
 }
 
 function shapeOf(c) {
@@ -417,8 +571,8 @@ function addon(profile) {
  */
 function folderView(colId, folderId, type) {
   const c = byId(colId);
-  if (type) return { key: `colt|${colId}|${c?.rev || ''}|${folderId}|${type}`, addonUrl: ADDON_URL, type, catId: `colt:${colId}:${folderId}:${type}`, hasSkip: true };
-  return { key: `colf|${colId}|${c?.rev || ''}|${folderId}`, addonUrl: ADDON_URL, type: 'movie', catId: `colf:${colId}:${folderId}`, hasSkip: true };
+  if (type) return { key: `colt|${colId}|${c?.rev || ''}|${folderId}|${type}`, addonUrl: ADDON_URL, type, catId: `colt:${colId}:${folderId}:${type}`, hasSkip: true, warmMax: folderWarmMax(c, folderId) };
+  return { key: `colf|${colId}|${c?.rev || ''}|${folderId}`, addonUrl: ADDON_URL, type: 'movie', catId: `colf:${colId}:${folderId}`, hasSkip: true, warmMax: folderWarmMax(c, folderId) };
 }
 
 /** Dossiers d'une collection qui ont des sources de ce type : [{ id, title }]. */
@@ -569,7 +723,7 @@ async function catalog(type, id, extra = {}) {
 
 function sourceLabel(src, c) {
   const provider = src.provider || 'addon';
-  if (provider === 'tmdb') return { provider, label: src.title || 'TMDB' };
+  if (provider === 'tmdb') return { provider, title: src.title, label: catalogName(c, src), type: mediaTypeOf(src), needsKey: !require('./tmdb').enabled() };
   if (provider === 'trakt') return { provider, label: src.title || `#${src.traktListId}`, needsKey: !config.get().settings.traktClientId };
   let host = '';
   try {
@@ -586,8 +740,11 @@ function describe(c) {
   return {
     id: c.id,
     title: c.title,
-    // Origine : adresse du .json (relue toutes les 6 h), fichier .json, ou ancien import Nuvio.
-    origin: c.origin?.json ? { kind: 'url', host: hostOf(c.origin.json) } : c.origin ? { kind: 'file' } : { kind: 'nuvio' },
+    // Origine : creee dans l'admin, fournie avec Stremfin, adresse du .json (relue toutes les 6 h), fichier .json, ou ancien import Nuvio.
+    origin: c.origin?.builtin ? { kind: 'stremfin' } : c.origin?.manual ? { kind: 'manual' } : c.origin?.json ? { kind: 'url', host: hostOf(c.origin.json) } : c.origin ? { kind: 'file' } : { kind: 'nuvio' },
+    // Creee par un utilisateur : seul son profil l'a.
+    owner: c.owner || null,
+    ownerName: c.owner ? config.getProfile(c.owner)?.name || '?' : null,
     backdrop: imageOf(c),
     pinned: !!c.data.pinToTop,
     // Image de la tuile : choisie ici (image), sinon celle du .json (nuvioImage).
@@ -596,6 +753,7 @@ function describe(c) {
     autoImage: autoImageOf(c, ''),
     missing: !!c.missing,
     updatedAt: c.updatedAt,
+    rev: c.rev,
     folders: (c.data.folders || []).map((f) => {
       const id = fid(f);
       // Sous-dossiers seulement si le dossier a plusieurs sources (sinon : titres directement).
@@ -628,4 +786,4 @@ function imageTarget(c, target) {
   return index === undefined || (list.length > 1 && list.some((x) => x.index === Number(index)));
 }
 
-module.exports = { ADDON_URL, imageTarget, list, preview, importFrom, refresh, remove, assign, start, addon, folderView, typedFolders, folderMetas, subfolders, sourceViewOf, warmViews, catalog, byId, imageOf, generationSpec };
+module.exports = { ADDON_URL, builtinImage, saveManual, thumbUrl, tileOf, imageTarget, list, preview, importFrom, refresh, remove, assign, start, addon, folderView, typedFolders, folderMetas, subfolders, sourceViewOf, warmViews, catalog, byId, imageOf, generationSpec };

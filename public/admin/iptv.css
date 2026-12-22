@@ -25,3 +25,20 @@
 }
 /* Champs d'un autre type de source (Xtream / M3U) : caches meme dans une pile en grille. */
 .modal [hidden] { display: none !important; }
+/* Chaines regroupees : qualites (badges) et variantes depliees sous la chaine. */
+.mitem { flex-wrap: wrap; }
+.mitem .mq { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.mitem .mq .badge { font-size: 10.5px; padding: 1px 6px; }
+.mvar-off { opacity: .45; text-decoration: line-through; }
+.mvars { flex-basis: 100%; display: grid; gap: 4px; margin: 8px 0 2px 34px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); }
+.mvar { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; }
+.mvar.off { opacity: .55; }
+.mvar .grow { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .mvars { margin-left: 0; } .mvar { flex-wrap: wrap; } }
+/* Recherche dans les guides : guides qui proposent la chaine (celui utilise en vert). */
+.ch-epg-text > .ch-epg-guides { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 1px; white-space: normal; overflow: visible; }
+.ch-epg-guides .badge { font-size: 10.5px; padding: 1px 6px; display: inline-flex; align-items: center; gap: 3px; }
+.ch-epg-guides .badge svg { width: 11px; height: 11px; }
+.ch-epg-guides .epg-empty { opacity: .55; text-decoration: line-through; }
+/* Filtre « Tous / Activés / Désactivés » des groupes. */
+.list .item.state-hide { display: none; }

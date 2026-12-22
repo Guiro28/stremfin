@@ -380,6 +380,7 @@ function mapSource(src, { fresh = null } = {}) {
       if (g !== r.epg_guide || c !== r.epg_channel) q.setMap.run(g, c, src.id, r.key);
     }
   });
+  require('./merge').invalidate(src.id);
   return mapped;
 }
 
@@ -416,22 +417,46 @@ function describe(src) {
   });
 }
 
-/** Chaines des guides d'une source qui correspondent a une recherche, avec ce qui passe. */
+/**
+ * Chaines des guides d'une source qui correspondent a une recherche, avec ce qui passe. Une meme
+ * chaine (meme id) presente dans plusieurs guides n'apparait qu'une fois, avec la liste de ces
+ * guides dans l'ordre de priorite : { label, host, provider, rank, programs, now, used }. used :
+ * le guide d'ou la chaine prendra ses programmes (le premier qui en a pour elle).
+ */
 function search(src, text, limit = 30) {
   const needle = normName(text);
   const raw = String(text || '').toLowerCase();
   const now = Date.now();
-  const out = [];
-  for (const g of guidesOf(src)) {
+  const byId = new Map();
+  guidesOf(src).forEach((g, rank) => {
+    // Chaque guide a sa part de resultats (sinon le premier guide prend toute la liste).
+    let found = 0;
+    let withPrograms = null;
     for (const c of q.channelsOf.all(g.id)) {
       const names = JSON.parse(c.names || '[]');
       if (raw && !c.id.toLowerCase().includes(raw) && !names.some((n) => normName(n).includes(needle) || n.toLowerCase().includes(raw))) continue;
+      if (!withPrograms) withPrograms = q.counts.get(g.id).n ? new Set(q.progChannels.all(g.id).map((r) => r.channel)) : new Set();
       const p = q.at.get(g.id, c.id, now, now);
-      out.push({ guide: g.id, guideHost: fetchIptv.redact(g.url), id: c.id, names, icon: c.icon, now: p ? p.title : null });
-      if (out.length >= limit) return out;
+      const guide = { id: g.id, host: fetchIptv.redact(g.url).replace(/^https?:\/\//, ''), provider: !!g.provider, rank: rank + 1, programs: withPrograms.has(c.id), now: p ? p.title : null };
+      const hit = byId.get(c.id);
+      if (hit) {
+        hit.guides.push(guide);
+        if (!hit.icon && c.icon) hit.icon = c.icon;
+        for (const n of names) if (!hit.names.includes(n)) hit.names.push(n);
+      } else byId.set(c.id, { id: c.id, names, icon: c.icon, guides: [guide] });
+      if (++found >= limit) break;
     }
-  }
-  return out;
+  });
+  const exact = (x) => (x.names.some((n) => normName(n) === needle) ? 0 : 1);
+  return [...byId.values()]
+    .sort((a, b) => exact(a) - exact(b) || a.guides[0].rank - b.guides[0].rank)
+    .slice(0, limit)
+    .map((x) => {
+      const used = x.guides.find((g) => g.programs) || x.guides[0];
+      used.used = true;
+      // Champs d'avant (un seul guide) : celui qui sera utilise.
+      return { ...x, guide: used.id, guideHost: used.host, now: used.now };
+    });
 }
 
 module.exports = { guidesOf, guideId, refreshSource, mapSource, programs, airing, programAt, describe, search, normName, xmltvTime, readGuide };

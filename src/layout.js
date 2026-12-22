@@ -106,7 +106,8 @@ function defaultProfile() {
       const cur = addons.get(a.url);
       if (!cur || (cur.catalogsHidden && !a.catalogsHidden)) addons.set(a.url, a);
     }
-    for (const c of p.collections || []) cols.add(c);
+    // Sans les collections privees : elles ne concernent que leur proprietaire.
+    for (const c of p.collections || []) if (!config.get().collections.find((x) => x.id === c)?.owner) cols.add(c);
     for (const s of p.iptv || []) if (s.enabled !== false && !iptv.has(s.lib)) iptv.set(s.lib, s);
   }
   return {

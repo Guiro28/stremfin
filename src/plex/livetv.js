@@ -62,7 +62,8 @@ function channelOf(profile, id) {
 }
 
 function channelNode(c) {
-  return { id: c.r.uuid, gridKey: c.r.uuid, vcn: c.vcn, isHd: /\b(hd|fhd|uhd|4k)\b/i.test(c.r.name) ? 1 : undefined, thumb: c.r.logo || undefined, title: c.r.name, callSign: c.r.name, language: 'fr' };
+  const hd = c.r.merged ? ['4k', 'hdr', 'fhd', 'hd'].includes(c.r.quality) : /\b(hd|fhd|uhd|4k)\b/i.test(c.r.name);
+  return { id: c.r.uuid, gridKey: c.r.uuid, vcn: c.vcn, isHd: hd ? 1 : undefined, thumb: c.r.logo || undefined, title: c.r.name, callSign: c.r.name, language: 'fr' };
 }
 
 // ---- Programmes ----------------------------------------------------------------------------
@@ -409,8 +410,10 @@ async function serveSession(req, res, s) {
   if (!r || !src || !rs) return res.status(404).end();
   const up = jl().providerHls(r, src);
   if (up || s.isHls) {
-    if (s.mode === 'none') return res.redirect(302, up || r.url);
-    return relay.servePlaylist(req, res, rs, r, src, up || r.url, `/livetv/sessions/${s.id}/${s.consumer}`);
+    const urlOf = (v) => jl().providerHls(v, src) || v.url;
+    // Chaine regroupee lue a la source : la premiere variante qui repond.
+    if (s.mode === 'none') return res.redirect(302, urlOf(await relay.pickWorking(r, src, s.mode, urlOf)));
+    return relay.serveChannelPlaylist(req, res, rs, r, src, `/livetv/sessions/${s.id}/${s.consumer}`, urlOf);
   }
   // Flux MPEG-TS sans version HLS : reconditionne en HLS par FFmpeg, sans conversion.
   let h = s.hlsId && hls.get(s.hlsId);

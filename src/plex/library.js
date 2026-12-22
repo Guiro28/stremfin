@@ -612,6 +612,9 @@ async function searchHubs(req) {
 
 // ---- Routes ----------------------------------------------------------------------------------
 
+// Temps maximal d'une fiche (/library/metadata/N) : sous les 10 s des apps Plex.
+const FICHE_BUDGET = 8000;
+
 function routes(app) {
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
   const notFound = (res) => res.status(404).end();
@@ -812,6 +815,11 @@ function routes(app) {
 
   // Fiche d'un element.
   app.get('/library/metadata/:n', wrap(async (req, res) => {
+    // Les apps Plex (Android TV) abandonnent une fiche au bout de 10 s ("Quelque chose s'est mal
+    // passe") : les etapes lentes (sources des addons, pistes du fichier) s'arretent a temps et
+    // continuent en arriere-plan pour la fiche suivante.
+    const deadline = Date.now() + FICHE_BUDGET;
+    const left = (keep = 0) => Math.max(0, deadline - Date.now() - keep);
     const uuid = keys.uuidOf(req.params.n);
     const p = req.profile;
     // Collection (rangee, dossier, saga) : sa fiche de collection.
@@ -822,7 +830,7 @@ function routes(app) {
     const entry = ids.get(uuid);
     if (d.Type === 'Series') await jlib.withSeriesCounts(p, [d]);
     const playable = d.Type === 'Movie' || d.Type === 'Episode';
-    const sources = playable ? await playback.versionSources(p, d.Id) : undefined;
+    const sources = playable ? await playback.versionSources(p, d.Id, left(2500)) : undefined;
     // Ordre des versions retenu : l'app designe ensuite la sienne par son rang (mediaIndex).
     if (sources) require('./playback').rememberVersions(p, d.Id, sources);
     const m = toMeta(d, { full: true, section: sectionOf(p, entry), sources });
@@ -838,7 +846,7 @@ function routes(app) {
     }
     if (playable) {
       const pb = require('./playback');
-      const [markers] = await Promise.all([pb.markersOf(d.Id).catch(() => []), m.Media?.length ? pb.fillStreams(p, d, m.Media, sources).catch(() => {}) : null]);
+      const [markers] = await Promise.all([pb.markersOf(d.Id, Math.min(1500, left(500))).catch(() => []), m.Media?.length ? pb.fillStreams(p, d, m.Media, sources, left(500)).catch(() => {}) : null]);
       if (markers.length) m.Marker = markers;
       // Chapitres du fichier (apres fillStreams, qui lit les pistes de la version par defaut).
       const chapters = await pb.chaptersOf(p, d.Id, Math.round((d.RunTimeTicks || 0) / 1e4));

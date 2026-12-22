@@ -21,6 +21,9 @@ const ICONS = {
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  up: '<path d="m6 15 6-6 6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
@@ -156,7 +159,7 @@ async function busy(btn, fn, okMsg) {
 
 // ---- Fenetres modales -----------------------------------------------------------------------
 
-function modal({ title, lead = '', body = '', okLabel = t('Valider'), okClass = 'primary', cancelLabel = t('Annuler'), onOk, wide = false }) {
+function modal({ title, lead = '', body = '', okLabel = t('Valider'), okClass = 'primary', cancelLabel = t('Annuler'), onOk, wide = false, sticky = false }) {
   return new Promise((resolve) => {
     const bd = document.createElement('div');
     bd.className = 'backdrop';
@@ -171,9 +174,10 @@ function modal({ title, lead = '', body = '', okLabel = t('Valider'), okClass = 
       document.removeEventListener('keydown', onKey);
       resolve(v);
     };
-    const onKey = (e) => e.key === 'Escape' && close(null);
+    // sticky : une saisie longue ne se perd pas sur un clic a cote ou Echap.
+    const onKey = (e) => e.key === 'Escape' && !sticky && close(null);
     document.addEventListener('keydown', onKey);
-    bd.addEventListener('mousedown', (e) => e.target === bd && close(null));
+    bd.addEventListener('mousedown', (e) => e.target === bd && !sticky && close(null));
     $('[data-close]', bd)?.addEventListener('click', () => close(null));
     const form = $('form', bd);
     form.addEventListener('submit', async (e) => {
@@ -205,7 +209,7 @@ function sortable(list, onChange) {
     item.classList.add('dragging');
     // Suivi sur toute la fenetre : le pointeur peut quitter la poignee pendant le glisser.
     const move = (ev) => {
-      const others = $$('.item:not(.dragging)', list);
+      const others = $$('.item:not(.dragging)', list).filter((o) => o.offsetParent !== null);
       const next = others.find((o) => {
         const r = o.getBoundingClientRect();
         return ev.clientY < r.top + r.height / 2;
@@ -289,6 +293,7 @@ function navFor() {
 
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (parts[0] === 'setup') return { page: 'setup', parts };
   if (state.role !== 'admin') return parts[0] === 'stats' ? { page: 'stats', parts } : { page: 'me', parts: parts[0] === 'me' ? ['me', (parts[1] || 'login').split('?')[0], ...parts.slice(2)] : ['me', 'login'] };
   if (!parts.length) return { page: 'dashboard', parts: [] };
   if (parts[0] === 'settings') return { page: `settings/${parts[1] || 'server'}`, parts };
@@ -323,7 +328,9 @@ async function render() {
   if (!state.authed) return renderAuth();
   if (!$('.shell')) renderShell();
   const r = route();
-  const here = r.page === 'me' ? `me/${r.parts[1]}` : r.page;
+  const here = r.page === 'me' ? `me/${r.parts[1]}` : r.page === 'setup' ? 'profiles' : r.page;
+  // Configuration guidee d'un utilisateur : sans la barre laterale.
+  $('.shell').classList.toggle('focus', r.page === 'setup' && state.role !== 'admin');
   $$('.nav-item[data-nav]').forEach((a) => a.classList.toggle('active', here === a.dataset.nav || here.startsWith(a.dataset.nav + '/')));
   $('.shell').classList.remove('menu-open');
   updateCrumb();
@@ -421,7 +428,7 @@ function updateCrumb() {
   const path = location.hash.replace(/^#\/?/, '') || (state.role === 'admin' ? 'dashboard' : 'me/login');
   const items = navFor().flatMap((g) => g.items);
   const hit = items.filter((i) => path === i.id || path.startsWith(i.id + '/')).sort((a, b) => b.id.length - a.id.length)[0];
-  el.textContent = hit ? t(hit.label) : '';
+  el.textContent = path.startsWith('setup') ? t('Configuration guidée') : hit ? t(hit.label) : '';
 }
 
 // Version en bas de la barre laterale, avec le lien vers le commit (comme Nuvio Manager).
@@ -597,14 +604,13 @@ PAGES.profiles = async (main, parts) => {
       <button class="card profile-card new" id="newProfile2">${icon('plus')}<span>${t('Ajouter un profil')}</span></button>
     </div>
     <div id="invitesWrap" style="margin-top:16px"></div>`;
-  $('#newProfile').onclick = newProfileDialog;
-  $('#newProfile2').onclick = newProfileDialog;
+  $('#newProfile').onclick = $('#newProfile2').onclick = () => go('#/setup/new');
   drawInvites();
 };
 
 // ---- Liens d'invitation (page Profils) ---------------------------------------------------------
-// La personne cree elle-meme son profil Stremfin (apps Jellyfin, Emby et Plex), puis lie son
-// compte Plex si les apps Plex sont actives.
+// La personne cree elle-meme son profil Stremfin (apps Jellyfin, Emby et Plex), puis suit la
+// configuration guidee (wizard.js) avec ce que l'admin lui propose.
 
 const INVITE_STATES = { pending: ['', 'En attente'], used: ['ok', 'Utilisé'], expired: ['warn', 'Expiré'] };
 
@@ -633,25 +639,56 @@ function invitesCard(list, fresh) {
         <div class="control"><button class="btn primary" type="button" id="inviteCopy">${t('Copier')}</button></div></div>`
     : '';
   return `<div class="card" id="invites">
-    <div class="card-head"><div><h2>${t('Invitations')}</h2><p>${t('Un lien à usage unique : la personne crée elle-même son profil Stremfin, pour les apps Jellyfin, Emby et Plex. Si les apps Plex sont actives, elle lie aussi son compte Plex, qui rejoint ton foyer Plex.')}</p></div>
+    <div class="card-head"><div><h2>${t('Invitations')}</h2><p>${t('Un lien à usage unique : la personne crée elle-même son profil Stremfin, pour les apps Jellyfin, Emby et Plex, puis le règle étape par étape : avatar, langues, addons, collections, TV en direct et comptes liés (dont Plex, qui rejoint ton foyer Plex).')}</p></div>
       <button class="btn primary" type="button" id="inviteNew">${icon('plus')}${t('Créer un lien')}</button></div>
     ${freshBox}
     ${rows || `<p class="small muted">${t('Aucune invitation.')}</p>`}
   </div>`;
 }
 
-function inviteDialog() {
+/** Listes a proposer dans une invitation : addons, collections et sources du serveur. */
+const OFFERS = [
+  ['addons', 'Addons', 'Addons du serveur, avec leur compte (debrid…). Leur adresse n’est pas montrée dans son espace.'],
+  ['collections', 'Collections', ''],
+  ['iptv', 'TV en direct', 'Les connexions simultanées du compte sont partagées.']
+];
+
+async function inviteDialog() {
   const profiles = (state.profiles || []).filter((p) => !p.disabled);
-  return modal({
+  const [lib, cols, tv] = await Promise.all([api('GET', '/library'), api('GET', '/collections'), api('GET', '/iptv')]);
+  const items = {
+    addons: lib.addons.map((a) => [a.id, a.name]),
+    collections: cols.filter((c) => !c.owner).map((c) => [c.id, c.title]),
+    iptv: tv.sources.filter((s) => !s.private).map((s) => [s.id, s.name])
+  };
+  // Collections proposees d'office ; addons et TV engagent un compte : a choisir.
+  const offers = OFFERS.filter(([k]) => items[k].length)
+    .map(([k, label, help]) => `<div class="field"><label>${t(label)}</label><div class="chips" data-offer="${k}">${items[k].map(([id, name]) => `<button type="button" class="chip ${k === 'collections' ? 'on' : ''}" data-id="${esc(id)}" aria-pressed="${k === 'collections'}">${esc(name)}</button>`).join('')}</div>${help ? `<span class="help">${t(help)}</span>` : ''}</div>`)
+    .join('');
+  const done = modal({
     title: t('Nouveau lien d’invitation'),
     body: `<div class="stack"><div class="field"><label>${t('Profil modèle')}</label>
         <select name="template"><option value="">${t('Profil par défaut (Mes médias TMDB, sagas)')}</option>${profiles.map((p) => `<option value="${esc(p.id)}">${t('Copie de {name} (addons, bibliothèques, accueil, préférences)', { name: esc(p.name) })}</option>`).join('')}</select></div>
       <div class="field"><label>${t('Validité')}</label>
         <select name="days"><option value="1">${t('1 jour')}</option><option value="7" selected>${t('7 jours')}</option><option value="30">${t('30 jours')}</option></select></div>
-      <div class="field"><label>${t('Note (facultatif)')}</label><input name="note" type="text" maxlength="60" placeholder="${esc(t('Pour Julie'))}"></div></div>`,
+      <div class="field"><label>${t('Note (facultatif)')}</label><input name="note" type="text" maxlength="60" placeholder="${esc(t('Pour Julie'))}"></div>
+      ${offers ? `<div class="divider" style="margin:4px 0"></div><div><b>${t('Proposés pendant sa configuration')}</b><p class="small muted">${t('Après avoir choisi son mot de passe, la personne règle son profil étape par étape. Elle coche ce qu’elle veut parmi ces éléments, et peut ajouter les siens. Ce que contient le profil modèle est déjà coché.')}</p></div>${offers}` : ''}</div>`,
+    wide: true,
     okLabel: t('Créer'),
-    onOk: (f) => api('POST', '/invites', { template: f.template.value || null, days: Number(f.days.value), note: f.note.value })
+    onOk: (f) =>
+      api('POST', '/invites', {
+        template: f.template.value || null,
+        days: Number(f.days.value),
+        note: f.note.value,
+        offers: Object.fromEntries($$('[data-offer]', f).map((box) => [box.dataset.offer, $$('.chip.on', box).map((x) => x.dataset.id)]))
+      })
   });
+  for (const box of $$('.backdrop [data-offer]'))
+    box.onclick = (e) => {
+      const chip = e.target.closest('.chip');
+      if (chip) chip.setAttribute('aria-pressed', chip.classList.toggle('on'));
+    };
+  return done;
 }
 
 async function drawInvites(list, fresh) {
@@ -685,35 +722,13 @@ async function drawInvites(list, fresh) {
   }
 }
 
-async function newProfileDialog() {
-  const others = state.profiles.length ? state.profiles : await api('GET', '/profiles');
-  const p = await modal({
-    title: t('Nouveau profil'),
-    lead: t("L'utilisateur se connectera aux apps et à son espace avec ce nom et ce mot de passe."),
-    okLabel: t('Créer'),
-    body: `<div class="stack">
-      <div class="field"><label>${t("Nom d'utilisateur")}</label><input name="name" type="text" maxlength="40" required></div>
-      <div class="field"><label>${t('Mot de passe')}</label><input name="password" type="password" autocomplete="new-password" required><span class="help">${t('8 caractères minimum.')}</span></div>
-      <div class="field"><label>${t('Partir de')}</label><select name="from"><option value="">${t('Profil par défaut (Mes médias TMDB, sagas)')}</option>
-        ${others.map((o) => `<option value="${o.id}">${t('Copie de {name} (addons, bibliothèques, accueil, préférences)', { name: esc(o.name) })}</option>`).join('')}</select></div>
-    </div>`,
-    onOk: async (f) => {
-      const body = { name: f.name.value.trim(), password: f.password.value };
-      return f.from.value ? api('POST', `/profiles/${f.from.value}/duplicate`, body) : api('POST', '/profiles', body);
-    }
-  });
-  if (p) {
-    toast(t('Profil « {name} » créé', { name: p.name }));
-    go(`#/profiles/${p.id}`);
-  }
-}
-
 // Fiche d'un profil (admin) ou "Mon compte" (utilisateur)
 const PROFILE_TABS = [
   { id: 'login', label: 'Connexion', icon: 'key' },
   { id: 'prefs', label: 'Préférences', icon: 'sliders' },
   { id: 'home', label: 'Accueil', icon: 'dashboard' },
   { id: 'addons', label: 'Addons', icon: 'puzzle' },
+  { id: 'collections', label: 'Collections', icon: 'layers' },
   { id: 'libraries', label: 'Bibliothèques', icon: 'layers' },
   { id: 'iptv', label: 'TV en direct', icon: 'tv' },
   { id: 'tracking', label: 'Source de suivi', icon: 'refresh' },
@@ -731,7 +746,7 @@ async function profilePage(main, id, tab, self) {
   const p = (state.profile = await api('GET', `/profiles/${id}`));
   p.self = self;
   const base = self ? '#/me/' : `#/profiles/${p.id}/`;
-  const counts = { addons: p.addons.length, libraries: p.librariesCount, iptv: (p.iptv || []).length, downloads: p.downloadsCount, devices: p.devices.length };
+  const counts = { addons: p.addons.length, collections: p.collectionsCount, libraries: p.librariesCount, iptv: (p.iptv || []).length, downloads: p.downloadsCount, devices: p.devices.length };
   main.innerHTML = `${self ? '' : `<div class="row" style="margin-bottom:14px"><a class="btn ghost sm" href="#/profiles">${t('← Profils')}</a></div>`}
     <div class="profile-hero">
       <button class="avatar-edit" id="avatarBtn" title="${esc(t("Changer l'avatar"))}" aria-label="${esc(t("Changer l'avatar"))}">${avatar(p, 'l')}<span class="overlay">${icon('camera')}</span></button>
@@ -742,9 +757,11 @@ async function profilePage(main, id, tab, self) {
         <p class="muted" style="margin-top:4px">${t('Créé {created} · dernière activité {last} · {n} titre(s) en cours ou vus', { created: ago(p.createdAt), last: ago(p.lastSeen), n: p.watchedCount })}</p></div>
       <div class="row">
         ${p.avatarUrl ? `<button class="btn sm" id="avatarDel">${icon('trash')}${t("Retirer l'avatar")}</button>` : ''}
+        ${self && p.setup ? '' : `<a class="btn sm" href="#/setup/${self ? 'me' : p.id}/avatar">${icon('sliders')}${t('Configuration guidée')}</a>`}
         ${self ? '' : `<button class="btn sm" id="dupProfile">${icon('copy')}${t('Dupliquer')}</button><button class="btn sm danger" id="delProfile">${icon('trash')}${t('Supprimer')}</button>`}
       </div>
     </div>
+    ${p.setup ? `<div class="card wiz-warn">${icon('sliders')}<div><b>${t('Configuration à terminer')}</b><p class="small">${self ? t('Choisis tes addons, tes collections et tes chaînes, étape par étape.') : t('Cette personne n’a pas encore terminé sa configuration.')}</p></div>${self ? `<a class="btn sm primary" href="#/setup/me/avatar">${t('Continuer')}</a>` : ''}</div>` : ''}
     <nav class="tabs">${PROFILE_TABS.map((x) => `<a class="tab ${x.id === tab ? 'active' : ''}" href="${base}${x.id}">${icon(x.icon)}${esc(t(x.label))}${counts[x.id] !== undefined ? `<span class="count">${counts[x.id]}</span>` : ''}</a>`).join('')}</nav>
     <div id="tab"></div>`;
 
@@ -778,24 +795,12 @@ async function profilePage(main, id, tab, self) {
     };
   }
   const tabIptv = (el, prof) => window.StremfinIptv.profileTab(el, prof, state.subparts || []);
-  const tabs = { login: tabLogin, prefs: tabPrefs, home: tabHome, addons: tabAddons, libraries: tabLibraries, iptv: tabIptv, tracking: tabTracking, downloads: tabDownloads, devices: tabDevices };
+  const tabs = { login: tabLogin, prefs: tabPrefs, home: tabHome, addons: tabAddons, collections: window.StremfinWizard.collectionsTab, libraries: tabLibraries, iptv: tabIptv, tracking: tabTracking, downloads: tabDownloads, devices: tabDevices };
   (tabs[tab] || tabLogin)($('#tab'), p);
 }
 
-/**
- * Fenetre d'avatar (reprise de Nuvio Manager) : galerie des avatars Xperience par categorie, avec
- * recherche, ou image envoyee depuis l'appareil.
- */
-function avatarDialog(p) {
-  const done = modal({
-    title: t("Changer l'avatar"),
-    wide: true,
-    okLabel: '',
-    cancelLabel: t('Fermer'),
-    body: `<div class="avatar-dialog">
-      <div class="avatar-upload">${avatar(p, 'l')}<div class="grow"><b>${esc(p.name)}</b><p class="small muted">${t("Choisis un avatar Xperience ou envoie ta propre image (PNG, JPEG, WebP ou GIF, 3 Mo max.).")}</p></div>
-        <div class="row"><button type="button" class="btn sm" id="avatarUpload">${icon('upload')}${t('Envoyer une image')}</button>${p.avatarUrl ? `<button type="button" class="btn sm danger" id="avatarRemove">${icon('trash')}${t("Retirer l'avatar")}</button>` : ''}</div></div>
-      <div class="xperience-avatar-heading">
+/** Galerie des avatars Xperience : fenetre d'avatar et configuration guidee. */
+const avatarGalleryHtml = () => `<div class="xperience-avatar-heading">
         <h3>${t('Avatars personnalisés Xperience')}</h3>
         <p class="avatar-source-note">${t('Source des images : {link}. Les fichiers restent hébergés par Xperience.', { link: `<a href="https://xperience-app.com/avatars" target="_blank" rel="noopener noreferrer">${esc(t('galerie Xperience ↗'))}</a>` })}</p>
       </div>
@@ -804,19 +809,14 @@ function avatarDialog(p) {
         <div class="field"><label>${t('Rechercher')}</label><input id="xpSearch" type="search" placeholder="${esc(t('Nom d’un avatar…'))}" disabled></div>
       </div>
       <p id="xpCount" class="small muted">${t('Chargement du catalogue Xperience…')}</p>
-      <div id="xpGallery" class="avatar-gallery xperience-avatar-gallery"></div>
-    </div>`
-  });
-  const root = [...document.querySelectorAll('.backdrop')].pop();
+      <div id="xpGallery" class="avatar-gallery xperience-avatar-gallery"></div>`;
+
+/** after(profil) : appele quand un avatar est choisi. */
+function bindAvatarGallery(root, p, after) {
   const category = $('#xpCategory', root);
   const search = $('#xpSearch', root);
   const gallery = $('#xpGallery', root);
   const count = $('#xpCount', root);
-  $('#avatarUpload', root).onclick = () => $('#avatarFile').click();
-  if ($('#avatarRemove', root)) $('#avatarRemove', root).onclick = async () => {
-    $('[data-close]', root).click();
-    if (await busy(null, () => api('DELETE', `/profiles/${p.id}/avatar`), t('Avatar retiré'))) render();
-  };
   let list = [];
   const avatarName = (a) => a.name.replace(/[-_]+/g, ' ').replace(/\bprofile avatar\b/gi, '').replace(/\s+/g, ' ').trim() || a.name;
   const show = () => {
@@ -836,9 +836,8 @@ function avatarDialog(p) {
     b.classList.add('selected');
     const r = await busy(null, () => api('POST', `/profiles/${p.id}/avatar/xperience`, { url: b.dataset.xp }), t('Avatar mis à jour'));
     gallery.classList.remove('saving');
-    if (!r) return b.classList.remove('selected');
-    $('[data-close]', root).click();
-    render();
+    b.classList.remove('selected');
+    if (r) after(r);
   };
   api('GET', '/xperience-avatars')
     .then((r) => {
@@ -857,6 +856,34 @@ function avatarDialog(p) {
     .catch((err) => {
       if (root.isConnected) count.textContent = t('Catalogue Xperience indisponible : {error}', { error: err.message });
     });
+}
+
+/**
+ * Fenetre d'avatar (reprise de Nuvio Manager) : galerie des avatars Xperience par categorie, avec
+ * recherche, ou image envoyee depuis l'appareil.
+ */
+function avatarDialog(p) {
+  const done = modal({
+    title: t("Changer l'avatar"),
+    wide: true,
+    okLabel: '',
+    cancelLabel: t('Fermer'),
+    body: `<div class="avatar-dialog">
+      <div class="avatar-upload">${avatar(p, 'l')}<div class="grow"><b>${esc(p.name)}</b><p class="small muted">${t("Choisis un avatar Xperience ou envoie ta propre image (PNG, JPEG, WebP ou GIF, 3 Mo max.).")}</p></div>
+        <div class="row"><button type="button" class="btn sm" id="avatarUpload">${icon('upload')}${t('Envoyer une image')}</button>${p.avatarUrl ? `<button type="button" class="btn sm danger" id="avatarRemove">${icon('trash')}${t("Retirer l'avatar")}</button>` : ''}</div></div>
+      ${avatarGalleryHtml()}
+    </div>`
+  });
+  const root = [...document.querySelectorAll('.backdrop')].pop();
+  $('#avatarUpload', root).onclick = () => $('#avatarFile').click();
+  if ($('#avatarRemove', root)) $('#avatarRemove', root).onclick = async () => {
+    $('[data-close]', root).click();
+    if (await busy(null, () => api('DELETE', `/profiles/${p.id}/avatar`), t('Avatar retiré'))) render();
+  };
+  bindAvatarGallery(root, p, () => {
+    $('[data-close]', root).click();
+    render();
+  });
   return done;
 }
 
@@ -1554,7 +1581,7 @@ async function transcodeCard(el) {
         <div class="control"><input name="sessions" type="number" min="1" max="10" step="1" value="${s.transcodeMaxSessions}" style="width:90px"></div></div>
       <div class="setting"><div class="text"><b>${t('Débit maximal de l’image convertie')}</b><span>${t('L’image convertie est en 1080p au plus.')}</span></div>
         <div class="control"><div class="row"><input name="bitrate" type="number" min="1" max="100" step="1" value="${s.transcodeMaxBitrate}" style="width:90px"><span class="muted">Mbit/s</span></div></div></div>
-      <div class="setting"><div class="text"><b>${t('Chemin de FFmpeg')}</b><span>${t('Vide : FFMPEG_PATH, puis le PATH (FFmpeg est inclus dans l’image Docker).')}</span></div>
+      <div class="setting"><div class="text"><b>${t('Chemin de FFmpeg')}</b><span>${t('Vide : FFMPEG_PATH, puis le dossier ffmpeg/bin de Stremfin, puis le PATH (FFmpeg est inclus dans l’image Docker).')}</span></div>
         <div class="control wide"><input name="path" type="text" value="${esc(s.ffmpegPath || '')}" placeholder="/usr/bin/ffmpeg"></div></div>
       <div class="row end" style="margin-top:8px"><button type="button" class="btn ghost" id="tDetect">${icon('refresh')}${t('Détecter à nouveau')}</button><button class="btn primary" type="submit">${t('Enregistrer')}</button></div>
     </form>
@@ -1860,35 +1887,39 @@ const SOURCE_LABEL = { addon: 'Addon', tmdb: 'TMDB', trakt: 'Trakt' };
 
 PAGES.collections = async (main) => {
   const [list, profiles] = await Promise.all([api('GET', '/collections'), api('GET', '/profiles')]);
-  // Origine d'une collection : adresse du .json (relue), fichier, ou ancien import Nuvio.
-  const origin = (o) => (o.kind === 'url' ? t('Adresse : {host}', { host: esc(o.host) }) : o.kind === 'file' ? t('Fichier .json') : t('Importée de Nuvio'));
+  // Origine d'une collection : fournie avec Stremfin, creee dans l'admin, ou .json (avec le site s'il est relu a une adresse).
+  const origin = (o) => (o.kind === 'stremfin' ? t('Collection Stremfin') : o.kind === 'manual' ? t('Collection perso') : `${t('Collection Stremio')}${o.kind === 'url' ? ` · ${esc(o.host)}` : ''}`);
   const chips = (on, attrs = '') =>
     profiles.map((p) => `<button type="button" class="chip ${on(p) ? 'on' : ''}" data-p="${esc(p.id)}" aria-pressed="${on(p)}" ${attrs}>${esc(p.name)}</button>`).join('');
   // Dossier : image modifiable ; sous-dossiers (un par source) seulement s'il a plusieurs sources.
-  const folderBlock = (c, f) => `<div class="col-folder"><div class="row"><b>${esc(f.title)}</b><span class="badge">${t(SHAPE_LABEL[f.shape] || f.shape)}</span>${f.image ? `<span class="badge accent">${t('image perso')}</span>` : ''}<span class="grow"></span><button type="button" class="btn ghost icon-only sm" data-img="${esc(f.id)}" data-col="${esc(c.id)}" title="${esc(t('Changer l\'image'))}" aria-label="${esc(t('Changer l\'image'))}">${icon('camera')}</button></div>
-    <ul>${f.sources.map((src) => `<li>${f.subfolders ? `<button type="button" class="btn ghost icon-only sm" data-img="${esc(`${f.id}:${src.index}`)}" data-col="${esc(c.id)}" title="${esc(t('Changer l\'image'))}" aria-label="${esc(t('Changer l\'image'))}">${icon('camera')}</button>` : ''}<span class="badge ${src.broken || src.needsKey ? 'warn' : ''}">${esc(SOURCE_LABEL[src.provider] || src.provider)}</span><span>${esc(src.label)}</span>${src.type ? `<span class="small faint">${esc(typeLabel(src.type))}</span>` : ''}${src.needsKey ? `<span class="small faint">${t("application Trakt à configurer (Réglages → Suivi)")}</span>` : ''}${src.broken ? `<span class="small faint">${t('addon introuvable')}</span>` : ''}${src.image ? `<span class="badge accent">${t('image perso')}</span>` : ''}</li>`).join('') || `<li class="faint">${t('Aucune source')}</li>`}</ul></div>`;
+  // Miniature cliquable (image vue dans les apps) : un clic ouvre le choix de l'image.
+  const thumb = (c, target, name) =>
+    `<button type="button" class="col-mini" data-img="${esc(target)}" data-col="${esc(c.id)}" title="${esc(t('Changer l\'image'))}" aria-label="${esc(`${t('Changer l\'image')} : ${name}`)}">${icon('camera')}<img src="/stremfin/api/collections/${encodeURIComponent(c.id)}/thumb?target=${encodeURIComponent(target)}&v=${esc(c.rev)}-${state.thumbs || 0}" alt="" loading="lazy"></button>`;
+  const sourceRow = (src) => `<li><span class="badge ${src.broken || src.needsKey ? 'warn' : ''}">${esc(SOURCE_LABEL[src.provider] || src.provider)}</span><span>${esc(src.label)}</span>${src.type ? `<span class="small faint">${esc(typeLabel(src.type))}</span>` : ''}${src.needsKey ? `<span class="small faint">${src.provider === 'tmdb' ? t('clé TMDB à ajouter (Réglages → Métadonnées)') : t("application Trakt à configurer (Réglages → Suivi)")}</span>` : ''}${src.broken ? `<span class="small faint">${t('addon introuvable')}</span>` : ''}</li>`;
+  const folderBlock = (c, f) => `<div class="col-folder"><div class="row">${thumb(c, f.id, f.title)}<b>${esc(f.title)}</b><span class="badge">${t(SHAPE_LABEL[f.shape] || f.shape)}</span>${f.image ? `<span class="badge accent">${t('image perso')}</span>` : ''}</div>
+    <ul>${f.sources.map((src) => sourceRow(src)).join('') || `<li class="faint">${t('Aucune source')}</li>`}</ul></div>`;
   const item = (c) => {
     const sources = c.folders.reduce((n, f) => n + f.sources.length, 0);
     return `<div class="item col-item" data-id="${esc(c.id)}">
-      <div class="col-thumb">${c.backdrop ? `<img src="${esc(c.backdrop)}" alt="" loading="lazy">` : icon('layers')}</div>
+      <div class="col-thumb">${c.backdrop ? `<img src="${esc(c.backdrop)}" alt="" loading="lazy">` : c.origin.kind === 'manual' ? `${icon('layers')}<img src="/stremfin/api/collections/${encodeURIComponent(c.id)}/thumb?target=&v=${esc(c.rev)}" alt="" loading="lazy">` : icon('layers')}</div>
       <div class="body">
-        <div class="title">${esc(c.title)}${c.pinned ? `<span class="badge accent">${t('Épinglée')}</span>` : ''}${c.missing ? `<span class="badge warn">${t('Absente du .json')}</span>` : ''}</div>
+        <div class="title">${esc(c.title)}${c.pinned ? `<span class="badge accent">${t('Épinglée')}</span>` : ''}${c.missing ? `<span class="badge warn">${t('Absente du .json')}</span>` : ''}${c.owner ? `<span class="badge accent">${esc(t('Privée · {name}', { name: c.ownerName }))}</span>` : ''}</div>
         <div class="meta"><span>${origin(c.origin)}</span><span>·</span><span>${t('{n} dossier(s)', { n: c.folders.length })}</span><span>·</span><span>${t('{n} source(s)', { n: sources })}</span><span>·</span><span>${t('mise à jour {ago}', { ago: ago(c.updatedAt) })}</span></div>
-        <div class="row col-for"><span class="small faint">${t('Visible pour :')}</span><div class="chips" data-for="${esc(c.id)}">${chips((p) => c.profiles.includes(p.id))}</div></div>
+        ${c.owner ? '' : `<div class="row col-for"><span class="small faint">${t('Visible pour :')}</span><div class="chips" data-for="${esc(c.id)}">${chips((p) => c.profiles.includes(p.id))}</div></div>`}
         <details class="col-detail"><summary>${t('Dossiers et sources')}</summary>${c.folders.map((f) => folderBlock(c, f)).join('')}</details>
       </div>
-      <div class="actions"><button class="btn ghost icon-only" data-img="" data-col="${esc(c.id)}" title="${esc(t('Image de la tuile'))}" aria-label="${esc(t('Image de la tuile'))}">${icon('camera')}</button><button class="btn ghost icon-only" data-rm="${esc(c.id)}" title="${esc(t('Retirer'))}" aria-label="${esc(t('Retirer'))}">${icon('trash')}</button></div>
+      <div class="actions">${c.origin.kind === 'manual' ? `<button class="btn ghost icon-only" data-edit="${esc(c.id)}" title="${esc(t('Modifier'))}" aria-label="${esc(t('Modifier'))}">${icon('pencil')}</button>` : ''}<button class="btn ghost icon-only" data-img="" data-col="${esc(c.id)}" title="${esc(t('Image de la tuile'))}" aria-label="${esc(t('Image de la tuile'))}">${icon('camera')}</button><button class="btn ghost icon-only" data-rm="${esc(c.id)}" title="${esc(t('Retirer'))}" aria-label="${esc(t('Retirer'))}">${icon('trash')}</button></div>
     </div>`;
   };
 
   main.innerHTML = `${head(
     t('Collections'),
-    t('Collections au format Nuvio / Xperience (fichier .json) : chacune donne une ou deux bibliothèques à thème dans les apps (films, séries), et ses dossiers des collections. Ajoute-les une fois ici, puis choisis les profils qui les voient.'),
-    `${list.some((c) => c.origin.kind === 'url') ? `<button class="btn" id="cRefresh">${icon('refresh')}${t('Mettre à jour')}</button>` : ''}<button class="btn primary" id="cAdd">${icon('plus')}${t('Ajouter des collections')}</button>`
+    t('Collections fournies par Stremfin, créées ici avec des listes TMDB, ou venues d’un fichier .json (Nuvio, Xperience). Chacune donne une ou deux bibliothèques à thème dans les apps (films, séries), et ses dossiers des collections. Ajoute-les une fois ici, puis choisis les profils qui les voient.'),
+    `${list.some((c) => c.origin.kind === 'url') ? `<button class="btn" id="cRefresh">${icon('refresh')}${t('Mettre à jour')}</button>` : ''}<button class="btn" id="cBuiltin">${icon('layers')}${t('Collections Stremfin')}</button><button class="btn" id="cAdd">${icon('upload')}${t('Ajouter un fichier .json')}</button><button class="btn primary" id="cNew">${icon('plus')}${t('Créer une collection')}</button>`
   )}
     <div class="card">
       <div class="card-head"><div><h2>${t('Bibliothèque de collections')}</h2><p>${t("Celles ajoutées par une adresse sont relues toutes les 6 h ; pour un fichier, renvoie-le pour les mettre à jour. Nom, ordre et rangées de leurs bibliothèques se règlent ensuite dans la page Bibliothèques.")}</p></div></div>
-      ${list.length ? `<div class="list" id="colList">${list.map(item).join('')}</div>` : `<div class="empty">${icon('layers')}<p>${t("Aucune collection pour l'instant : ajoute un fichier .json de collections.")}</p></div>`}
+      ${list.length ? `<div class="list" id="colList">${list.map(item).join('')}</div>` : `<div class="empty">${icon('layers')}<p>${t("Aucune collection pour l'instant : ajoute celles de Stremfin, crée la tienne avec des listes TMDB, ou envoie un fichier .json.")}</p></div>`}
     </div>`;
 
   $('#cRefresh') && ($('#cRefresh').onclick = async (e) => {
@@ -1899,8 +1930,14 @@ PAGES.collections = async (main) => {
     render();
   });
   $('#cAdd') && ($('#cAdd').onclick = () => addCollections(profiles));
+  $('#cNew').onclick = () => editCollection(profiles);
+  $('#cBuiltin').onclick = (e) => addBuiltinCollections(profiles, e.currentTarget);
 
+  // Sans image (liste vide, TMDB injoignable) : l'icone reste a la place.
+  $('#colList')?.addEventListener('error', (e) => e.target.tagName === 'IMG' && e.target.closest('.col-mini, .col-thumb') && e.target.remove(), true);
   $('#colList')?.addEventListener('click', async (e) => {
+    const ed = e.target.closest('[data-edit]');
+    if (ed) return editCollection(profiles, list.find((x) => x.id === ed.dataset.edit));
     const chip = e.target.closest('.chip');
     if (chip) {
       const box = chip.closest('[data-for]');
@@ -1916,7 +1953,7 @@ PAGES.collections = async (main) => {
     const rm = e.target.closest('[data-rm]');
     if (!rm) return;
     const c = list.find((x) => x.id === rm.dataset.rm);
-    if (await confirmDialog(t('Retirer « {name} » ?', { name: c.title }), t("Elle disparaît des profils qui l'utilisent. Rien n'est supprimé chez Nuvio."), t('Retirer'), true)) {
+    if (await confirmDialog(t('Retirer « {name} » ?', { name: c.title }), c.origin.kind === 'manual' ? t("Elle disparaît des profils qui l'utilisent, avec ses dossiers et leurs images. Il faudra la recréer pour la retrouver.") : t("Elle disparaît des profils qui l'utilisent. Rien n'est supprimé chez Nuvio."), t('Retirer'), true)) {
       if (await busy(null, () => api('DELETE', `/collections/${encodeURIComponent(c.id)}`), t('Collection retirée'))) render();
     }
   });
@@ -1928,13 +1965,14 @@ PAGES.collections = async (main) => {
  * ("dossier:n") : fichier, adresse, ou retour a l'image d'origine (Nuvio ou premier titre).
  */
 async function collectionImage(c, target) {
-  const [folderId, index] = target.split(':');
-  const folder = c.folders.find((f) => f.id === folderId);
-  const source = index !== undefined ? folder?.sources.find((x) => x.index === Number(index)) : null;
-  const name = source ? source.label : folder ? folder.title : c.title;
-  const custom = source ? source.image : folder ? folder.image : c.image;
-  const auto = source ? source.autoImage : folder ? folder.autoImage : c.autoImage;
-  const preview = custom || (source ? null : folder ? folder.nuvioImage : c.nuvioImage) || auto;
+  const refreshImages = () => {
+    state.thumbs = Date.now();
+    render();
+  };
+  const h = c.folders.find((f) => f.id === target) || c;
+  const name = h.title;
+  const custom = h.image;
+  const preview = custom || h.nuvioImage || h.autoImage;
   const url = `/collections/${encodeURIComponent(c.id)}/image?target=${encodeURIComponent(target)}`;
   const done = modal({
     title: t('Image de « {name} »', { name }),
@@ -1959,7 +1997,7 @@ async function collectionImage(c, target) {
     const gen = `/collections/${encodeURIComponent(c.id)}/image/generate?target=${encodeURIComponent(target)}`;
     if (await busy(e.currentTarget, () => api('POST', gen), t('Image générée'))) {
       close();
-      render();
+      refreshImages();
     }
   };
   $('#cImgUpload').onclick = () => $('#cImgFile').click();
@@ -1970,18 +2008,18 @@ async function collectionImage(c, target) {
     if (file.size > 3 * 1024 * 1024) return toast(t('Image trop lourde (3 Mo max.)'), true);
     if (await busy($('#cImgUpload'), () => api('PUT', url, file), t('Image enregistrée'))) {
       close();
-      render();
+      refreshImages();
     }
   };
   if ($('#cImgAuto')) $('#cImgAuto').onclick = async () => {
     if (await busy($('#cImgAuto'), () => api('DELETE', url), t("Image d'origine"))) {
       close();
-      render();
+      refreshImages();
     }
   };
   if (await done) {
     toast(t('Image enregistrée'));
-    render();
+    refreshImages();
   }
 }
 
@@ -2025,6 +2063,169 @@ async function pairNuvio(base) {
 }
 
 /** Ajout de collections : un .json (fichier ou adresse) et les addons qu'il cite, puis les profils. */
+// Nature d'un simple numero TMDB (une adresse la donne deja).
+const TMDB_KINDS = { LIST: 'Liste', COLLECTION: 'Saga', COMPANY: 'Studio', NETWORK: 'Chaîne ou plateforme', KEYWORD: 'Mot-clé', GENRE: 'Genre', PERSON: 'Personne' };
+
+/**
+ * Creation (c absent) ou modification d'une collection faite de listes TMDB. base : route des
+ * collections d'un profil (voir wizard.js) ; la reponse est alors renvoyee, sans choix des profils.
+ */
+async function editCollection(profiles, c = null, base = '') {
+  const model = {
+    title: c?.title || '',
+    folders: (c?.folders || []).map((f) => ({ id: f.id, title: f.title, lists: f.sources.map((s) => ({ from: `${f.id}:${s.index}`, title: s.title || s.label, type: s.type })) }))
+  };
+  if (!model.folders.length) model.folders.push({ title: '', lists: [] });
+  const listRow = (f, l, j) => `<div class="item col-list" data-key="${j}">${handleBtn(f.lists.length < 2)}
+      <input class="grow" data-list="${j}" value="${esc(l.title)}" maxlength="120" aria-label="${esc(t('Nom de la liste'))}">
+      <span class="small faint">${esc(typeLabel(l.type))}${l.total ? ` · ${esc(t('{n} titres', { n: Number(l.total).toLocaleString() }))}` : ''}</span>
+      <button type="button" class="btn ghost icon-only sm" data-act="rmList" data-j="${j}" title="${esc(t('Retirer'))}" aria-label="${esc(t('Retirer'))}">${icon('x')}</button></div>`;
+  const folder = (f, i) => `<div class="col-folder col-edit" data-i="${i}">
+      <div class="row"><input class="grow" data-folder value="${esc(f.title)}" maxlength="80" placeholder="${esc(t('Nom du dossier (Marvel, Studio Ghibli…)'))}" aria-label="${esc(t('Nom du dossier'))}">
+        <button type="button" class="btn ghost icon-only sm" data-act="up" title="${esc(t('Monter'))}" aria-label="${esc(t('Monter'))}" ${i ? '' : 'disabled'}>${icon('up')}</button>
+        <button type="button" class="btn ghost icon-only sm" data-act="down" title="${esc(t('Descendre'))}" aria-label="${esc(t('Descendre'))}" ${i < model.folders.length - 1 ? '' : 'disabled'}>${icon('down')}</button>
+        <button type="button" class="btn ghost icon-only sm" data-act="rmFolder" title="${esc(t('Retirer le dossier'))}" aria-label="${esc(t('Retirer le dossier'))}" ${model.folders.length > 1 ? '' : 'disabled'}>${icon('trash')}</button></div>
+      <div class="list col-lists">${f.lists.map((l, j) => listRow(f, l, j)).join('')}</div>
+      <div class="row col-add"><input class="grow" data-link placeholder="${esc(t('Adresse TMDB ou numéro'))}" aria-label="${esc(t('Adresse TMDB ou numéro'))}" spellcheck="false" autocomplete="off">
+        <select data-kind hidden aria-label="${esc(t('Ce numéro est'))}">${Object.entries(TMDB_KINDS).map(([k, v]) => `<option value="${k}">${esc(t(v))}</option>`).join('')}</select>
+        <button type="button" class="btn sm" data-act="add">${icon('plus')}${t('Ajouter')}</button></div></div>`;
+  const done = modal({
+    title: c ? t('Modifier « {name} »', { name: c.title }) : t('Créer une collection'),
+    lead: t('Une collection contient des dossiers, et chaque dossier une ou plusieurs listes TMDB. Colle l’adresse d’une page de themoviedb.org : liste, saga, studio, chaîne, mot-clé, genre, personne, ou recherche avec ses filtres. Un numéro seul marche aussi.'),
+    okLabel: c ? t('Enregistrer') : t('Créer'),
+    wide: true,
+    sticky: true,
+    body: `<div class="stack">
+      <div class="field"><label>${t('Nom de la collection')}</label><input name="title" value="${esc(model.title)}" maxlength="80" placeholder="${esc(t('Mes univers'))}"></div>
+      <div class="field"><label>${t('Dossiers')}</label><div id="edFolders"></div></div>
+      <div class="row"><button type="button" class="btn" id="edAdd">${icon('plus')}${t('Ajouter un dossier')}</button></div>
+      ${c || base ? '' : `<div class="field"><label>${t('Visibles pour')}</label><div class="chips" id="colFor">${profiles.map((p) => `<button type="button" class="chip on" data-p="${esc(p.id)}" aria-pressed="true">${esc(p.name)}</button>`).join('')}</div></div>`}
+    </div>`,
+    onOk: async (form) => {
+      model.title = form.title.value.trim();
+      if (!model.title) throw new Error(t('Donne un nom à la collection'));
+      if (model.folders.some((f) => !f.title.trim())) throw new Error(t('Donne un nom à chaque dossier'));
+      if ($$('[data-link]', form).some((x) => x.value.trim())) throw new Error(t('Une adresse n’est pas encore ajoutée : clique sur « Ajouter », ou efface-la'));
+      const body = { title: model.title, folders: model.folders.map((f) => ({ id: f.id, title: f.title, lists: f.lists.map((l) => ({ from: l.from, source: l.source, title: l.title })) })) };
+      if (c) return api('PUT', `${base || '/collections'}/${encodeURIComponent(c.id)}`, body);
+      if (base) return api('POST', base, body);
+      return api('POST', '/collections', { ...body, profiles: $$('#colFor .chip.on', form).map((x) => x.dataset.p) });
+    }
+  });
+  const box = $('#edFolders');
+  const draw = () => {
+    // Adresses en cours de saisie gardees quand la fenetre est redessinee.
+    const typed = new Map($$('.col-edit', box).map((el) => [el.folder, [$('[data-link]', el).value, $('[data-kind]', el).value]]));
+    box.innerHTML = model.folders.map(folder).join('');
+    $$('.col-edit', box).forEach((el, i) => {
+      el.folder = model.folders[i];
+      const [link, kind] = typed.get(el.folder) || [];
+      if (link) $('[data-link]', el).value = link;
+      if (kind) $('[data-kind]', el).value = kind;
+      $('[data-kind]', el).hidden = !/^\s*\d+\s*$/.test(link || '');
+      sortable($('.col-lists', el), (keys) => {
+        el.folder.lists = keys.map((k) => el.folder.lists[Number(k)]);
+        draw();
+      });
+    });
+  };
+  const add = async (el) => {
+    const f = el.folder;
+    const link = $('[data-link]', el);
+    const r = await busy($('[data-act=add]', el), () => api('POST', '/collections/tmdb', { input: link.value, kind: $('[data-kind]', el).value }));
+    if (!r || !box.isConnected) return;
+    for (const x of r.items) f.lists.push({ source: x.source, title: x.source.title, type: x.type, total: x.total });
+    if (!f.title.trim() && r.name) f.title = r.name;
+    link.value = '';
+    draw();
+    $$('[data-link]', box)[model.folders.indexOf(f)]?.focus();
+  };
+  box.addEventListener('input', (e) => {
+    const el = e.target.closest('.col-edit');
+    if (e.target.matches('[data-folder]')) el.folder.title = e.target.value;
+    else if (e.target.matches('[data-list]')) el.folder.lists[Number(e.target.dataset.list)].title = e.target.value;
+    else if (e.target.matches('[data-link]')) $('[data-kind]', el).hidden = !/^\s*\d+\s*$/.test(e.target.value);
+  });
+  box.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    if (e.target.matches('[data-link]') && e.target.value.trim()) add(e.target.closest('.col-edit'));
+  });
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const el = b.closest('.col-edit');
+    const i = model.folders.indexOf(el.folder);
+    const act = b.dataset.act;
+    if (act === 'add') return add(el);
+    if (act === 'rmList') el.folder.lists.splice(Number(b.dataset.j), 1);
+    if (act === 'rmFolder') model.folders.splice(i, 1);
+    if (act === 'up' || act === 'down') {
+      const to = i + (act === 'up' ? -1 : 1);
+      model.folders.splice(i, 1);
+      model.folders.splice(to, 0, el.folder);
+    }
+    draw();
+  });
+  box.addEventListener('error', (e) => e.target.tagName === 'IMG' && e.target.remove(), true);
+  $('#edAdd').onclick = () => {
+    model.folders.push({ title: '', lists: [] });
+    draw();
+    $$('[data-folder]', box).at(-1).focus();
+  };
+  if ($('#colFor')) $('#colFor').onclick = (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    chip.classList.toggle('on');
+    chip.setAttribute('aria-pressed', chip.classList.contains('on'));
+  };
+  draw();
+  const saved = await done;
+  if (saved) {
+    toast(c ? t('Collection modifiée') : t('Collection créée'));
+    if (!base) render();
+  }
+  return saved;
+}
+
+/** Collections fournies avec Stremfin (listes TMDB) : choix des collections et des profils. */
+async function addBuiltinCollections(profiles, button) {
+  const r = await busy(button, () => api('POST', '/collections/preview', { builtin: true }));
+  if (!r) return;
+  const done = modal({
+    title: t('Collections Stremfin'),
+    lead: t('Collections toutes prêtes, remplies par TMDB : aucun addon à installer. Les plateformes suivent le catalogue des États-Unis. Si tu as déjà la même collection venue d’Xperience, elle est remplacée sur place : images choisies, profils et ordre sont gardés.'),
+    okLabel: t('Ajouter'),
+    wide: true,
+    body: `<div class="stack">
+      <div class="list col-pick" id="colPick">${r.collections
+        .map((c) => `<label class="item"><input type="checkbox" value="${esc(c.rawId)}" ${c.builtin ? '' : 'checked'}>
+          <div class="col-thumb">${c.backdrop ? `<img src="${esc(c.backdrop)}" alt="" loading="lazy">` : icon('layers')}</div>
+          <div class="body"><div class="title">${esc(c.title)}${c.builtin ? `<span class="badge ok">${t('Déjà ajoutée')}</span>` : c.imported ? `<span class="badge warn">${t('Sera remplacée')}</span>` : ''}</div>
+          <div class="meta">${t('{n} dossier(s)', { n: c.folders })} · ${t('{n} source(s)', { n: c.sources })}</div></div></label>`)
+        .join('')}</div>
+      <div class="field"><label>${t('Visibles pour')}</label><div class="chips" id="colFor">${profiles.map((p) => `<button type="button" class="chip on" data-p="${esc(p.id)}" aria-pressed="true">${esc(p.name)}</button>`).join('')}</div>
+        <span class="help">${t('Profils Stremfin qui voient ces collections (modifiable ensuite).')}</span></div>
+    </div>`,
+    onOk: async (form) => {
+      const ids = $$('#colPick input:checked', form).map((x) => x.value);
+      if (!ids.length) throw new Error(t('Choisis au moins une collection'));
+      return api('POST', '/collections/import', { builtin: true, ids, profiles: $$('#colFor .chip.on', form).map((x) => x.dataset.p) });
+    }
+  });
+  $('#colFor').onclick = (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    chip.classList.toggle('on');
+    chip.setAttribute('aria-pressed', chip.classList.contains('on'));
+  };
+  const res = await done;
+  if (res) {
+    toast(t('{n} collection(s) ajoutée(s)', { n: res.added }));
+    render();
+  }
+}
+
 async function addCollections(profiles) {
   let mode = 'file';
   let json = null; // contenu du fichier choisi

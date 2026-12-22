@@ -3,6 +3,58 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
+## 0.3.3 — 2026-12-22
+
+### Ajouts
+- **Configuration guidée d'un profil**, à sa création dans l'admin comme par un lien d'invitation :
+  identifiants, avatar, langues et lecture, addons, collections, TV en direct, comptes liés (Plex,
+  Trakt, Simkl, Scrob, Nuvio), puis récapitulatif avec la connexion d'une app. Chaque choix est
+  enregistré tout de suite ; on peut passer une étape, finir plus tard, ou la relancer depuis la
+  fiche du profil.
+- **Invitations** : l'admin choisit les addons, collections et sources TV proposés à la personne
+  pendant sa configuration. Elle coche ce qu'elle veut et peut ajouter les siens.
+- **Onglet Collections** dans la fiche d'un profil et dans l'espace utilisateur. Un utilisateur peut
+  y créer ses propres collections TMDB (20 au plus), privées : seul son profil les voit.
+- **Collections Stremfin** : *Streaming*, *Kids* et *Genres* (47 dossiers, 218 listes) sont fournies
+  avec Stremfin et remplies directement par TMDB : un bouton dans la page *Collections*, une clé
+  TMDB, aucun addon. Plateformes d'après leur catalogue aux États-Unis. Remplacent sur place les
+  mêmes collections venues d'Xperience (images choisies, profils et ordre gardés). TMDB ne publiant
+  pas les Top 10 des plateformes, ces listes montrent les titres populaires du moment.
+- **Créer une collection** dans la page *Collections* : un nom, des dossiers, et dans chacun des
+  listes TMDB ajoutées par leur adresse (liste, saga, studio, chaîne, mot-clé, genre, personne,
+  recherche filtrée) ou leur numéro. Modifiable ensuite (noms, ordre, ajout, retrait).
+- **Page Collections** : l'image de chaque dossier s'affiche en miniature ; un clic la change.
+- **TV en direct : chaînes regroupées** (option de la source) : les qualités d'une même chaîne
+  (TF1 4K, FHD, HDR, HD, SD, H.265) n'en font qu'une, au nom nettoyé, qui démarre dans la qualité
+  choisie (FHD d'abord, ou toujours la meilleure) et passe d'elle-même à la suivante si le flux ne
+  vient pas ou se coupe, sans couper l'app. Mode avec ses propres groupes et pages dans l'admin
+  (qualités de chaque chaîne, association à la main, suggestions) ; la liste du fournisseur reste
+  enregistrée. Seules les chaînes du même pays et qui portent une qualité sont réunies.
+- **Recherche dans les guides** (association d'une chaîne à son guide) : chaque résultat indique
+  les guides qui proposent la chaîne, dans l'ordre de priorité, et celui d'où viendront ses
+  programmes (en vert ; en orange s'il n'en a aucun pour elle). Les guides suivants ont aussi leur
+  part de résultats (avant, le premier guide prenait toute la liste). Aussi dans la fenêtre
+  *Modifier* d'une chaîne, qui n'affichait pas le guide.
+- **Onglet Groupes d'une source IPTV** : filtre *Tous / Activés / Désactivés*, avec le nombre de
+  groupes de chaque état (chaînes TV, films, séries et groupes des chaînes regroupées).
+- **FFmpeg dans le dossier de Stremfin** : sans Docker, Stremfin utilise tout seul celui de
+  `ffmpeg/bin` (hors du dépôt), sans réglage ni variable `FFMPEG_PATH`.
+
+### Corrections
+- **Adresses des addons** : l'espace utilisateur recevait l'adresse complète des addons donnés par
+  l'admin, donc leur jeton. Elle est maintenant remplacée par un repère ; seuls les addons ajoutés
+  par l'utilisateur lui-même gardent la leur (et leur bouton de configuration).
+- **Page d'invitation** : le lien vers l'espace Stremfin menait à une page « Unauthorized ».
+- **Images des tuiles et des collections dans les apps Plex** : celles enregistrées sur Stremfin
+  n'étaient pas servies sur le port Plex.
+- **TMDB** : une requête refusée parce que trop rapprochée (HTTP 429) est refaite un peu plus tard.
+- **Page Groupes d'une source IPTV** : une erreur de script empêchait d'activer, de désactiver ou de
+  renommer un groupe depuis la liste.
+- **Fiches dans les apps Plex** : une fiche jamais ouverte pouvait dépasser 10 s (sources des addons
+  puis analyse des pistes du fichier) ; l'app Android TV abandonne alors (« Quelque chose s'est mal
+  passé », bouton Recommencer). La fiche répond maintenant en 8 s au plus : la recherche des sources
+  et l'analyse s'arrêtent à temps et continuent en arrière-plan pour l'ouverture suivante.
+
 ## 0.3.2 — 2026-12-20
 
 ### Ajouts

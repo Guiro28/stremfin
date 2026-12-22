@@ -239,9 +239,38 @@ function clearCollection(c, target) {
   if (target) delete c.images[target];
   config.save();
 }
+/** Oublie l'image generee d'une cible (contenu change, deplace ou retire). */
+function dropAuto(c, target) {
+  const a = c.autoImages?.[target];
+  if (!a) return;
+  if (a.file) dropFile(`${PREFIX}${a.file}`);
+  delete c.autoImages[target];
+}
+
+/**
+ * Dossiers ou listes d'une collection deplaces ou retires dans l'admin : leurs images les suivent.
+ * moves : Map ancienne cible -> nouvelle ("dossier:n"), ou null si elle n'existe plus.
+ */
+function moveTargets(c, moves) {
+  const kept = [];
+  for (const [from, to] of moves) {
+    dropAuto(c, from); // refaite au prochain affichage
+    const url = c.images?.[from]?.image;
+    if (!url) continue;
+    const f = url.startsWith(PREFIX) ? file(url.slice(PREFIX.length).split('?')[0]) : null;
+    if (to) kept.push({ to, url, buf: f && fs.readFileSync(f.file) });
+    clearCollection(c, from);
+  }
+  for (const k of kept) {
+    if (k.buf) saveCollectionFile(c, k.to, k.buf);
+    else if (!k.url.startsWith(PREFIX)) collectionHolder(c, k.to).image = k.url;
+  }
+}
+
 /** Toutes les images d'une collection (quand on la retire). */
 function clearCollectionAll(c) {
   for (const t of Object.keys(c.images || {})) clearCollection(c, t);
+  for (const t of Object.keys(c.autoImages || {})) dropAuto(c, t);
   clearCollection(c, '');
 }
 
@@ -257,4 +286,20 @@ function custom(profile, key) {
   return require('./layout').of(profile)?.catalogs?.[key]?.image || undefined;
 }
 
-module.exports = { storeFile, storeUrl, dropFile, saveFile, setUrl, clear, saveCollectionFile, setCollectionUrl, clearCollection, clearCollectionAll, file, custom, generate, autoImage, autoCollectionImage, generateCollection };
+/** Images publiques : tuiles envoyees depuis l'admin, et images des collections fournies avec Stremfin. */
+function routes(app) {
+  app.get('/stremfin/library/:file', (req, res) => {
+    const img = file(req.params.file);
+    if (!img) return res.status(404).end();
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.type(img.type).sendFile(img.file);
+  });
+  app.get('/stremfin/collections/:file', (req, res) => {
+    const f = require('./collections').builtinImage(req.params.file);
+    if (!f) return res.status(404).end();
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    res.sendFile(f);
+  });
+}
+
+module.exports = { routes, storeFile, storeUrl, dropFile, saveFile, setUrl, clear, moveTargets, dropAuto, saveCollectionFile, setCollectionUrl, clearCollection, clearCollectionAll, file, custom, generate, autoImage, autoCollectionImage, generateCollection };

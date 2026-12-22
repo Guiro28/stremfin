@@ -17,6 +17,7 @@ const pkg = require('../package.json');
 const backup = require('./backup');
 const nuvio = require('./nuvio');
 const collections = require('./collections');
+const setup = require('./setup');
 const libraries = require('./libraries');
 const layout = require('./layout');
 const home = require('./home');
@@ -86,12 +87,17 @@ router.put('/api/profiles/:id/avatar', express.raw({ type: () => true, limit: av
 router.put('/api/backups/upload', express.raw({ type: () => true, limit: '1gb' }));
 router.put('/api/no-source', express.raw({ type: () => true, limit: '51mb' }));
 router.put('/api/iptv/:id/groups/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
+router.put('/api/iptv/:id/merged/groups/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/downloads/:id/banner', express.raw({ type: () => true, limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/collections/:id/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 // 8 Mo : fichiers .json de collections envoyes depuis l'interface.
 router.use('/api', express.json({ limit: '8mb' }));
 
 const adminOnly = adminAuth.requireAdmin;
+
+// Adresses d'addons (jetons) jamais envoyees aux utilisateurs.
+const addonMask = require('./addonMask');
+router.use('/api', addonMask.middleware);
 
 // Un utilisateur n'accede qu'a son propre profil.
 router.use('/api/profiles/:id', (req, res, next) => {
@@ -177,6 +183,9 @@ function profileDetail(p) {
   return {
     ...profileSummary(p),
     createdAt: p.createdAt,
+    // Configuration guidee pas encore terminee (profil cree par invitation).
+    setup: setup.active(p),
+    collectionsCount: (p.collections || []).length,
     homeSections: jfHome.sectionsOf(p),
     homeSectionsLayout: jfHome.followsDefault(p) ? 'default' : 'custom',
     latestExcludes: eff.latestExcludes || [],
@@ -585,7 +594,7 @@ router.get('/api/invites', adminOnly, (req, res) => res.json(require('./invites'
 router.post('/api/invites', adminOnly, (req, res) => {
   const b = req.body || {};
   try {
-    const r = require('./invites').create({ template: b.template || null, days: b.days, note: b.note });
+    const r = require('./invites').create({ template: b.template || null, days: b.days, note: b.note, offers: b.offers });
     res.json({ ...r, invites: require('./invites').view() });
   } catch (e) {
     fail(res, e.status || 400, e.message);
@@ -815,6 +824,52 @@ router.post('/api/collections/import', adminOnly, async (req, res) => {
   }
 });
 
+// ---- Collections creees ici, avec des listes TMDB ----
+
+// Ce que designe une adresse TMDB ou un numero : { name, items: [{ type, total, source }] }.
+// Aussi pour les utilisateurs, qui creent leurs propres collections.
+router.post('/api/collections/tmdb', async (req, res) => {
+  try {
+    res.json(await require('./tmdbLinks').resolve(req.body?.input, req.body?.kind));
+  } catch (e) {
+    fail(res, 400, e.message);
+  }
+});
+
+router.post('/api/collections', adminOnly, (req, res) => {
+  const id = attempt(res, () => collections.saveManual(null, req.body));
+  if (!id) return;
+  collections.assign(id, Array.isArray(req.body.profiles) ? req.body.profiles : []);
+  res.json({ id });
+});
+
+router.put('/api/collections/:id', adminOnly, (req, res) => {
+  if (!collections.byId(req.params.id)) return fail(res, 404, 'Collection introuvable');
+  const id = attempt(res, () => collections.saveManual(req.params.id, req.body));
+  if (id) res.json({ id });
+});
+
+// Miniature de la collection ou d'un dossier (?target=dossier), pour la page Collections.
+router.get('/api/collections/:id/thumb', async (req, res) => {
+  let c = collections.byId(req.params.id);
+  if (c && req.role !== 'admin' && !setup.canSeeCollection(config.getProfile(req.sessionProfileId), c)) c = null;
+  const target = String(req.query.target || '');
+  if (!c || !collections.imageTarget(c, target)) return res.status(404).end();
+  try {
+    const url = await collections.thumbUrl(c, target);
+    if (!url) return res.status(404).end();
+    // Gardee peu de temps : l'image generee remplace bientot celle du premier titre.
+    res.setHeader('Cache-Control', 'private, max-age=60');
+    const name = /^\/stremfin\/library\/([^?/]+)/.exec(url)?.[1];
+    const img = name && libraryImages.file(name);
+    if (!img) return res.redirect(302, url);
+    const file = require('./thumbs').file(img.file);
+    res.type(file === img.file ? img.type : 'image/jpeg').sendFile(file);
+  } catch {
+    if (!res.headersSent) res.status(404).end();
+  }
+});
+
 router.post('/api/collections/refresh', adminOnly, async (req, res) => {
   try {
     res.json(await collections.refresh());
@@ -921,6 +976,8 @@ router.delete('/api/profiles/:id', adminOnly, (req, res) => {
   if (!p) return;
   if (config.get().profiles.length <= 1) return fail(res, 400, 'Il faut garder au moins un profil');
   avatars.remove(p);
+  // Ses propres collections partent avec lui.
+  for (const c of config.get().collections.filter((x) => x.owner === p.id)) collections.remove(c.id);
   require('./plex/link').forgetProfile(p.id);
   config.removeProfile(p.id);
   st.tokenDelProfile.run(p.id);
@@ -929,6 +986,28 @@ router.delete('/api/profiles/:id', adminOnly, (req, res) => {
   st.adminSessionDelProfile.run(p.id);
   res.json({ ok: true });
 });
+
+// ---- Configuration guidee et collections d'un profil (voir setup.js) ----
+
+/** fn(profil, admin) puis les choix a jour. */
+const setupAction = (fn) => (req, res) => {
+  const p = profileOr404(req, res);
+  if (!p) return;
+  const admin = req.role === 'admin';
+  try {
+    fn?.(p, admin, req);
+    require('./jellyfin/livetv').forget();
+    res.json(setup.view(p, admin));
+  } catch (e) {
+    fail(res, e.status || 400, e.message);
+  }
+};
+router.get('/api/profiles/:id/setup', setupAction());
+router.put('/api/profiles/:id/setup', setupAction((p, admin, req) => setup.choose(p, admin, req.body)));
+router.post('/api/profiles/:id/setup/done', setupAction((p) => setup.done(p)));
+router.post('/api/profiles/:id/collections', setupAction((p, admin, req) => setup.saveCollection(p, admin, null, req.body)));
+router.put('/api/profiles/:id/collections/:cid', setupAction((p, admin, req) => setup.saveCollection(p, admin, req.params.cid, req.body)));
+router.delete('/api/profiles/:id/collections/:cid', setupAction((p, admin, req) => setup.removeCollection(p, req.params.cid)));
 
 router.put('/api/profiles/:id/avatar', (req, res) => {
   const p = profileOr404(req, res);
@@ -1312,6 +1391,8 @@ router.post('/api/profiles/:id/addons', async (req, res) => {
     if (p.addons.some((a) => a.url === url)) return fail(res, 409, 'Cet addon est déjà installé sur ce profil');
     const l = await addons.add(url, '', { reuse: true });
     addons.install(p, l, mode);
+    // Ajoute par l'utilisateur : il en connait l'adresse (voir addonMask.js).
+    if (req.role !== 'admin') p.addons.find((a) => a.lib === l.id).own = true;
     config.save();
     res.json(profileDetail(p));
   } catch (e) {
@@ -1322,7 +1403,8 @@ router.post('/api/profiles/:id/addons', async (req, res) => {
 /** Retrouve un addon par son index en verifiant l'URL (evite d'agir sur le mauvais apres un reordre). */
 function addonAt(p, req) {
   const a = p.addons[Number(req.params.idx)];
-  if (!a || (req.query.url && req.query.url !== a.url)) return null;
+  const url = req.role === 'admin' ? req.query.url : req.query.url && addonMask.unhide(p, req.query.url);
+  if (!a || (url && url !== a.url)) return null;
   return a;
 }
 
@@ -1374,7 +1456,7 @@ router.post('/api/profiles/:id/addons/copy', (req, res) => {
   if (!p) return;
   const from = config.getProfile(req.body?.from);
   if (!from || from.id === p.id) return fail(res, 400, 'Profil source invalide');
-  const copy = (a) => JSON.parse(JSON.stringify(a));
+  const copy = (a) => ({ ...JSON.parse(JSON.stringify(a)), own: undefined });
   if (req.body?.mode === 'replace') p.addons = from.addons.map(copy);
   else for (const a of from.addons) if (!p.addons.some((x) => x.url === a.url)) p.addons.push(copy(a));
   config.save();
@@ -1670,6 +1752,136 @@ router.put('/api/iptv/:id/channels/order', iptvAction((req, res) => {
   const s = iptvSourceOr404(req, res);
   if (!s) return;
   iptvStore.orderChannels(s.id, [].concat(req.body?.keys || []).map(String));
+  return { ok: true };
+}));
+
+// ---- Mode "chaines regroupees" (src/iptv/merge.js) : ses propres groupes et chaines ----------
+const iptvMerge = require('./iptv/merge');
+const mkeysOf = (b) => [].concat(b?.mkeys ?? b?.mkey ?? []).map(String);
+
+router.get('/api/iptv/:id/merged/groups', (req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (s) res.json({ groups: iptvMerge.groupsOf(s.id) });
+});
+router.patch('/api/iptv/:id/merged/groups', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const keys = [].concat(req.body?.keys ?? req.body?.key ?? []).map(String);
+  for (const k of keys) iptvMerge.updateGroup(s.id, k, { name: req.body?.name, enabled: req.body?.enabled });
+  return { groups: iptvMerge.groupsOf(s.id) };
+}));
+router.put('/api/iptv/:id/merged/groups/order', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  iptvMerge.orderGroups(s.id, [].concat(req.body?.keys || []).map(String));
+  return { groups: iptvMerge.groupsOf(s.id) };
+}));
+router.post('/api/iptv/:id/merged/groups', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const key = iptvMerge.addGroup(s.id, req.body?.name);
+  return { key, groups: iptvMerge.groupsOf(s.id) };
+}));
+router.post('/api/iptv/:id/merged/groups/remove', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const key = String(req.body?.key || '');
+  const image = iptvMerge.groupImage(s.id, key);
+  iptvMerge.removeGroup(s.id, key);
+  libraryImages.dropFile(image);
+  return { groups: iptvMerge.groupsOf(s.id) };
+}));
+router.put('/api/iptv/:id/merged/groups/image', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const key = String(req.query.key || '');
+  if (!iptvMerge.groupsOf(s.id).some((g) => g.key === key)) throw new Error('Groupe introuvable');
+  const holder = { image: iptvMerge.groupImage(s.id, key) };
+  const hash = require('crypto').createHash('sha1').update(`${s.id}|merged|${key}`).digest('hex').slice(0, 12);
+  if (Buffer.isBuffer(req.body)) libraryImages.storeFile(holder, `iptvmgroup-${hash}`, req.body);
+  else libraryImages.storeUrl(holder, req.body?.url);
+  iptvMerge.setGroupImage(s.id, key, holder.image);
+  return { groups: iptvMerge.groupsOf(s.id) };
+}));
+router.delete('/api/iptv/:id/merged/groups/image', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const key = String(req.query.key || '');
+  libraryImages.dropFile(iptvMerge.groupImage(s.id, key));
+  iptvMerge.setGroupImage(s.id, key, null);
+  return { groups: iptvMerge.groupsOf(s.id) };
+}));
+// Chaines regroupees : pages de 100, filtres groupe / etat / recherche / kind (multi|single).
+router.get('/api/iptv/:id/merged/channels', (req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const q = req.query;
+  const r = iptvMerge.channelsOf(s.id, { group: q.group || undefined, state: q.state || undefined, search: q.search || undefined, kind: q.kind || undefined, start: Number(q.start) || 0, limit: Number(q.limit) || 100 });
+  res.json({ ...r, counts: iptvMerge.counts(s.id) });
+});
+// { mkeys, patch: { enabled, name, logo, number, group, epg } }.
+router.post('/api/iptv/:id/merged/channels/update', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const mkeys = mkeysOf(req.body);
+  const patch = req.body?.patch || {};
+  const count = iptvMerge.updateChannels(s.id, mkeys, patch);
+  if (patch.epg !== undefined) {
+    require('./iptv/epg').mapSource(s);
+    iptv.refreshGuides(s.id).catch(() => {});
+  }
+  return { count, channel: mkeys.length === 1 ? iptvMerge.adminChannelOf(s.id, mkeys[0]) : undefined };
+}));
+router.put('/api/iptv/:id/merged/channels/order', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  iptvMerge.orderChannels(s.id, mkeysOf(req.body));
+  return { ok: true };
+}));
+// Associer des chaines en une : { mkeys, name }.
+router.post('/api/iptv/:id/merged/associate', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const mkey = iptvMerge.associate(s.id, mkeysOf(req.body), req.body?.name);
+  require('./iptv/relay').closeSource(s.id);
+  return { mkey, channel: iptvMerge.adminChannelOf(s.id, mkey) };
+}));
+// Separer une variante : { key } (cle de la chaine du fournisseur).
+router.post('/api/iptv/:id/merged/detach', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const mkey = iptvMerge.detach(s.id, String(req.body?.key || ''));
+  return { mkey };
+}));
+// Remettre une chaine a la regle automatique : { mkey }.
+router.post('/api/iptv/:id/merged/reset', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  iptvMerge.reset(s.id, String(req.body?.mkey || ''));
+  return { ok: true };
+}));
+// Variantes d'une chaine : { mkey, order: [cles], off: { cle: true|false } }.
+router.post('/api/iptv/:id/merged/variants', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const mkey = String(req.body?.mkey || '');
+  iptvMerge.setVariants(s.id, mkey, { order: req.body?.order, off: req.body?.off });
+  return { channel: iptvMerge.adminChannelOf(s.id, mkey) };
+}));
+router.get('/api/iptv/:id/merged/suggestions', (req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (s) res.json({ items: iptvMerge.suggestions(s.id), lost: iptvMerge.lostOf(s.id) });
+});
+router.post('/api/iptv/:id/merged/suggestions/ignore', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  iptvMerge.ignoreSuggestion(s.id, mkeysOf(req.body));
+  return { items: iptvMerge.suggestions(s.id) };
+}));
+router.post('/api/iptv/:id/merged/lost/clear', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  iptvMerge.clearLost(s.id);
   return { ok: true };
 }));
 

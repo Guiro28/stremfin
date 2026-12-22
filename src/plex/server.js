@@ -136,6 +136,8 @@ function build() {
 
   // Flux et segments : leur session suffit (identifiant impossible a deviner), les lecteurs
   // ne renvoient pas toujours le jeton.
+  // Images des collections et des tuiles : les routes d'images y redirigent, sans jeton.
+  require('../libraryImages').routes(app);
   require('./playback').publicRoutes(app);
   require('./livetv').publicRoutes(app);
 

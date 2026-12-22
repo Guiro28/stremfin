@@ -8,7 +8,13 @@
 //     remplacees par des adresses de Stremfin, impossibles a deviner ;
 //   - limite de connexions d'un compte Xtream (max_connections) : pour ouvrir une chaine, on ferme
 //     d'abord une chaine que plus personne ne regarde, puis la plus ancienne du meme profil ;
-//     sinon, refus (les chaines des autres profils prennent toutes les connexions).
+//     sinon, refus (les chaines des autres profils prennent toutes les connexions) ;
+//   - chaine regroupee (src/iptv/merge.js, TF1 4K / FHD / HD / SD...) : les variantes sont essayees
+//     dans l'ordre (7 s chacune pour repondre et envoyer les premieres images, 20 s en tout, l'essai
+//     rate ferme avant le suivant : limite du compte). En cours de lecture, une coupure, la fin du
+//     flux ou 8 s sans rien recu font passer a la variante suivante sans couper les lecteurs. Une
+//     variante en echec est mise de cote 10 min. Une boucle "chaine indisponible" ou une image
+//     figee envoyees par le fournisseur ne se detectent pas (la video arrive normalement).
 const crypto = require('crypto');
 const config = require('../config');
 const { request, readAll } = require('../http');
@@ -22,6 +28,12 @@ const BUFFER = 6 * 1024 * 1024;
 const GRACE = 20e3;
 const SLOW = 8 * 1024 * 1024;
 const HLS_ACTIVE = 20e3;
+const TRY_TIMEOUT = 7000;
+const START_BUDGET = 20e3;
+const STALL = 8000;
+const MAX_SWITCHES = 6; // par 5 min
+
+const merge = () => require('./merge');
 
 class LimitError extends Error {}
 
@@ -55,6 +67,98 @@ function upstreamFor(mode, source) {
 
 function headersFor(channel, source) {
   return { 'user-agent': channel.headers?.['user-agent'] || source?.userAgent || fetchIptv.BROWSER_UA, accept: '*/*', ...(channel.headers || {}) };
+}
+
+// ---- Variantes d'une chaine regroupee -----------------------------------------------------
+
+/** Variantes a essayer, dans l'ordre, celles en panne recente a la fin (chaine simple : elle-meme). */
+function tries(channel, sourceId) {
+  if (!channel.variants || channel.variants.length < 2) return [channel];
+  const list = channel.variants.map((v) => ({ ...channel, url: v.url, headers: v.headers, vkey: v.key, quality: v.quality, label: v.label }));
+  const m = merge();
+  return [...list.filter((v) => !m.failedWhy(sourceId, v.vkey)), ...list.filter((v) => m.failedWhy(sourceId, v.vkey))];
+}
+
+function failed(channel, sourceId, v, why, next) {
+  merge().markFailed(sourceId, v.vkey, why);
+  log(`${channel.name} : ${v.label} en échec (${why})${next ? `, essai en ${next.label}` : ''}`);
+}
+
+/**
+ * Ouvre une variante : reponse du fournisseur (et premieres donnees si firstData) en `timeout` ms.
+ * Renvoie { res, first } ; res est en pause si first est donne.
+ */
+async function openVariant(v, source, mode, { timeout, firstData }) {
+  let timer;
+  let lost = false;
+  // Essai abandonne : connexion fermee aussitot (sinon elle compte encore dans la limite du compte).
+  const abort = new AbortController();
+  const pending = request(v.url, { upstream: upstreamFor(mode, source), headers: headersFor(v, source), timeout, keepAlive: true, signal: abort.signal });
+  pending.then(({ res }) => lost && res.destroy(), () => {});
+  let res;
+  try {
+    res = await Promise.race([pending.then((x) => x.res), new Promise((_, rej) => (timer = setTimeout(() => rej(new Error('pas de réponse')), timeout)))]);
+  } catch (e) {
+    lost = true;
+    abort.abort();
+    throw e.name === 'AbortError' ? new Error('pas de réponse') : e;
+  } finally {
+    clearTimeout(timer);
+  }
+  const code = res.statusCode || 0;
+  const type = String(res.headers['content-type'] || '').toLowerCase();
+  if (code >= 400 || /text\/html|application\/json/.test(type)) {
+    res.destroy(); // pas de connexion gardee ouverte (limite du compte)
+    throw new Error(code >= 400 ? `le fournisseur répond ${code}` : "le fournisseur n'envoie pas de vidéo");
+  }
+  if (!firstData) return { res, first: null };
+  const first = await new Promise((resolve, reject) => {
+    const t = setTimeout(() => done(new Error('aucune image reçue')), timeout);
+    const done = (err, chunk) => {
+      clearTimeout(t);
+      res.removeListener('data', onData);
+      res.removeListener('end', onEnd);
+      res.removeListener('error', onErr);
+      if (err) {
+        res.destroy();
+        reject(err);
+      } else resolve(chunk);
+    };
+    const onData = (c) => {
+      res.pause();
+      done(null, c);
+    };
+    const onEnd = () => done(new Error('flux vide'));
+    const onErr = (e) => done(e);
+    res.on('data', onData);
+    res.once('end', onEnd);
+    res.once('error', onErr);
+  });
+  return { res, first };
+}
+
+/**
+ * Mode "lu a la source" d'une chaine regroupee : premiere variante qui repond (verifiee par une
+ * courte connexion, fermee aussitot), sinon la premiere. urlOf : adresse a verifier (HLS...).
+ */
+async function pickWorking(channel, source, mode, urlOf = (v) => v.url) {
+  const list = tries(channel, source.id);
+  if (list.length < 2) return list[0];
+  // Variante qui vient de repondre (analyse du flux juste avant) : pas de nouvelle connexion.
+  if (merge().recentlyOk(source.id, list[0].vkey)) return list[0];
+  for (let i = 0; i < list.length; i++) {
+    const v = list[i];
+    try {
+      const url = urlOf(v);
+      const { res } = await openVariant({ ...v, url }, source, mode, { timeout: 5000, firstData: !/\.m3u8(\?|$)/i.test(url) });
+      res.destroy();
+      merge().clearFailed(source.id, v.vkey);
+      return v;
+    } catch (e) {
+      failed(channel, source.id, v, e.message, list[i + 1]);
+    }
+  }
+  return list[0];
 }
 
 // ---- Connexions ouvertes par source (limite du compte) --------------------------------
@@ -122,18 +226,82 @@ class Feed {
   }
 
   async start() {
-    const { res } = await request(this.channel.url, { upstream: upstreamFor(this.mode, this.source), headers: headersFor(this.channel, this.source), timeout: 20000, keepAlive: true });
-    const code = res.statusCode || 0;
-    const type = String(res.headers['content-type'] || '').toLowerCase();
-    if (code >= 400 || /text\/html|application\/json/.test(type)) {
-      res.resume();
-      throw new Error(code >= 400 ? `le fournisseur répond ${code}` : "le fournisseur n'envoie pas de vidéo");
+    const list = tries(this.channel, this.source.id);
+    this.multi = list.length > 1;
+    const deadline = Date.now() + START_BUDGET;
+    let err;
+    for (let i = 0; i < list.length; i++) {
+      const v = list[i];
+      if (this.closed) throw new Error('connexion fermée');
+      const left = deadline - Date.now();
+      if (this.multi && left < 1500) break;
+      try {
+        const { res, first } = await openVariant(v, this.source, this.mode, { timeout: this.multi ? Math.min(TRY_TIMEOUT, left) : 20000, firstData: this.multi });
+        if (this.closed) {
+          res.destroy();
+          throw new Error('connexion fermée');
+        }
+        this.attach(res, v, first);
+        if (this.multi) merge().clearFailed(this.source.id, v.vkey);
+        return this;
+      } catch (e) {
+        err = e;
+        if (this.multi && !this.closed) failed(this.channel, this.source.id, v, e.message, list[i + 1]);
+      }
+    }
+    throw err || new Error('aucune variante ne répond');
+  }
+
+  attach(res, v, first) {
+    // Bascule : le tampon repart de la nouvelle variante (un nouveau lecteur commence par elle).
+    if (this.origin === null && this.switching) {
+      this.chunks = [];
+      this.size = 0;
     }
     this.origin = res;
-    res.on('data', (c) => this.push(c));
-    res.on('end', () => this.close('fin du flux'));
-    res.on('error', (e) => this.close(e.message));
-    return this;
+    this.current = v;
+    this.lastData = Date.now();
+    if (first) this.push(first);
+    res.on('data', (c) => {
+      this.lastData = Date.now();
+      this.push(c);
+    });
+    res.on('end', () => this.lost(res, 'fin du flux'));
+    res.on('error', (e) => this.lost(res, /aborted|ECONNRESET/i.test(e.message) ? 'coupure du fournisseur' : e.message));
+    if (first) res.resume();
+    if (this.multi && !this.watch) {
+      this.watch = setInterval(() => {
+        if (!this.switching && this.origin && Date.now() - this.lastData > STALL) this.lost(this.origin, `plus rien reçu depuis ${STALL / 1000} s`);
+      }, 2000);
+      this.watch.unref?.();
+    }
+  }
+
+  /** Flux du fournisseur perdu : variante suivante (chaine regroupee regardee), sinon fermeture. */
+  lost(res, why) {
+    if (this.closed || res !== this.origin || this.switching) return;
+    if (!this.multi || (!this.readers.size && !this.recorders)) return this.close(why);
+    const now = Date.now();
+    this.switches = (this.switches || []).filter((t) => now - t < 5 * 60e3);
+    if (this.switches.length >= MAX_SWITCHES) return this.close(`${why}, trop de changements de qualité`);
+    this.switches.push(now);
+    const from = this.current;
+    merge().markFailed(this.source.id, from.vkey, why);
+    this.switching = true;
+    this.origin = null;
+    try {
+      res.destroy();
+    } catch {}
+    this.start().then(
+      () => {
+        this.switching = false;
+        log(`${this.channel.name} : ${from.label} coupée (${why}), passage en ${this.current.label}`);
+      },
+      (e) => {
+        this.switching = false;
+        this.close(`${why} ; ${e.message}`);
+      }
+    );
   }
 
   push(chunk) {
@@ -178,6 +346,7 @@ class Feed {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.graceTimer);
+    clearInterval(this.watch);
     try {
       this.origin?.destroy();
     } catch {}
@@ -205,7 +374,7 @@ async function feedFor(sess, channel, source) {
     f.close(e.message);
     throw e;
   }
-  log(`${channel.name} : connexion ouverte (${fetchIptv.redact(channel.url)}${limitOf(source) ? `, ${connectionsOf(source.id)}/${limitOf(source)} connexions` : ''})`);
+  log(`${channel.name} : connexion ouverte (${f.multi ? `${f.current.label}, ` : ''}${fetchIptv.redact(f.current?.url || channel.url)}${limitOf(source) ? `, ${connectionsOf(source.id)}/${limitOf(source)} connexions` : ''})`);
   return f;
 }
 
@@ -238,7 +407,7 @@ async function servePlaylist(req, res, sess, channel, source, url, base) {
   const key = `${source.id}|${channel.key}`;
   if (!hlsActive.has(key) && !feeds.has(key)) makeRoom(source, sess.profileId, key);
   hlsActive.set(key, { at: Date.now(), profileId: sess.profileId, rec: req.query?.rec === '1' || hlsActive.get(key)?.rec });
-  const { res: r, finalUrl } = await request(url, { upstream: upstreamFor(sess.mode, source), headers: headersFor(channel, source), timeout: 20000 });
+  const { res: r, finalUrl } = await request(url, { upstream: upstreamFor(sess.mode, source), headers: headersFor(channel, source), timeout: channel.vkey ? 8000 : 20000 });
   const body = (await readAll(r)).toString('utf8').replace(/^﻿/, '');
   if ((r.statusCode || 0) >= 400 || !body.trimStart().startsWith('#EXTM3U')) throw new Error(`liste HLS illisible (${r.statusCode})`);
   const abs = (u) => new URL(u, finalUrl).toString();
@@ -258,6 +427,34 @@ async function servePlaylist(req, res, sess, channel, source, url, base) {
     .join('\n');
   res.type('application/vnd.apple.mpegurl').setHeader('Cache-Control', 'no-store');
   res.send(out);
+}
+
+/**
+ * Liste HLS principale d'une chaine : chaine regroupee, variantes essayees dans l'ordre tant que
+ * rien n'est envoye a l'app. urlOf(variante) : adresse de la liste (HLS du fournisseur...).
+ */
+async function serveChannelPlaylist(req, res, sess, channel, source, base, urlOf = (v) => v.url) {
+  const list = tries(channel, source.id);
+  let err;
+  for (let i = 0; i < list.length; i++) {
+    const v = list[i];
+    try {
+      await servePlaylist(req, res, sess, v, source, urlOf(v), base);
+      if (list.length > 1) merge().clearFailed(source.id, v.vkey);
+      return;
+    } catch (e) {
+      if (e instanceof LimitError || res.headersSent || list.length < 2) throw e;
+      err = e;
+      failed(channel, source.id, v, e.message, list[i + 1]);
+    }
+  }
+  throw err;
+}
+
+/** Variante en cours de lecture d'une chaine regroupee (connexion MPEG-TS ouverte), ou null. */
+function currentVariant(sourceId, channelKey) {
+  const f = feeds.get(`${sourceId}|${channelKey}`);
+  return f && !f.closed ? f.current?.vkey || null : null;
 }
 
 /** Sous-liste HLS (variante d'une liste principale) relayee. */
@@ -304,7 +501,7 @@ function closeSource(sourceId) {
 
 /** Chaines ouvertes (pour l'admin). */
 function list() {
-  return [...feeds.values()].map((f) => ({ channel: f.channel.name, source: f.source.name, readers: f.readers.size, since: f.openedAt, profileId: f.profileId }));
+  return [...feeds.values()].map((f) => ({ channel: f.multi && f.current ? `${f.channel.name} (${f.current.label})` : f.channel.name, source: f.source.name, readers: f.readers.size, since: f.openedAt, profileId: f.profileId }));
 }
 
-module.exports = { reserve, touch, newSession, session, serveTs, servePlaylist, servePlaylistById, serveHidden, closeSource, list, connectionsOf, limitOf, LimitError };
+module.exports = { reserve, touch, newSession, session, serveTs, servePlaylist, serveChannelPlaylist, pickWorking, currentVariant, servePlaylistById, serveHidden, closeSource, list, connectionsOf, limitOf, LimitError };

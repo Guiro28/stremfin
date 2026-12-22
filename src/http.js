@@ -31,7 +31,9 @@ function follow(urlStr, opts, redirectsLeft, resolve, reject) {
       method: opts.method || 'GET',
       headers: opts.headers || {},
       agent,
-      timeout: opts.timeout || 30000
+      timeout: opts.timeout || 30000,
+      // Abandon par l'appelant (essai d'une variante de chaine trop lent) : connexion fermee.
+      signal: opts.signal
     },
     (res) => {
       const code = res.statusCode || 0;

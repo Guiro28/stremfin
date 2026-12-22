@@ -7,6 +7,7 @@
 const crypto = require('crypto');
 const { db, transaction } = require('../db');
 const ids = require('../ids');
+const merge = require('./merge');
 
 const q = {
   groups: db.prepare('SELECT * FROM iptv_groups WHERE source = ?'),
@@ -26,6 +27,7 @@ const q = {
   byKey: db.prepare('SELECT * FROM iptv_channels WHERE source = ? AND key = ?'),
   counts: db.prepare(`SELECT COUNT(*) AS total, SUM(c.enabled = 1 AND COALESCE(g.enabled, 1) = 1) AS shown, SUM(c.archive_days > 0) AS archive, SUM(c.epg_channel IS NOT NULL) AS mapped
     FROM iptv_channels c LEFT JOIN iptv_groups g ON g.source = c.source AND g.key = COALESCE(c.custom_group, c.group_key) WHERE c.source = ?`),
+  lostRows: db.prepare("SELECT key, name, merge_to FROM iptv_channels WHERE source = ? AND merge_to IS NOT NULL AND merge_to <> '-'"),
   groupCounts: db.prepare(`SELECT COALESCE(custom_group, group_key) AS gk, COUNT(*) AS n, SUM(enabled = 1) AS on_n FROM iptv_channels WHERE source = ? GROUP BY gk`)
 };
 
@@ -83,6 +85,8 @@ function reconcile(source, entries, { newEnabled = true, excluded = [] } = {}) {
         e.catchup ? JSON.stringify(e.catchup) : null);
     });
     let removed = 0;
+    // Associations faites a la main sur une chaine qui disparait : notees pour l'admin.
+    merge.noteLost(source, q.lostRows.all(source).filter((r) => !seenKeys.has(r.key)));
     for (const key of oldChannels.keys()) {
       if (!seenKeys.has(key)) {
         q.chanDel.run(source, key);
@@ -90,6 +94,7 @@ function reconcile(source, entries, { newEnabled = true, excluded = [] } = {}) {
       }
     }
     for (const [gk, g] of oldGroups) if (!seenGroups.has(gk) && !g.added) q.groupDel.run(source, gk);
+    merge.invalidate(source);
     return { groups: groupOrder.length, channels: entries.length, added, removed };
   });
 }
@@ -100,6 +105,7 @@ function drop(source) {
     q.dropSource.run(source);
     q.dropGroups.run(source);
   });
+  merge.drop(source);
 }
 
 // ---- Lecture : champs effectifs (modifications de l'admin sinon fournisseur) ------------
@@ -118,13 +124,26 @@ function row(r) {
   return { ...r, headers: r.headers ? JSON.parse(r.headers) : {}, catchup: r.catchup ? JSON.parse(r.catchup) : null };
 }
 
-/** Chaine par son UUID (id Jellyfin), avec ses champs effectifs. */
+/**
+ * Chaine par son UUID (id Jellyfin), avec ses champs effectifs. Source en mode "chaines
+ * regroupees" : la chaine regroupee, aussi pour l'uuid d'une de ses variantes (favoris,
+ * enregistrements d'avant). Uuid d'une chaine regroupee, source revenue a la liste du
+ * fournisseur : sa premiere variante.
+ */
 function channel(uuid) {
-  return row(db.prepare(`SELECT ${EFFECTIVE} ${JOIN} WHERE c.uuid = ?`).get(ids.norm(uuid)));
+  const u = ids.norm(uuid);
+  const r = row(db.prepare(`SELECT ${EFFECTIVE} ${JOIN} WHERE c.uuid = ?`).get(u));
+  if (r) return merge.isMerged(r.source) ? merge.channelOfVariant(r.source, r.key) || r : r;
+  const m = merge.channelByUuid(u);
+  if (!m) return null;
+  if (merge.isMerged(m.source)) return m;
+  const first = m.variants[0];
+  return first ? channelByKey(m.source, first.key) : null;
 }
 
-/** Chaine d'une source par sa cle (valeurs effectives). */
+/** Chaine d'une source par sa cle (valeurs effectives ; "m:<cle>" : chaine regroupee). */
 function channelByKey(source, key) {
+  if (String(key).startsWith('m:') && !db.prepare('SELECT 1 FROM iptv_channels WHERE source = ? AND key = ?').get(source, key)) return merge.channelByKey(source, key);
   return row(db.prepare(`SELECT ${EFFECTIVE} ${JOIN} WHERE c.source = ? AND c.key = ?`).get(source, key));
 }
 
@@ -137,7 +156,18 @@ function normalizeSearch(s) {
  * groups (cles "source|groupe"), uuids (favoris), search (nom), start/limit.
  * Renvoie { items, total }.
  */
-function visible(sources, { groups, uuids, search, start = 0, limit = 0 } = {}) {
+function visible(sources, opts = {}) {
+  if (!sources.length) return { items: [], total: 0 };
+  if (!sources.some((s) => merge.isMerged(s))) return visibleList(sources, opts);
+  // Une source au moins en mode regroupe : source par source, puis filtres et page.
+  const { start = 0, limit = 0, ...filters } = opts;
+  if (filters.uuids && !filters.uuids.length) return { items: [], total: 0 };
+  const all = sources.flatMap((s) => (merge.isMerged(s) ? merge.visible(s, filters) : visibleList([s], filters).items));
+  const from = Math.max(0, Math.floor(start));
+  return { items: limit > 0 ? all.slice(from, from + Math.floor(limit)) : all.slice(from), total: all.length };
+}
+
+function visibleList(sources, { groups, uuids, search, start = 0, limit = 0 } = {}) {
   if (!sources.length) return { items: [], total: 0 };
   const where = [`c.source IN (${sources.map(() => '?').join(',')})`, 'c.enabled = 1', 'COALESCE(g.enabled, 1) = 1'];
   const args = [...sources];
@@ -167,6 +197,7 @@ function visible(sources, { groups, uuids, search, start = 0, limit = 0 } = {}) 
 /** Groupes visibles (actives, avec au moins une chaine active) des sources donnees. */
 function visibleGroups(sources) {
   if (!sources.length) return [];
+  if (sources.some((s) => merge.isMerged(s))) return sources.flatMap((s) => (merge.isMerged(s) ? merge.visibleGroups(s) : visibleGroups([s])));
   const sourceOrder = `CASE g.source ${sources.map((_, i) => `WHEN ? THEN ${i}`).join(' ')} END`;
   return db
     .prepare(`SELECT g.source, g.key, COALESCE(g.custom_name, g.name) AS name, g.image, COUNT(c.key) AS n FROM iptv_groups g
@@ -256,7 +287,9 @@ function updateChannels(source, keys, patch) {
   }
   if (!sets.length || !keys.length) return 0;
   const st = db.prepare(`UPDATE iptv_channels SET ${sets.join(', ')} WHERE source = ? AND key = ?`);
-  return transaction(() => keys.reduce((n, key) => n + st.run(...args, source, key).changes, 0));
+  const n = transaction(() => keys.reduce((n, key) => n + st.run(...args, source, key).changes, 0));
+  merge.invalidate(source);
+  return n;
 }
 
 /** Cles des chaines d'une source dont le nom contient un mot (actions en lot par mot-cle). */

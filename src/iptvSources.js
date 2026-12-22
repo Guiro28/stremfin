@@ -31,7 +31,9 @@ function byId(id) {
 }
 
 function defaultOptions() {
-  return { live: true, movies: false, series: false, newEnabled: true, excluded: [] };
+  // lineup : 'provider' (liste du fournisseur) ou 'merged' (chaines regroupees, src/iptv/merge.js) ;
+  // qualityOrder (chaines regroupees) : 'fhd' (FHD d'abord) ou 'best' (toujours la meilleure).
+  return { live: true, movies: false, series: false, newEnabled: true, excluded: [], lineup: 'provider', qualityOrder: 'fhd' };
 }
 
 // Etat des telechargements (en memoire) : en cours, derniere erreur, compte Xtream.
@@ -73,6 +75,7 @@ function describe(s, viewer) {
     error: st.error || s.lastError || null,
     account: st.account || s.account || null,
     counts: store.counts(s.id),
+    merged: s.options?.lineup === 'merged' ? require('./iptv/merge').counts(s.id) : null,
     guides: epg.describe(s),
     vod: vod.counts(s.id),
     users
@@ -201,6 +204,8 @@ function cleanOptions(o) {
   const out = {};
   for (const k of ['live', 'movies', 'series', 'newEnabled']) if (typeof o[k] === 'boolean') out[k] = o[k];
   for (const k of ['excluded', 'excludedMovies', 'excludedSeries']) if (Array.isArray(o[k])) out[k] = [...new Set(o[k].map(String))].slice(0, 20000);
+  if (['provider', 'merged'].includes(o.lineup)) out.lineup = o.lineup;
+  if (['fhd', 'best'].includes(o.qualityOrder)) out.qualityOrder = o.qualityOrder;
   return out;
 }
 
@@ -295,8 +300,15 @@ async function update(id, input, { local }) {
     if (changed) await download({ ...s, ...acc });
     Object.assign(s, acc);
   }
+  const before = { lineup: s.options?.lineup || 'provider', qualityOrder: s.options?.qualityOrder || 'fhd' };
   if (input.options) s.options = { ...defaultOptions(), ...(s.options || {}), ...cleanOptions(input.options) };
   config.save();
+  // Organisation des chaines changee : chaines recalculees, chaines ouvertes fermees (autres cles).
+  if (before.lineup !== s.options.lineup || before.qualityOrder !== s.options.qualityOrder) {
+    require('./iptv/merge').invalidate(s.id);
+    if (before.lineup !== s.options.lineup) require('./iptv/relay').closeSource(s.id);
+    log(`source ${s.name} : ${s.options.lineup === 'merged' ? `chaînes regroupées (${s.options.qualityOrder === 'best' ? 'toujours la meilleure qualité' : 'FHD d’abord'})` : 'liste du fournisseur'}`);
+  }
   // Categories de films ou de series : bibliotheques relues a la prochaine ouverture.
   if (input.options && (input.options.excludedMovies || input.options.excludedSeries)) require('./catalog').invalidate(`${vod.PREFIX}${s.id}|`);
   // Guides changes : association et telechargement.
@@ -304,7 +316,7 @@ async function update(id, input, { local }) {
     epg.mapSource(s);
     refreshGuides(s.id).catch(() => {});
   }
-  if (input.server || input.url || input.username || input.password || (input.options && Object.keys(input.options).some((k) => !['live', 'movies', 'series', 'excludedMovies', 'excludedSeries'].includes(k)))) refresh(s.id).catch(() => {});
+  if (input.server || input.url || input.username || input.password || (input.options && Object.keys(input.options).some((k) => !['live', 'movies', 'series', 'excludedMovies', 'excludedSeries', 'lineup', 'qualityOrder'].includes(k)))) refresh(s.id).catch(() => {});
   return s;
 }
 

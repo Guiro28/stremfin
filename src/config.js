@@ -63,7 +63,7 @@ function defaultSettings() {
     transcodeMaxSessions: 2,
     // Debit maximal d'une image convertie (Mbit/s).
     transcodeMaxBitrate: 10,
-    // Chemin de FFmpeg (vide : FFMPEG_PATH, puis le PATH).
+    // Chemin de FFmpeg (vide : FFMPEG_PATH, puis ffmpeg/bin dans le dossier de Stremfin, puis le PATH).
     ffmpegPath: '',
     // Cle API TMDB (v3) : fiches traduites, catalogues Stremfin (tendances, sagas, collections).
     tmdbApiKey: process.env.TMDB_API_KEY || '',
@@ -485,6 +485,9 @@ function duplicateProfile(id, name, password) {
   for (const k of ['addons', 'catalogs', 'catalogOrder', 'collections', 'preferredLanguages', 'playback', 'hideWatched', 'defaultQuality', 'versionMode', 'customCss', 'onlyReleased', 'homeSections', 'latestExcludes', 'myMediaExcludes', 'hidePlayedInLatest', 'displayMissingEpisodes']) {
     if (src[k] !== undefined) p[k] = JSON.parse(JSON.stringify(src[k]));
   }
+  for (const a of p.addons || []) delete a.own;
+  // Comme les sources privees : les collections d'un utilisateur ne se copient pas.
+  p.collections = (p.collections || []).filter((id) => !state.collections.find((c) => c.id === id)?.owner);
   state.profiles.push(p);
   save();
   return p;

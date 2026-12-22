@@ -814,7 +814,9 @@ const GUESS = [
 ];
 
 async function probe(r, sessId, isHls) {
-  const key = `liveprobe|${r.uuid}|${r.url.length}`;
+  // Chaine regroupee : pistes de chaque variante (la 4K n'a pas celles de la SD).
+  const keyOf = (vkey) => `liveprobe|${r.uuid}|${vkey || ''}|${r.url.length}`;
+  let key = keyOf(r.vkey);
   const hit = cache.peek(key);
   if (hit) return hit.v;
   const st = ffmpeg.status();
@@ -827,6 +829,9 @@ async function probe(r, sessId, isHls) {
     parsed = out && JSON.parse(out);
   } catch {}
   const streams = streamsOf(parsed);
+  // Variante reellement lue pendant l'analyse (la premiere a pu echouer) : c'est elle qu'on decrit.
+  const used = r.merged ? relay.currentVariant(r.source, r.key) : null;
+  if (used && used !== r.vkey) key = `liveprobe|${r.uuid}|${used}|${(r.variants.find((v) => v.key === used)?.url || r.url).length}`;
   if (!streams.length) {
     log(`${r.name} : analyse impossible (${Date.now() - t0} ms), pistes supposées`);
     cache.put(key, { streams: GUESS, guessed: true }, 5 * 60e3);
@@ -1003,7 +1008,7 @@ function publicRoutes(router) {
       const x = sessionFor(req);
       if (!x) return res.status(404).end();
       // Mode "none" : l'app lit la chaine a la source (ses identifiants passent par l'app).
-      if (x.sess.mode === 'none' && !x.internal) return res.redirect(302, x.r.url);
+      if (x.sess.mode === 'none' && !x.internal) return res.redirect(302, (await relay.pickWorking(x.r, x.src, x.sess.mode)).url);
       await relay.serveTs(req, res, x.sess, x.r, x.src);
     })
   );
@@ -1012,9 +1017,10 @@ function publicRoutes(router) {
       const x = sessionFor(req);
       if (!x) return res.status(404).end();
       // Chaine en .ts : sa version HLS chez le fournisseur (apps qui exigent du HLS).
-      const up = providerHls(x.r, x.src) || x.r.url;
-      if (x.sess.mode === 'none' && !x.internal) return res.redirect(302, up);
-      await relay.servePlaylist(req, res, x.sess, x.r, x.src, up, `/Videos/${x.r.uuid}/live`);
+      const urlOf = (v) => providerHls(v, x.src) || v.url;
+      // Chaine regroupee lue a la source : la premiere variante qui repond.
+      if (x.sess.mode === 'none' && !x.internal) return res.redirect(302, urlOf(await relay.pickWorking(x.r, x.src, x.sess.mode, urlOf)));
+      await relay.serveChannelPlaylist(req, res, x.sess, x.r, x.src, `/Videos/${x.r.uuid}/live`, urlOf);
     })
   );
   router.get('/Videos/:id/live/p/:rid.m3u8', (req, res) =>

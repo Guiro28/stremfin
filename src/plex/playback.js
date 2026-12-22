@@ -91,13 +91,13 @@ function analysedSource(profile, uuid, msid, wait = 6000) {
  * fiche : sans elles, changer de qualite pendant la lecture donnait un menu audio vide. Une
  * analyse plus longue continue en arriere-plan et sert a la fiche et a la lecture suivantes.
  */
-async function fillStreams(profile, d, media, sources) {
+async function fillStreams(profile, d, media, sources, wait = 6000) {
   const L = lib();
   await Promise.all(
     media.map(async (m, i) => {
       const msid = sources[i]?.Id;
       if (!msid) return;
-      const src = await analysedSource(profile, d.Id, msid);
+      const src = await analysedSource(profile, d.Id, msid, wait);
       if (!src?.MediaStreams?.length) return;
       const partN = keys.keyOf(msid);
       const full = L.mediaOf(d, [{ ...sources[i], ...src, Id: msid, Name: sources[i].Name }])[0];

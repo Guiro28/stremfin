@@ -1,0 +1,3389 @@
+{
+ "collections": [
+  {
+   "id": "28020be2-259d-41f0-9a01-e5cc779f46e8",
+   "title": "Streaming",
+   "autoTile": true,
+   "pinToTop": false,
+   "viewMode": "FOLLOW_LAYOUT",
+   "showAllTab": true,
+   "focusGlowEnabled": true,
+   "folders": [
+    {
+     "id": "f12ba7cb-be0f-4ac0-8c81-c9b4103be39f",
+     "title": "Walt Disney Picture",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-walt-disney-picture-cover.jpg",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney Animated",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_companies": 6125
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney Animated",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_companies": 6125,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney Animated",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_companies": 6125,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney Animated",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_companies": 6125
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney Channel",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_networks": 54
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney Kids",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_companies": 2,
+        "with_genres": 10751
+       }
+      }
+     ]
+    },
+    {
+     "id": "a0729460-21fc-44b3-a75e-705e5e3d707e",
+     "title": "Disney+",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-disney-plus-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-disney-plus-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-disney-plus-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-disney-plus-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney+",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "337",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney+",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "337",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney+",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "337",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.gte": "today-365",
+        "primary_release_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney+",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "337",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "air_date.gte": "today-45",
+        "air_date.lte": "today",
+        "without_genres": "10763,10767,10766,10762"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney+",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "337",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney+",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_watch_providers": "337",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney+",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "337",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney+",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "337",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 100
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney+",
+       "list": "originals",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_networks": "2739"
+       }
+      }
+     ]
+    },
+    {
+     "id": "2ab2c859-b60d-4dc8-b4b5-6829dee12861",
+     "title": "Netflix",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-netflix-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-netflix-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-netflix-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-netflix-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Netflix",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "8",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Netflix",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "8",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Netflix",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "8",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.gte": "today-365",
+        "primary_release_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Netflix",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "air_date.gte": "today-45",
+        "air_date.lte": "today",
+        "without_genres": "10763,10767,10766,10762",
+        "with_networks": 213
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Netflix Kids",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "8",
+        "watch_region": "US",
+        "with_genres": 10751,
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Netflix Kids",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "8",
+        "watch_region": "US",
+        "with_genres": 10762,
+        "vote_count.gte": 10
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Netflix",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "8",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Netflix",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_watch_providers": "8",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Netflix",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "8",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Netflix",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "8",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Netflix",
+       "list": "originals",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_networks": "213",
+        "vote_count.gte": 50
+       }
+      }
+     ]
+    },
+    {
+     "id": "da1fe3e5-c6a3-448a-b188-5ee984944fef",
+     "title": "Prime Video",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-prime-video-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-prime-video-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-prime-video-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-prime-video-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Prime Video",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "9",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Prime Video",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "9",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Prime Video",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "9",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.gte": "today-365",
+        "primary_release_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Prime Video",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "9",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "air_date.gte": "today-45",
+        "air_date.lte": "today",
+        "without_genres": "10763,10767,10766,10762"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Prime Video",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "9",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Prime Video",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_watch_providers": "9",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Prime Video",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "9",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Prime Video",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "9",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Prime Video",
+       "list": "originals",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_networks": "1024",
+        "vote_count.gte": 50
+       }
+      }
+     ]
+    },
+    {
+     "id": "3014031d-1916-46e5-9c9c-236b5e8a6c1a",
+     "title": "HBO Max",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-hbo-max-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-hbo-max-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-hbo-max-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-hbo-max-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "HBO Max",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "1899",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "HBO Max",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "1899",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "HBO Max",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "1899",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.gte": "today-365",
+        "primary_release_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "HBO Max",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "1899",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "air_date.gte": "today-45",
+        "air_date.lte": "today",
+        "without_genres": "10763,10767,10766,10762"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "HBO Max",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "1899",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "HBO Max",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_watch_providers": "1899",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "HBO Max",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "1899",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "HBO Max",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "1899",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "HBO Max",
+       "list": "originals",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_networks": "49|3186"
+       }
+      }
+     ]
+    },
+    {
+     "id": "3c61228a-eb24-4bb1-bc25-6360ab67fa55",
+     "title": "Apple TV+",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-apple-tv-plus-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-apple-tv-plus-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-apple-tv-plus-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-apple-tv-plus-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Apple TV+",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "350",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Apple TV+",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "350",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Apple TV+",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "350",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.gte": "today-365",
+        "primary_release_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Apple TV+",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "350",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "air_date.gte": "today-90",
+        "air_date.lte": "today",
+        "without_genres": "10763,10767,10766,10762"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Apple TV+",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "350",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Apple TV+",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_watch_providers": "350",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "first_air_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Apple TV+",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "350",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Apple TV+",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "350",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Apple TV+",
+       "list": "originals",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_networks": "2552"
+       }
+      }
+     ]
+    },
+    {
+     "id": "e2b0c316-3d38-4576-a9d6-a36e1c8fa489",
+     "title": "Paramount+",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-paramount-plus-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-paramount-plus-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-paramount-plus-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-paramount-plus-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Paramount+",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "2303|2616",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Paramount+",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "2303|2616",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Paramount+",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "2303|2616",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.gte": "today-365",
+        "primary_release_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Paramount+",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "2303|2616",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "air_date.gte": "today-45",
+        "air_date.lte": "today",
+        "without_genres": "10763,10767,10766,10762"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Paramount+",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "2303|2616",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Paramount+",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_watch_providers": "2303|2616",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Paramount+",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "2303|2616",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Paramount+",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "2303|2616",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Paramount+",
+       "list": "originals",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_networks": "4330"
+       }
+      }
+     ]
+    },
+    {
+     "id": "1beaba03-6d4b-42dc-9b35-2faf027ab9bd",
+     "title": "Hulu",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-hulu-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-hulu-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-hulu-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-hulu-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Hulu",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "15",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Hulu",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "15",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Hulu",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "15",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.gte": "today-365",
+        "primary_release_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Hulu",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "15",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "air_date.gte": "today-45",
+        "air_date.lte": "today",
+        "without_genres": "10763,10767,10766,10762"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Hulu",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "15",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Hulu",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_watch_providers": "15",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Hulu",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "15",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Hulu",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "15",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Hulu",
+       "list": "originals",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_networks": "453"
+       }
+      }
+     ]
+    },
+    {
+     "id": "a15df42c-32cd-481f-a91e-da9c8825b507",
+     "title": "Peacock",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-peacock-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-peacock-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-peacock-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-peacock-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Peacock",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "386|387",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Peacock",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "386|387",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Peacock",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "386|387",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.gte": "today-365",
+        "primary_release_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Peacock",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "386|387",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "air_date.gte": "today-45",
+        "air_date.lte": "today",
+        "without_genres": "10763,10767,10766,10762"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Peacock",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "386|387",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Peacock",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_watch_providers": "386|387",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Peacock",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "386|387",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Peacock",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_watch_providers": "386|387",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Peacock",
+       "list": "originals",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_networks": "3353",
+        "vote_count.gte": 50
+       }
+      }
+     ]
+    },
+    {
+     "id": "11e6536a-9d33-4365-a7fe-fc5d7e7f6b6c",
+     "title": "Shudder",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-shudder-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-shudder-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-shudder-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-shudder-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Shudder",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "99",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Shudder",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "99",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Shudder",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "99",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.gte": "today-365",
+        "primary_release_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Shudder",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "99",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Shudder",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_watch_providers": "99",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      }
+     ]
+    },
+    {
+     "id": "aa528ef4-f495-41ac-b959-80ce916bb00b",
+     "title": "Crunchyroll",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-crunchyroll-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-crunchyroll-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-crunchyroll-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-crunchyroll-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Crunchyroll",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "283",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Crunchyroll",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "283",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Crunchyroll",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "283",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "air_date.gte": "today-45",
+        "air_date.lte": "today",
+        "without_genres": "10763,10767,10766,10762"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Crunchyroll",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "283",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Crunchyroll",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_watch_providers": "283",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      }
+     ]
+    },
+    {
+     "id": "8c3fb632-9402-4f49-b02c-d6f84e3f6893",
+     "title": "MGM+",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-mgm-plus-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-mgm-plus-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-mgm-plus-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-mgm-plus-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "MGM+",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "34",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "MGM+",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "34",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      }
+     ]
+    },
+    {
+     "id": "fe7fce97-2d47-4f58-b26d-b6c2d2ed16eb",
+     "title": "Discovery+",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/streaming-discovery-plus-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/streaming-discovery-plus-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/streaming-discovery-plus-logo.webp",
+     "focusGifUrl": "/stremfin/collections/streaming-discovery-plus-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Discovery+",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "520",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Discovery+",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "520",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Discovery+",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_watch_providers": "520",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "air_date.gte": "today-45",
+        "air_date.lte": "today",
+        "without_genres": "10763,10767,10766,10762"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Discovery+",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_watch_providers": "520",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "primary_release_date.lte": "today"
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Discovery+",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_watch_providers": "520",
+        "watch_region": "US",
+        "with_watch_monetization_types": "flatrate",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 1
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "da1d335e-811b-49e7-9506-378653d5b9a5",
+   "title": "Kids",
+   "autoTile": true,
+   "pinToTop": false,
+   "viewMode": "FOLLOW_LAYOUT",
+   "showAllTab": true,
+   "focusGlowEnabled": true,
+   "folders": [
+    {
+     "id": "8f69200b-eae9-402e-b467-be6bface77f1",
+     "title": "films familiaux",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/kids-films-familiaux-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/kids-films-familiaux-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/kids-films-familiaux-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Family",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10751,
+        "vote_count.gte": 50
+       }
+      }
+     ]
+    },
+    {
+     "id": "8b253414-b3de-4036-ad80-afd88d16855d",
+     "title": "Family Series",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/kids-family-series-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/kids-family-series-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/kids-family-series-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Family",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10751,
+        "vote_count.gte": 50
+       }
+      }
+     ]
+    },
+    {
+     "id": "85fa54ab-6e7b-4325-9134-4cb226903cdc",
+     "title": "Disney Kids",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/kids-disney-kids-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/kids-disney-kids-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/kids-disney-kids-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Disney Kids",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_companies": 2,
+        "with_genres": 10751
+       }
+      }
+     ]
+    },
+    {
+     "id": "69c68622-88c1-4aa6-99f7-e61f15dc000c",
+     "title": "Animated Series",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/kids-animated-series-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/kids-animated-series-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/kids-animated-series-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Animated",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 16,
+        "vote_count.gte": 200
+       }
+      }
+     ]
+    },
+    {
+     "id": "ea4fd2ba-57fa-401c-a901-4c0a96891cb5",
+     "title": "Trending Kids Movies",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/kids-trending-kids-movies-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/kids-trending-kids-movies-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/kids-trending-kids-movies-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Trending Kids",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10751,
+        "vote_count.gte": 20,
+        "primary_release_date.gte": "today-730",
+        "primary_release_date.lte": "today"
+       }
+      }
+     ]
+    },
+    {
+     "id": "d569b310-57ac-406e-89d3-c4a3172e3518",
+     "title": "Trending Kids Series",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/kids-trending-kids-series-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/kids-trending-kids-series-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/kids-trending-kids-series-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Trending Kids",
+       "list": "now",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": "16,10762",
+        "vote_count.gte": 20,
+        "air_date.gte": "today-365",
+        "air_date.lte": "today"
+       }
+      }
+     ]
+    },
+    {
+     "id": "dc634efb-35e9-4a69-b6b9-ef69500f8c60",
+     "title": "Top Kids Movies",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/kids-top-kids-movies-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/kids-top-kids-movies-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/kids-top-kids-movies-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Top Kids",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 10751,
+        "vote_count.gte": 1000
+       }
+      }
+     ]
+    },
+    {
+     "id": "fdc82dee-38c1-4190-ab53-e3adf1d87e30",
+     "title": "Nickelodeon",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/kids-nickelodeon-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/kids-nickelodeon-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/kids-nickelodeon-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Nickelodeon",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_networks": 13
+       }
+      }
+     ]
+    },
+    {
+     "id": "63f5b590-a7d3-496a-87f9-4b775993c515",
+     "title": "Nick Jr",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/kids-nick-jr-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/kids-nick-jr-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/kids-nick-jr-logo.webp",
+     "focusGifUrl": "/stremfin/collections/kids-nick-jr-focus.gif",
+     "focusGifEnabled": true,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Nick Jr",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_networks": 35
+       }
+      }
+     ]
+    },
+    {
+     "id": "7b4bdebb-bd6f-45ee-b7fe-21f972174ca0",
+     "title": "DreamWorks Animated",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/kids-dreamworks-animated-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/kids-dreamworks-animated-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/kids-dreamworks-animated-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "DreamWorks",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_companies": 521
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "2b12c566-8187-4512-83c4-48fa071c1507",
+   "title": "Genres",
+   "autoTile": true,
+   "pinToTop": false,
+   "viewMode": "FOLLOW_LAYOUT",
+   "showAllTab": true,
+   "focusGlowEnabled": true,
+   "folders": [
+    {
+     "id": "1be33f56-23bc-43e6-90c8-ebe3519f2f19",
+     "title": "Action",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-action-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-action-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-action-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Action",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 28,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Action",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10759,
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Action",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 28,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Action",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": 10759,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Action",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 28,
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Action",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 10759,
+        "vote_count.gte": 200
+       }
+      }
+     ]
+    },
+    {
+     "id": "55e00dee-6890-4cc0-a9ce-3ffef9856314",
+     "title": "Comedy",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-comedy-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-comedy-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-comedy-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Comedy",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 35,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Comedy",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 35,
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Comedy",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 35,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Comedy",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": 35,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Comedy",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 35,
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Comedy",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 35,
+        "vote_count.gte": 200
+       }
+      }
+     ]
+    },
+    {
+     "id": "7fc30184-dada-4fdb-b70d-226d886a3384",
+     "title": "Drama",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-drama-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-drama-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-drama-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Drama",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 18,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Drama",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 18,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Drama",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 18,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Drama",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": 18,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Drama",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 18,
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Drama",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 18,
+        "vote_count.gte": 200
+       }
+      }
+     ]
+    },
+    {
+     "id": "c9150e63-5bf3-407a-8064-934b93b7c25e",
+     "title": "Sci-Fi",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-sci-fi-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-sci-fi-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-sci-fi-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Sci-Fi",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 878
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Sci-Fi",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10765,
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Sci-Fi",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 878,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Sci-Fi",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": 10765,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Sci-Fi",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 878,
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Sci-Fi",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 10765,
+        "vote_count.gte": 200
+       }
+      }
+     ]
+    },
+    {
+     "id": "e241b1fb-7392-450b-94a9-4b79eb7f8995",
+     "title": "Horror",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-horror-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-horror-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-horror-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Horror",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 27,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Horror",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_keywords": 315058,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Horror",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 27,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Horror",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_keywords": 315058,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Horror",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 27,
+        "vote_count.gte": 300
+       }
+      }
+     ]
+    },
+    {
+     "id": "3a6f72b0-eae7-4768-a020-1ead7e14d3b7",
+     "title": "Crime",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-crime-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-crime-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-crime-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Crime",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 80
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Crime",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 80,
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Crime",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 80,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Crime",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": 80,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Crime",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 80,
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Crime",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 80,
+        "vote_count.gte": 200
+       }
+      }
+     ]
+    },
+    {
+     "id": "c4188890-5524-4d0a-acc3-bf2de23a7d53",
+     "title": "Fantasy",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-fantasy-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-fantasy-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-fantasy-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Fantasy",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 14,
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Fantasy",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10765,
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Fantasy",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 14,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Fantasy",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": 10765,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Fantasy",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 14,
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Fantasy",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 10765,
+        "vote_count.gte": 200
+       }
+      }
+     ]
+    },
+    {
+     "id": "f02921d9-2bf5-432d-b762-3f1db29adc27",
+     "title": "Mystery",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-mystery-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-mystery-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-mystery-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Mystery",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 9648,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Mystery",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 9648,
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Mystery",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 9648,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Mystery",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": 9648,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Mystery",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 9648,
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Mystery",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 9648,
+        "vote_count.gte": 200
+       }
+      }
+     ]
+    },
+    {
+     "id": "d2782479-233a-407f-b68a-b8d583935c92",
+     "title": "Romance",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-romance-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-romance-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-romance-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Romance",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10749,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Romance",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 18,
+        "with_keywords": 9840,
+        "without_genres": 16,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Romance",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 10749,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Romance",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": 18,
+        "with_keywords": 9840,
+        "without_genres": 16,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Romance",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 10749,
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Romance",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 18,
+        "with_keywords": 9840,
+        "without_genres": 16,
+        "vote_count.gte": 50
+       }
+      }
+     ]
+    },
+    {
+     "id": "5fce5d18-3e73-43f7-b399-d2475c53e305",
+     "title": "Thrillers",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-thrillers-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-thrillers-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-thrillers-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Thriller",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 53,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Thriller",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_keywords": "316362|12565|217282",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Thriller",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 53,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Thriller",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_keywords": "316362|12565|217282",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Thriller",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 53,
+        "vote_count.gte": 300
+       }
+      }
+     ]
+    },
+    {
+     "id": "674ca839-10dd-44db-a81a-2fe70906c429",
+     "title": "Documentaries",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-documentaries-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-documentaries-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-documentaries-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Documentary",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 99,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Documentary",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 99,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Documentary",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 99,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Documentary",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": 99,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Documentary",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 99,
+        "vote_count.gte": 100
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Documentary",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 99,
+        "vote_count.gte": 50
+       }
+      }
+     ]
+    },
+    {
+     "id": "06ebcf0d-0195-48a0-be80-4dc4840f7cb9",
+     "title": "Animated",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-animated-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-animated-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-animated-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Animated",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 16,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Animated",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 16,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Animated",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 16,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Animated",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": 16,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Animated",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 16,
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Animated",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 16,
+        "vote_count.gte": 100
+       }
+      }
+     ]
+    },
+    {
+     "id": "974bde63-8cf7-43d7-bb18-e8a1bbded34a",
+     "title": "Bollywood",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-bollywood-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-bollywood-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-bollywood-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Bollywood",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_original_language": "hi",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Bollywood",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_original_language": "hi",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Bollywood",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_original_language": "hi",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Bollywood",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_original_language": "hi",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Bollywood",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_original_language": "hi",
+        "vote_count.gte": 100
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Bollywood",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_original_language": "hi",
+        "vote_count.gte": 20
+       }
+      }
+     ]
+    },
+    {
+     "id": "ea6d0e38-1560-4fb2-a1d2-b9936ff9263a",
+     "title": "Westerns",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-westerns-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-westerns-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-westerns-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Westerns",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 37,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Westerns",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 37
+       }
+      }
+     ]
+    },
+    {
+     "id": "5df494bb-23d3-4061-b1ef-34e76293c635",
+     "title": "Sports",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-sports-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-sports-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-sports-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Sports",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_keywords": 6075,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Sports",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_keywords": 6075,
+        "without_genres": "16,10767",
+        "vote_count.gte": 10
+       }
+      }
+     ]
+    },
+    {
+     "id": "c0d7ee87-3dda-4b71-9e3e-b0454057d3a3",
+     "title": "Musicals",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-musicals-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-musicals-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-musicals-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Musicals",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10402,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Musicals",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 10402,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Musicals",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 10402,
+        "vote_count.gte": 300
+       }
+      }
+     ]
+    },
+    {
+     "id": "96752f2b-fdfb-495e-845f-00a1028ffa4c",
+     "title": "K-Drama",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-k-drama-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-k-drama-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-k-drama-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "K-Drama",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_original_language": "ko",
+        "with_genres": 18,
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "K-Drama",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_original_language": "ko",
+        "with_genres": 18,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 5
+       }
+      }
+     ]
+    },
+    {
+     "id": "a8876c95-65ea-4012-a27a-c748edcede90",
+     "title": "Anime",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-anime-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-anime-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-anime-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Anime",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_keywords": 210024,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Anime",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 16,
+        "with_original_language": "ja",
+        "vote_count.gte": 50
+       }
+      }
+     ]
+    },
+    {
+     "id": "575375f9-f1c4-4bdd-ad37-f46e9861ebc6",
+     "title": "Spy Thrillers",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-spy-thrillers-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-spy-thrillers-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-spy-thrillers-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Spy Thrillers",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_keywords": "470|5265|217282",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Spy Thrillers",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_keywords": "470|5265|217282",
+        "vote_count.gte": 20
+       }
+      }
+     ]
+    },
+    {
+     "id": "7b7f71a8-d65e-4089-a81e-2289e32782b6",
+     "title": "War",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-war-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-war-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-war-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "War",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10752,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "War",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10768,
+        "vote_count.gte": 50
+       }
+      }
+     ]
+    },
+    {
+     "id": "5239a112-41ee-4083-8c02-698804e90448",
+     "title": "Adventure",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-adventure-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-adventure-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-adventure-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Adventure",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 12,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Adventure",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": "10759,10765",
+        "vote_count.gte": 200
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Adventure",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 12,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Adventure",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": "10759,10765",
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Adventure",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 12,
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Adventure",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": "10759,10765",
+        "vote_count.gte": 200
+       }
+      }
+     ]
+    },
+    {
+     "id": "f80f9124-42c2-4467-b138-b3c3b1603d06",
+     "title": "Family",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-family-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-family-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-family-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Family",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10751,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Family",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 10751,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Family",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 10751,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Family",
+       "list": "new",
+       "sortBy": "first_air_date.desc",
+       "filters": {
+        "with_genres": 10751,
+        "first_air_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Family",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 10751,
+        "vote_count.gte": 300
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Family",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 10751,
+        "vote_count.gte": 100
+       }
+      }
+     ]
+    },
+    {
+     "id": "1500cf1b-f9a0-479f-8a15-a3bbe30fd269",
+     "title": "History",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-history-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-history-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-history-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "History",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 36,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Limited & Anthology",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_type": 2,
+        "with_original_language": "en",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "History",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": 36,
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "History",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": 36,
+        "vote_count.gte": 300
+       }
+      }
+     ]
+    },
+    {
+     "id": "70da2b62-958b-434b-82e4-3a6ef76b2658",
+     "title": "Romantic Comedy",
+     "hideTitle": true,
+     "tileShape": "LANDSCAPE",
+     "coverImageUrl": "/stremfin/collections/genres-romantic-comedy-cover.webp",
+     "heroBackdropUrl": "/stremfin/collections/genres-romantic-comedy-hero.webp",
+     "titleLogoUrl": "/stremfin/collections/genres-romantic-comedy-logo.webp",
+     "focusGifEnabled": false,
+     "sources": [
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Romantic Comedy",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": "10749,35",
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "TV",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Romantic Comedy",
+       "sortBy": "popularity.desc",
+       "filters": {
+        "with_genres": 35,
+        "with_keywords": "9840|14534|210589",
+        "without_genres": 16,
+        "vote_count.gte": 50
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Romantic Comedy",
+       "list": "new",
+       "sortBy": "primary_release_date.desc",
+       "filters": {
+        "with_genres": "10749,35",
+        "primary_release_date.lte": "today",
+        "vote_count.gte": 20
+       }
+      },
+      {
+       "provider": "tmdb",
+       "mediaType": "MOVIE",
+       "tmdbSourceType": "DISCOVER",
+       "title": "Romantic Comedy",
+       "list": "top",
+       "sortBy": "vote_average.desc",
+       "filters": {
+        "with_genres": "10749,35",
+        "vote_count.gte": 300
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

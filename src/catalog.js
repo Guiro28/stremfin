@@ -317,7 +317,8 @@ async function warm(view, filter, sort) {
   const p = pagerFor(view, genre, filter, sort);
   if (p.renewing) await p.renewing;
   const cur = pagers.get(p.key) || p;
-  await fill(cur, view, warmItems(), genre, filter, sort);
+  // warmMax : liste a petites pages (TMDB), preparee moins loin ; elle s'allonge au defilement.
+  await fill(cur, view, Math.min(warmItems(), view.warmMax || Infinity), genre, filter, sort);
   return cur.metas;
 }
 

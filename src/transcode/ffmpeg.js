@@ -56,10 +56,13 @@ const ENCODERS = [
 let state = { ready: false, ok: false, path: null, probe: null, version: '', encoder: null, tried: [], zscale: false, checkedAt: 0, error: '' };
 let pending = null;
 
-/** Executable FFmpeg : reglage, puis FFMPEG_PATH, puis le PATH. */
+// FFmpeg range dans le dossier de Stremfin (ffmpeg/bin, hors de Git : trop lourd pour GitHub).
+const LOCAL = path.join(__dirname, '..', '..', 'ffmpeg', 'bin', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+
+/** Executable FFmpeg : reglage, puis FFMPEG_PATH, puis le dossier de Stremfin, puis le PATH. */
 function candidates() {
   const s = config.get().settings;
-  return [s.ffmpegPath, process.env.FFMPEG_PATH, 'ffmpeg'].filter(Boolean);
+  return [s.ffmpegPath, process.env.FFMPEG_PATH, fs.existsSync(LOCAL) && LOCAL, 'ffmpeg'].filter(Boolean);
 }
 
 /** ffprobe a cote de ffmpeg (meme dossier), sinon celui du PATH. */

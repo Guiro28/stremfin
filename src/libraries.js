@@ -78,7 +78,7 @@ function build(profile) {
     for (const type of TYPES) {
       const id = `col:${c.id}:${type}`;
       const rows = themedRows(profile, `lib:${id}`, collections.typedFolders(c, type), (f) => ({ id: f.id, view: collections.folderView(c.id, f.id, type), folderId: f.id }));
-      if (rows.length) out.push({ id, defaultName: `${v.name} · ${catalog.label(type)}`, type, image: collections.imageOf(c) || null, main: false, colId: c.id, colName: v.name, rows });
+      if (rows.length) out.push({ id, defaultName: `${v.name} · ${catalog.label(type)}`, type, image: collections.tileOf(c), main: false, colId: c.id, colName: v.name, rows });
     }
   }
   for (const l of out) {

@@ -1,6 +1,6 @@
 // Liens d'invitation : l'admin cree un lien a usage unique ; la personne qui l'ouvre cree son profil
 // Stremfin (copie d'un profil modele, ou profil vierge), utilisable dans les apps Jellyfin, Emby et
-// Plex, puis lie son compte Plex si les apps Plex sont actives.
+// Plex, puis le configure pas a pas (voir setup.js) avec ce que l'admin propose dans l'invitation.
 // Seule l'empreinte du jeton est gardee (config.invites) : le lien s'affiche une seule fois.
 const crypto = require('crypto');
 const config = require('./config');
@@ -46,12 +46,12 @@ function view() {
 }
 
 /** Nouveau lien : renvoie le jeton (a mettre dans l'adresse, affiche une seule fois). */
-function create({ template = null, days = 7, note = '' } = {}) {
+function create({ template = null, days = 7, note = '', offers = null } = {}) {
   if (template && !config.getProfile(template)) throw Object.assign(new Error('Profil modèle introuvable'), { status: 400 });
   const d = DURATIONS.includes(Number(days)) ? Number(days) : 7;
   const token = crypto.randomBytes(24).toString('base64url');
   const now = Date.now();
-  const inv = { id: crypto.randomBytes(6).toString('hex'), hash: sha256(token), createdAt: now, expiresAt: now + d * DAY, template: template || null, note: String(note || '').trim().slice(0, 60), usedAt: null, profileId: null };
+  const inv = { id: crypto.randomBytes(6).toString('hex'), hash: sha256(token), createdAt: now, expiresAt: now + d * DAY, template: template || null, note: String(note || '').trim().slice(0, 60), offers: require('./setup').cleanOffers(offers), usedAt: null, profileId: null };
   save([...list(), inv]);
   return { id: inv.id, token };
 }
@@ -89,6 +89,8 @@ function use(token, name, password) {
   inv.usedAt = Date.now();
   inv.profileId = p.id;
   save(list());
+  // Configuration guidee, avec ce que l'admin propose a cette personne.
+  require('./setup').open(p, inv.offers);
   return p;
 }
 

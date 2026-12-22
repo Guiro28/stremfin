@@ -44,8 +44,8 @@ Apps Jellyfin / Emby / Plex  ──►  Stremfin  ──►  addons Stremio (cat
 - **Suivi** : Trakt, Simkl, Scrob et historique Nuvio, dans les deux sens
   ([détails](#suivi--trakt-simkl-scrob-et-historique-nuvio)).
 - **Statistiques** des lectures, par profil ([détails](#statistiques)).
-- **Profils et invitations** : un compte par personne, lien d'invitation à usage unique, liaison
-  des comptes Plex.
+- **Profils et invitations** : un compte par personne, lien d'invitation à usage unique,
+  configuration guidée étape par étape, liaison des comptes Plex.
 - **Téléchargements** : APK et fichiers proposés aux profils, avec code Downloader et icône
   Android TV.
 - **Proxy** : la vidéo et les requêtes d'un addon ou d'une source IPTV peuvent passer par le
@@ -166,6 +166,10 @@ Conversion vidéo* : mode (son et image, son seulement, désactivée), encodeur,
 simultanées, débit maximal, chemin de FFmpeg. L'image Docker inclut FFmpeg et les pilotes Intel
 et AMD (voir le compose pour la carte graphique).
 
+Sans Docker, FFmpeg est cherché dans cet ordre : le chemin des réglages, la variable
+`FFMPEG_PATH`, le dossier `ffmpeg/bin` de Stremfin (`ffmpeg` et `ffprobe`, à y copier : ce dossier
+n'est pas dans le dépôt), puis le PATH.
+
 ### Passer l'intro et le générique
 
 Les timestamps viennent de [TheIntroDB](https://theintrodb.org) (base communautaire,
@@ -275,10 +279,15 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
   masquer une rangée désactive aussi son catalogue pour la recherche). Les catalogues qui ne
   servent qu'à la recherche s'activent à part.
 - **Invitations** (page *Profils*) : lien à usage unique (1, 7 ou 30 jours, révocable), avec
-  un profil modèle facultatif. La personne crée elle-même son profil (nom + mot de passe) sur
-  la page `/invite/…`, utilisable dans les apps Jellyfin, Emby et Plex ; si les apps Plex sont
-  actives, elle lie aussi son compte Plex sur la même page. Seule l'empreinte du lien est
-  gardée.
+  un profil modèle facultatif, et les addons, collections et sources TV à proposer. La personne
+  crée elle-même son profil (nom + mot de passe) sur la page `/invite/…`, utilisable dans les
+  apps Jellyfin, Emby et Plex, puis suit la configuration guidée. Seule l'empreinte du lien est
+  gardée. Les propositions restent valables 7 jours, ou jusqu'à la fin de la configuration.
+- **Configuration guidée** (nouveau profil, invitation, ou bouton de la fiche d'un profil) :
+  identifiants, avatar, langues et lecture, addons, collections, TV en direct, comptes liés,
+  récapitulatif. Un utilisateur choisit parmi ce que l'admin lui propose et ajoute ses propres
+  addons, collections et sources TV ; ses collections et ses sources sont privées. Il ne voit pas
+  l'adresse des addons donnés par l'admin (elle contient souvent un jeton).
 - **Téléchargements** (page du menu) : applications et fichiers proposés aux profils. Pour
   chacun : le **fichier** (APK…) envoyé sur le serveur depuis la page, ou un lien, et son
   **code Downloader** (app AFTVnews, à taper sur la TV ; Stremfin affiche l'adresse vers
@@ -368,7 +377,27 @@ chargement de la page ou au retour sur l'onglet. Les apps natives n'utilisent pa
   - tout se règle dans la page *Bibliothèques* (organisation par défaut) ou par profil dans
     son espace ; l'ordre et le masquage choisis dans une app Jellyfin ou Emby
     (*Paramètres › Accueil*) y sont repris, pour ce profil.
-- **Collections** (page *Collections*) : un fichier `.json` de collections au format
+- **Collections Stremfin** (page *Collections*, bouton *Collections Stremfin*) : trois collections
+  toutes prêtes, remplies par TMDB, sans addon à installer (il faut seulement une clé TMDB) :
+  - **Streaming** : 13 plateformes (Netflix, Disney+, Prime Video, HBO Max…), d'après leur
+    catalogue aux États-Unis ;
+  - **Kids** : films et séries pour enfants, Nickelodeon, Nick Jr, DreamWorks ;
+  - **Genres** : 24 genres, du film d'action au K-Drama.
+
+  Chaque dossier donne les titres populaires, les nouveautés et les mieux notés, en films et en
+  séries. Les listes suivent la version de Stremfin. Si la même collection venait déjà d'un `.json`
+  d'Xperience, elle est remplacée sur place : images choisies, profils et ordre sont gardés.
+- **Collections créées à la main** (page *Collections*, bouton *Créer une collection*) : un nom, des
+  dossiers, et dans chaque dossier une ou plusieurs listes TMDB (clé TMDB nécessaire). Dans le même
+  champ, on colle :
+  - l'**adresse** d'une page de themoviedb.org : liste publique, saga, studio, chaîne ou plateforme,
+    mot-clé, genre, personne (ses films), *Populaires*, *Les mieux notés*, ou une recherche
+    *Découvrir* avec ses filtres ;
+  - ou un simple **numéro**, en précisant ce qu'il désigne.
+
+  Une liste qui mélange films et séries donne deux listes, une par type. Le crayon modifie la
+  collection : noms, ordre, ajout, retrait.
+- **Collections d'un fichier** (page *Collections*) : un fichier `.json` de collections au format
   Nuvio / Xperience (envoyé, ou lu à une adresse) et l'adresse des addons qu'il utilise (ses
   sources ne donnent souvent que l'id de l'addon). On coche les collections du fichier à
   ajouter à la bibliothèque du serveur, puis les profils Stremfin qui les voient, comme pour
@@ -379,10 +408,11 @@ chargement de la page ou au retour sur l'onglet. Les apps natives n'utilisent pa
   - ses dossiers deviennent des **collections** (couverture, fond et logo du dossier) ;
   - un dossier réunit ses sources du bon type. Sources prises en charge :
     catalogues d'addons (même absents du profil),
-    découvertes TMDB (tri, genres, année) et listes Trakt (avec un identifiant d'app Trakt,
+    découvertes TMDB (tri, genres, année, et tout filtre de `/discover` ; `today` ou `today-30`
+    dans une date suit le jour) et listes Trakt (avec un identifiant d'app Trakt,
     *Réglages → Suivi*).
-  - images modifiables depuis la page *Collections* (fichier ou adresse) : image de la
-    collection et de ses dossiers ; un profil peut toujours choisir sa propre image de
+  - images de la collection et de ses dossiers affichées dans la page *Collections*, et
+    modifiables d'un clic (fichier ou adresse) ; un profil peut toujours choisir sa propre image de
     bibliothèque (page *Bibliothèques*).
 
   Un `.json` donné par adresse est relu toutes les 6 h (ou avec *Mettre à jour*) ; une
@@ -493,6 +523,28 @@ Page **TV en direct** de l'interface (admin), et onglet **TV en direct** de chaq
   restent quand la liste est téléchargée à nouveau (toutes les 12 h par défaut). Les groupes
   sont rangés en trois onglets, **Chaînes TV**, **Films** et **Séries** (à l'ajout et sur la
   page de la source) : une catégorie de films ou de séries désactivée n'apparaît nulle part.
+- **Chaînes regroupées** (option de la source, carte *Organisation des chaînes* du Résumé) : les
+  qualités d'une même chaîne (`|FR| TF1 4K`, `FHD`, `HDR`, `HD`, `SD`, `H.265`) n'en font qu'une,
+  **TF1**, avec un nom nettoyé (sans préfixe pays ni qualité). Elle démarre dans la qualité choisie
+  (**FHD d'abord** ou **toujours la meilleure**) et passe d'elle-même à la suivante si le flux ne
+  vient pas (7 s par qualité) ou se coupe en cours de lecture (coupure, fin du flux, 8 s sans
+  image), sans couper l'app. Une qualité en panne est essayée en dernier pendant 10 min. La limite
+  de connexions du compte est respectée : un essai raté est fermé avant le suivant.
+  - Règle automatique : seules les chaînes qui portent une qualité sont réunies, et seulement dans
+    le même pays (`|BE| TF1 HD` et `|MQ| TF1 HD` restent à part, avec le pays entre parenthèses) ;
+    `TF1+1`, `TF1 SERIES FILMS` ou `MCM TOP` restent distinctes de `TF1` et `MCM` ; les chaînes
+    24/24 sans qualité (films, séries) restent seules ; les séparateurs (`▬▬ FRANCE ▬▬`) sont
+    retirés.
+  - Ce mode a **ses propres groupes et réglages** (pages *Groupes* et *Chaînes* de la source) :
+    groupes tirés de ceux du fournisseur sans pays ni qualité (`FR| FRANCE FHD HD` et
+    `FR| FRANCE HEVC SD` donnent `FRANCE`), chaînes activées, renommées, déplacées, réordonnées ;
+    pour chacune, ses qualités : ordre, qualité jamais utilisée, **Séparer**. **Associer** réunit
+    des chaînes que le fournisseur nomme différemment (`NAT GEO WILD` / `NATIONAL GEO WILD`), et
+    des **suggestions** sont proposées. La liste du fournisseur reste enregistrée : on y revient
+    sans rien perdre. Favoris, enregistrements programmés et replay suivent la chaîne regroupée.
+  - En « lu à la source », la première qualité qui répond est choisie au lancement ; Stremfin ne
+    voit pas le flux ensuite et ne peut pas changer de qualité en cours de lecture. Une image
+    figée ou une boucle « chaîne indisponible » envoyées par le fournisseur ne se détectent pas.
 - **Groupes dans les apps Emby** : dans la TV en direct, l'onglet **Tags** liste les groupes de
   chaînes actifs (dans leur ordre) et ouvre leurs chaînes. Chaque groupe peut avoir son image
   (bouton **Image** de la page Groupes : fichier envoyé ou adresse d'une image).
@@ -592,7 +644,7 @@ Bibliothèques.
      l'invite dans ton foyer Plex, accepte l'invitation pour elle et associe son compte au
      profil. Son jeton Plex sert une seule fois et n'est jamais enregistré.
    - **Lien d'invitation** (page *Profils* › Invitations) : la personne crée son profil, puis
-     lie son compte Plex sur la même page.
+     lie son compte Plex à l'étape *Comptes liés* de sa configuration.
    - Ton propre compte regarde avec le premier profil, ou celui où tu l'associes
      (« Associer mon compte Plex »).
    - Délier un compte ne le retire de ton foyer Plex que si tu coches la case.

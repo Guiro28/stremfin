@@ -73,6 +73,8 @@ function xtreamParts(url) {
  * ou null si la chaine n'a pas d'archive utilisable. src : la source (fuseau du compte Xtream).
  */
 function urlFor(src, ch, start, stop) {
+  // Chaine regroupee : la variante qui a l'archive (pas forcement celle du direct).
+  if (ch?.replayVariant) ch = ch.replayVariant;
   if (!daysOf(ch)) return null;
   const c = ch.catchup;
   const tz = src.kind === 'xtream' ? src.account?.timezone || 'UTC' : 'UTC';

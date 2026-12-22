@@ -121,6 +121,18 @@ async function searchId(type, title, year, norm, out = {}) {
   return null;
 }
 
+/** Requete TMDB, refaite un peu plus tard si TMDB demande de ralentir (HTTP 429). */
+async function fetchTmdb(url) {
+  for (let n = 1; ; n++) {
+    try {
+      return await slot(() => getJson(url, { timeout: 15000 }));
+    } catch (e) {
+      if (n >= 4 || e.message !== 'HTTP 429') throw e;
+      await new Promise((r) => setTimeout(r, 1000 * n));
+    }
+  }
+}
+
 /** GET TMDB en cache. La cle API n'entre pas dans la cle de cache. */
 function get(path, params = {}, { ttl = DAY, stale = 7 * DAY, language = lang(), shrink } = {}) {
   const q = new URLSearchParams({ language, ...params });
@@ -129,7 +141,7 @@ function get(path, params = {}, { ttl = DAY, stale = 7 * DAY, language = lang(),
     ck,
     ttl,
     // shrink : ne garde en cache que ce qui sert (reponses volumineuses).
-    () => slot(() => getJson(`${API}${path}?${q}&api_key=${apiKey()}`, { timeout: 15000 })).then((j) => (shrink && j ? shrink(j) : j)),
+    () => fetchTmdb(`${API}${path}?${q}&api_key=${apiKey()}`).then((j) => (shrink && j ? shrink(j) : j)),
     { stale }
   );
 }
@@ -529,7 +541,16 @@ async function personCredits(name) {
 // ---- Sources des collections Nuvio ---------------------------------------------------------
 
 // Champs de "filters" deja traites a part (les autres passent tels quels a /discover).
+// Pages lues au plus d'une liste TMDB (20 titres par page).
+const LIST_PAGES = 50;
 const SOURCE_FILTERS_DONE = ['withGenres', 'year'];
+
+/** Valeur d'un filtre : "today", "today-30" ou "today+90" donne la date du jour decalee. */
+function filterValue(v) {
+  if (Array.isArray(v)) return v.join(',');
+  const m = /^today([+-]\d+)?$/.exec(String(v));
+  return m ? new Date(Date.now() + Number(m[1] || 0) * DAY).toISOString().slice(0, 10) : v;
+}
 
 /**
  * Une page (20 titres) d'une source TMDB de collection Nuvio : decouverte (tri, genres, annee,
@@ -544,6 +565,16 @@ async function collectionSource(src, skip = 0) {
   const kind = String(src.tmdbSourceType || 'DISCOVER').toUpperCase();
   const id = Number(src.tmdbId) || null;
   const opts = { ttl: 3 * HOUR, stale: 2 * DAY };
+  // Liste limitee a un type (collections creees dans l'admin) : lue en entier, puis filtree, pour
+  // que ses pages restent pleines meme si films et series y sont melanges.
+  if (kind === 'LIST' && id && src.onlyType) {
+    const first = await get(`/list/${id}`, { page: 1 }, opts);
+    const pages = Math.min(LIST_PAGES, Number(first.total_pages) || 1);
+    const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => get(`/list/${id}`, { page: i + 2 }, opts)));
+    const all = [first, ...rest].flatMap((r) => r.items || []).filter((x) => (x.media_type || 'movie') === mediaType);
+    const from = Number(skip) || 0;
+    return { metas: all.slice(from, from + 20).map((x) => previewOf(x, type)), total: all.length };
+  }
   if (kind === 'LIST' && id) {
     const r = await get(`/list/${id}`, { page }, opts);
     const items = (r.items || []).filter((x) => ['movie', 'tv'].includes(x.media_type || mediaType));
@@ -556,7 +587,7 @@ async function collectionSource(src, skip = 0) {
   if (f.year) params[mediaType === 'movie' ? 'primary_release_year' : 'first_air_date_year'] = Number(f.year);
   for (const [k, v] of Object.entries(f)) {
     if (SOURCE_FILTERS_DONE.includes(k) || v === null || v === undefined || v === '') continue;
-    params[k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase())] = Array.isArray(v) ? v.join(',') : v;
+    params[k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase())] = filterValue(v);
   }
   if (kind === 'COMPANY' && id) params.with_companies = id;
   if (kind === 'NETWORK' && id) params.with_networks = id;
@@ -564,7 +595,7 @@ async function collectionSource(src, skip = 0) {
   // Tri par note : seulement des titres assez votes (sinon des inconnus a 10/10 en tete).
   if (/^vote_average/.test(params.sort_by) && !params['vote_count.gte']) params['vote_count.gte'] = 200;
   const r = await get(`/discover/${mediaType}`, params, opts);
-  return { metas: (r.results || []).map((x) => previewOf(x, type)) };
+  return { metas: (r.results || []).map((x) => previewOf(x, type)), total: r.total_results };
 }
 
 // ---- Sagas -------------------------------------------------------------------------
@@ -681,4 +712,4 @@ async function spotlight(limit = 10) {
   return metas.filter(Boolean);
 }
 
-module.exports = { trending, shortMovies, personCredits, searchId, ADDON_URL, enabled, spotlight, collectionSource, checkKey, resolve, imdbIdOf, meta, previewMeta, released, collection, catalog, addons, warm };
+module.exports = { lookup: get, trending, shortMovies, personCredits, searchId, ADDON_URL, enabled, spotlight, collectionSource, checkKey, resolve, imdbIdOf, meta, previewMeta, released, collection, catalog, addons, warm };

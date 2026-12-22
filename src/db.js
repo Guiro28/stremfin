@@ -186,6 +186,50 @@ db.exec('DROP TABLE IF EXISTS idx_items; DROP TABLE IF EXISTS idx_titles; DROP T
   if (!cols.includes('epg_channel')) db.exec('ALTER TABLE iptv_channels ADD COLUMN epg_channel TEXT');
 }
 
+// Mode "chaines regroupees" d'une source IPTV (src/iptv/merge.js) : les qualites d'une meme chaine
+// (TF1 4K, FHD, HD, SD...) n'en font qu'une, avec ses propres groupes et reglages. Colonnes de
+// iptv_channels : merge_to (null = regle automatique, cle = associee a la main, '-' = toujours
+// seule), variant_off (variante jamais utilisee), variant_pos (ordre choisi a la main).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS iptv_merged (
+    source          TEXT NOT NULL,
+    mkey            TEXT NOT NULL,
+    custom_name     TEXT,
+    custom_logo     TEXT,
+    custom_number   TEXT,
+    custom_group    TEXT,
+    custom_position INTEGER,
+    enabled         INTEGER NOT NULL DEFAULT 1,
+    nosuggest       INTEGER NOT NULL DEFAULT 0,
+    merge_into      TEXT,
+    PRIMARY KEY (source, mkey)
+  );
+  CREATE TABLE IF NOT EXISTS iptv_merged_groups (
+    source          TEXT NOT NULL,
+    key             TEXT NOT NULL,
+    name            TEXT NOT NULL,
+    custom_name     TEXT,
+    position        INTEGER NOT NULL DEFAULT 0,
+    custom_position INTEGER,
+    enabled         INTEGER NOT NULL DEFAULT 1,
+    image           TEXT,
+    added           INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (source, key)
+  );
+  CREATE TABLE IF NOT EXISTS iptv_merge_lost (
+    source TEXT NOT NULL,
+    name   TEXT NOT NULL,
+    mkey   TEXT NOT NULL,
+    at     INTEGER NOT NULL
+  );
+`);
+{
+  const cols = db.prepare('PRAGMA table_info(iptv_channels)').all().map((c) => c.name);
+  if (!cols.includes('merge_to')) db.exec('ALTER TABLE iptv_channels ADD COLUMN merge_to TEXT');
+  if (!cols.includes('variant_off')) db.exec('ALTER TABLE iptv_channels ADD COLUMN variant_off INTEGER NOT NULL DEFAULT 0');
+  if (!cols.includes('variant_pos')) db.exec('ALTER TABLE iptv_channels ADD COLUMN variant_pos INTEGER');
+}
+
 // Migration : image choisie pour un groupe de chaines IPTV (onglet Tags des apps Emby).
 {
   const cols = db.prepare('PRAGMA table_info(iptv_groups)').all().map((c) => c.name);

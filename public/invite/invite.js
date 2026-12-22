@@ -1,13 +1,11 @@
 'use strict';
-// Page /invite/<jeton> : la personne invitee cree son profil Stremfin (apps Jellyfin, Emby et Plex),
-// puis lie son compte Plex si les apps Plex sont actives (code PIN valide sur plex.tv : son compte
-// rejoint le foyer Plex du serveur).
+// Page /invite/<jeton> : la personne invitee choisit son nom et son mot de passe, puis continue dans
+// la configuration guidee de son espace (/#/setup/me, voir public/admin/wizard.js).
 // Textes : t('texte francais') (voir /stremfin/ui/prefs.js).
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const token = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
-const CHECK = '<div class="check"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div>';
 
 async function api(method, path, body) {
   const r = await fetch('/stremfin/api' + path, {
@@ -39,8 +37,6 @@ function tools() {
   };
 }
 
-const steps = (n, total) => `<div class="steps">${Array.from({ length: total }, (_, i) => `<span class="${i < n ? 'on' : ''}"></span>`).join('')}</div>`;
-
 let info = null;
 
 async function start() {
@@ -58,16 +54,15 @@ async function start() {
 }
 
 function profileView() {
-  const total = info.plex ? 3 : 2;
   $('#view').innerHTML = `<form class="stack" id="f" novalidate>
-    ${steps(1, total)}
     <h1>${t('Bienvenue sur {name}', { name: esc(info.serverName) })}</h1>
     <p class="lead">${t('Tu as été invité. Choisis ton nom d’utilisateur et ton mot de passe : ils servent dans les apps Jellyfin et Emby, et pour ton espace Stremfin.')}</p>
+    <p class="small muted">${t('Tu règles ensuite ton profil étape par étape : avatar, langues, addons, collections, chaînes TV…')}</p>
     <div class="field"><label for="u">${t("Nom d'utilisateur")}</label><input id="u" type="text" autocomplete="username" maxlength="40" required></div>
-    <div class="field"><label for="p">${t('Mot de passe')}</label><input id="p" type="password" autocomplete="new-password" required></div>
+    <div class="field"><label for="p">${t('Mot de passe')}</label><input id="p" type="password" autocomplete="new-password" required><span class="help">${t('8 caractères minimum.')}</span></div>
     <div class="field"><label for="p2">${t('Confirme le mot de passe')}</label><input id="p2" type="password" autocomplete="new-password" required></div>
     <div class="error" id="err"></div>
-    <button class="btn primary" type="submit">${t('Créer mon profil')}</button>
+    <button class="btn primary" type="submit">${t('Créer mon profil et continuer')}</button>
   </form>`;
   $('#u').focus();
   $('#f').onsubmit = async (e) => {
@@ -78,84 +73,13 @@ function profileView() {
     const btn = $('#f button[type=submit]');
     setBusy(btn, true);
     try {
-      const r = await api('POST', `/auth/invite/${encodeURIComponent(token)}`, { username: $('#u').value.trim(), password: $('#p').value });
-      if (info.plex) plexView(r);
-      else doneView(r, false);
+      await api('POST', `/auth/invite/${encodeURIComponent(token)}`, { username: $('#u').value.trim(), password: $('#p').value });
+      location.replace('/#/setup/me/avatar');
     } catch (ex) {
       $('#err').textContent = ex.message;
       setBusy(btn, false);
     }
   };
-}
-
-let timer = null;
-
-function plexView(me, linking = null, error = '') {
-  clearInterval(timer);
-  $('#view').innerHTML = `<div class="stack">
-    ${steps(2, 3)}
-    <h1>${t('Lie ton compte Plex')}</h1>
-    <p class="lead">${t('Connecte-toi à ton compte Plex (gratuit) : ton compte rejoint le foyer Plex du serveur et Stremfin apparaît dans tes apps Plex.')}</p>
-    ${linking ? `<p class="small muted">${t('Valide sur la page plex.tv qui vient de s’ouvrir. Cette page continue toute seule.')}</p>
-      <a class="btn" href="${esc(linking.url)}" target="_blank" rel="noopener">${t('Ouvrir plex.tv')}</a>` : ''}
-    <div class="error" id="err">${esc(error)}</div>
-    <button class="btn primary" type="button" id="link">${linking ? t('Recommencer') : t('Lier mon compte Plex')}</button>
-    <button class="btn ghost" type="button" id="skip">${t('Plus tard')}</button>
-  </div>`;
-  $('#skip').onclick = () => doneView(me, false);
-  $('#link').onclick = async () => {
-    const w = window.open('about:blank', '_blank');
-    const btn = $('#link');
-    setBusy(btn, true);
-    try {
-      const r = await api('POST', `/profiles/${me.profileId}/plex/link`);
-      if (w) w.location.href = r.url;
-      plexView(me, r);
-      poll(me);
-    } catch (ex) {
-      w?.close();
-      $('#err').textContent = ex.message;
-      setBusy(btn, false);
-    }
-  };
-}
-
-function poll(me) {
-  clearInterval(timer);
-  timer = setInterval(async () => {
-    let r;
-    try {
-      r = await api('GET', `/profiles/${me.profileId}/plex/link`);
-    } catch (e) {
-      clearInterval(timer);
-      return plexView(me, null, e.message);
-    }
-    if (r.state === 'waiting') return;
-    clearInterval(timer);
-    if (r.state === 'linked') return doneView(me, true, r.warning);
-    plexView(me, null, r.state === 'error' ? t(r.error) : t('Le code a expiré, recommence'));
-  }, 2000);
-}
-
-function doneView(me, plex, warning) {
-  const total = info.plex ? 3 : 2;
-  const address = esc((info.address || location.origin).replace(/\/+$/, ''));
-  const jelly = t('Apps Jellyfin et Emby : ajoute le serveur {address}, puis connecte-toi avec ton nom et ton mot de passe.', { address: `<code>${address}</code>` });
-  const plexMsg = plex
-    ? warning
-      ? t('Apps Plex : ton compte Plex est lié. Accepte encore l’invitation au foyer Plex reçue par e-mail ou dans l’app Plex.')
-      : t('Apps Plex : connecte-toi avec ton compte Plex, Stremfin apparaît dans tes serveurs.')
-    : info.plex
-      ? t('Apps Plex : tu pourras lier ton compte Plex plus tard, dans ton espace Stremfin (onglet Connexion).')
-      : '';
-  const msg = `<p class="lead">${jelly}</p>${plexMsg ? `<p class="lead">${plexMsg}</p>` : ''}`;
-  $('#view').innerHTML = `<div class="done stack">
-    ${steps(total, total)}
-    ${CHECK}
-    <h1>${t('C’est prêt, {name} !', { name: esc(me.name) })}</h1>
-    ${msg}
-    <a class="btn primary" href="/stremfin/">${t('Ouvrir mon espace Stremfin')}</a>
-  </div>`;
 }
 
 start();

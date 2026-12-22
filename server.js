@@ -85,13 +85,8 @@ app.get('/invite/:token', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'invite', 'index.html'));
 });
 
-// Images des tuiles "Mes medias" envoyees depuis l'admin.
-app.get('/stremfin/library/:file', (req, res) => {
-  const img = libraryImages.file(req.params.file);
-  if (!img) return res.status(404).end();
-  res.setHeader('Cache-Control', 'public, max-age=86400');
-  res.type(img.type).sendFile(img.file);
-});
+// Images des tuiles "Mes medias" et des collections (aussi servies sur le port Plex).
+libraryImages.routes(app);
 
 // Client web officiel de Jellyfin (copie dans l'image Docker), utilise par l'app Android
 // et Jellyfin Media Player qui l'affichent tel quel.
