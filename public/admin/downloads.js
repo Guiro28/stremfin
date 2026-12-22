@@ -164,27 +164,39 @@ function codeTargetLine(d) {
     : `<span class="faint">${t('Destination du code {code} inconnue (code inexistant ou AFTVnews injoignable)', { code: esc(d.code) })}</span>`;
 }
 
+/** Encadre du code Downloader : consigne a cote du code (carte d'un profil et page de gestion). */
+function codeBox(d, { target = '', buttons = '' } = {}) {
+  return `<div class="dl-code">
+          <div class="dl-code-txt"><b>${t('Code Downloader')}</b><span>${t('Sur la TV : ouvre l’app Downloader et tape ce code.')}</span>${target}</div>
+          <div class="dl-code-val"><span>${esc(d.code)}</span><button type="button" class="btn ghost icon-only sm" data-copy="${esc(d.code)}" data-msg="code" title="${esc(t('Copier le code'))}" aria-label="${esc(t('Copier le code'))}">${icon('copy')}</button>${buttons}</div>
+        </div>`;
+}
+
 PAGES.downloads = async (main) => {
   const [list, profiles] = await Promise.all([api('GET', '/downloads'), api('GET', '/profiles')]);
   const names = new Map(profiles.map((p) => [p.id, p.name]));
   const forWho = (d) => (d.all ? t('Tous les profils') : d.profiles.map((id) => esc(names.get(id) || '?')).join(', ') || t('Aucun profil'));
-  const item = (d) => `<div class="item" data-key="${esc(d.id)}">
-      ${handleBtn(list.length < 2)}
-      <div class="dl-banner sm">${d.banner ? `<img src="${esc(d.banner)}" alt="" loading="lazy">` : icon('download')}</div>
-      <div class="body">
-        <div class="title">${esc(d.name)}${d.code ? `<span class="badge accent" style="font-family:var(--mono)" title="${esc(t('Code Downloader'))}">${esc(d.code)}</span>` : ''}</div>
-        <div class="meta dl-lines">
-          ${d.file ? `<span>${icon('download')} ${esc(d.file.name)} · ${fmtSize(d.file.size)}</span><button type="button" class="btn ghost sm" data-copy="${esc(absUrl(d.file.url))}">${icon('copy')}${t('Copier l’adresse')}</button>` : ''}
-          ${d.url ? `<span>${icon('link')} <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer" title="${esc(d.url)}">${esc(d.urlFile || shortUrl(d.url))}</a></span>` : ''}
+  const item = (d) => `<div class="item dl-card dl-manage" data-key="${esc(d.id)}">
+      <div class="dl-top">
+        ${handleBtn(list.length < 2)}
+        <div class="dl-banner">${d.banner ? `<img src="${esc(d.banner)}" alt="" loading="lazy">` : icon('download')}</div>
+        <div class="dl-info">
+          <div class="dl-name">${esc(d.name)}</div>
+          <div class="dl-file">
+            ${d.file ? `<div>${esc(d.file.name)} · ${fmtSize(d.file.size)}</div>` : ''}
+            ${d.url ? `<div><a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer" title="${esc(d.url)}">${esc(d.urlFile || shortUrl(d.url))}</a></div>` : ''}
+            <div>${t('Pour : {who}', { who: forWho(d) })}</div>
+          </div>
+          ${d.note ? `<div class="dl-note">${esc(d.note)}</div>` : ''}
         </div>
-        ${d.code ? `<div class="meta">${codeTargetLine(d)}</div>` : ''}
-        <div class="meta"><span>${t('Pour : {who}', { who: forWho(d) })}</span></div>
-        ${d.note ? `<div class="small muted" style="margin-top:4px;white-space:pre-line">${esc(d.note)}</div>` : ''}
       </div>
-      <div class="actions">
-        ${d.code ? `<button class="btn ghost icon-only" data-refresh="${esc(d.id)}" title="${esc(t('Relire la destination du code'))}" aria-label="${esc(t('Relire la destination du code'))}">${icon('refresh')}</button>` : ''}
-        <button class="btn ghost icon-only" data-edit="${esc(d.id)}" title="${esc(t('Modifier'))}" aria-label="${esc(t('Modifier'))}">${icon('settings')}</button>
-        <button class="btn ghost icon-only" data-rm="${esc(d.id)}" title="${esc(t('Retirer'))}" aria-label="${esc(t('Retirer'))}">${icon('trash')}</button>
+      <div class="dl-get">
+        ${d.code ? codeBox(d, { target: codeTargetLine(d), buttons: `<button type="button" class="btn ghost icon-only sm" data-refresh="${esc(d.id)}" title="${esc(t('Relire la destination du code'))}" aria-label="${esc(t('Relire la destination du code'))}">${icon('refresh')}</button>` }) : ''}
+        <div class="dl-btns">
+          ${d.file ? `<button type="button" class="btn ghost sm" data-copy="${esc(absUrl(d.file.url))}">${icon('copy')}${t('Copier l’adresse')}</button>` : ''}
+          <button type="button" class="btn sm" data-edit="${esc(d.id)}">${icon('settings')}${t('Modifier')}</button>
+          <button type="button" class="btn ghost icon-only" data-rm="${esc(d.id)}" title="${esc(t('Retirer'))}" aria-label="${esc(t('Retirer'))}">${icon('trash')}</button>
+        </div>
       </div>
     </div>`;
 
@@ -208,7 +220,7 @@ PAGES.downloads = async (main) => {
   sortable(box, (ids) => busy(null, () => api('PUT', '/downloads/order', { ids }), t('Ordre enregistré')));
   box.addEventListener('click', async (e) => {
     const cp = e.target.closest('[data-copy]');
-    if (cp) return copyText(cp.dataset.copy, t('Adresse copiée'));
+    if (cp) return copyText(cp.dataset.copy, cp.dataset.msg === 'code' ? t('Code copié') : t('Adresse copiée'));
     const b = e.target.closest('[data-edit],[data-rm],[data-refresh]');
     if (!b) return;
     const d = list.find((x) => x.id === (b.dataset.edit || b.dataset.rm || b.dataset.refresh));
@@ -247,10 +259,7 @@ async function tabDownloads(el, p) {
         </div>
       </div>
       ${d.code || href ? `<div class="dl-get">
-        ${d.code ? `<div class="dl-code">
-          <div class="dl-code-txt"><b>${t('Code Downloader')}</b><span>${t('Sur la TV : ouvre l’app Downloader et tape ce code.')}</span></div>
-          <div class="dl-code-val"><span>${esc(d.code)}</span><button type="button" class="btn ghost icon-only sm" data-copy="${esc(d.code)}" data-msg="code" title="${esc(t('Copier le code'))}" aria-label="${esc(t('Copier le code'))}">${icon('copy')}</button></div>
-        </div>` : ''}
+        ${d.code ? codeBox(d) : ''}
         ${href ? `<div class="dl-btns"><button type="button" class="btn ghost icon-only" data-copy="${esc(href)}" data-msg="link" title="${esc(t('Copier le lien'))}" aria-label="${esc(t('Copier le lien'))}">${icon('link')}</button><a class="btn primary" href="${esc(href)}" ${d.file ? 'download' : 'target="_blank" rel="noopener noreferrer"'}>${icon('download')}${t('Télécharger')}</a></div>` : ''}
       </div>` : ''}
     </div>`;

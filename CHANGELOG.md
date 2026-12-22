@@ -3,6 +3,12 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
+## En développement (branche `dev`)
+
+### Modifications
+- **Page Téléchargements de l'admin** : même présentation que l'onglet des profils (description plus
+  visible, code Downloader en grand avec sa consigne à côté).
+
 ## 0.3.3 — 2026-12-22
 
 ### Ajouts

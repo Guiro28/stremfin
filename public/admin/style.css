@@ -550,7 +550,12 @@ button.col-mini:hover, button.col-mini:focus-visible { border-color: var(--accen
 .dl-code-val { display: flex; align-items: center; gap: 6px; }
 .dl-code-val span { font-family: var(--mono); font-size: 24px; font-weight: 600; letter-spacing: .08em; color: var(--accent-ink); }
 .dl-code-val .btn { padding: 3px; }
-.dl-btns { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+.dl-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+/* Page de gestion : meme carte, avec la poignee de tri et les boutons de l'admin. */
+.dl-manage { align-items: stretch; }
+.dl-manage .handle { align-self: center; }
+.dl-manage .dl-file > div + div { margin-top: 2px; }
+.dl-manage .dl-code-txt > span { overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .dl-top { display: grid; grid-template-columns: 112px 1fr; gap: 2px 12px; align-items: start; }
   .dl-info { display: contents; }
@@ -558,6 +563,14 @@ button.col-mini:hover, button.col-mini:focus-visible { border-color: var(--accen
   .dl-name, .dl-file { grid-column: 2; }
   .dl-note { grid-column: 1 / -1; margin-top: 10px; }
   .dl-btns { width: 100%; justify-content: flex-end; }
+  .dl-manage { padding: 12px; }
+  .dl-manage .dl-top { grid-template-columns: auto 96px 1fr; gap: 2px 8px; }
+  .dl-manage .handle { padding: 4px 0; }
+  .dl-manage .dl-btns { flex-wrap: nowrap; gap: 4px; }
+  .dl-manage .dl-btns .btn.ghost { padding-left: 6px; padding-right: 6px; }
+  .dl-manage .handle { grid-row: 1 / 3; }
+  .dl-manage .dl-top .dl-banner { width: 96px; }
+  .dl-manage .dl-name, .dl-manage .dl-file { grid-column: 3; }
 }
 /* Icone Android TV des telechargements : banniere 16:9 (1280 x 720 sur le Play Store). */
 .dl-banner { width: 160px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; flex: none; background: var(--input); border: 1px solid var(--line-2); display: grid; place-items: center; color: var(--faint); }
