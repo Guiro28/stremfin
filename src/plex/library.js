@@ -161,6 +161,17 @@ function mediaOf(d, sources) {
 }
 
 /**
+ * Identifiant "guid" d'un element. Films : celui de leur fiche TMDB ou IMDb, car l'app Plex mobile
+ * prend un film "agents.none" pour une video perso et montre son fond au lieu de son affiche.
+ */
+function guidOf(d, type) {
+  if (type !== 'movie') return `com.plexapp.agents.none://${d.Id}`;
+  if (d.ProviderIds?.Tmdb) return `com.plexapp.agents.themoviedb://${d.ProviderIds.Tmdb}?lang=${config.get().settings.language || 'en'}`;
+  if (d.ProviderIds?.Imdb) return `com.plexapp.agents.imdb://${d.ProviderIds.Imdb}?lang=${config.get().settings.language || 'en'}`;
+  return `com.plexapp.agents.stremfin://${d.Id}`;
+}
+
+/**
  * Fiche Plex d'une fiche Jellyfin. opts.full : details (acteurs, versions), opts.section :
  * bibliotheque d'origine, opts.sources : versions (films et episodes).
  */
@@ -174,7 +185,7 @@ function toMeta(d, opts = {}) {
     _el: folder ? 'Directory' : 'Video',
     ratingKey: String(n),
     key: folder ? `/library/metadata/${n}/children` : `/library/metadata/${n}`,
-    guid: `com.plexapp.agents.none://${d.Id}`,
+    guid: guidOf(d, type),
     type,
     title: d.Name || '',
     titleSort: d.SortName && type !== 'season' ? d.SortName : undefined,

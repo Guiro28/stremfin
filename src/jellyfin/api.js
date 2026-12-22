@@ -774,6 +774,13 @@ router.get(['/Items/:id/Similar', '/Movies/:id/Similar', '/Shows/:id/Similar'], 
   res.json(dto.queryResult(items));
 });
 
+// Onglet Suggestions de la bibliotheque Films : une liste de rangees (pas un QueryResult).
+router.get('/Movies/Recommendations', async (req, res) => {
+  const q = lq(req);
+  const between = (v, d, max) => Math.min(Math.max(int(v, d), 1), max);
+  res.json(await require('./recommend').movies(req.profile, { categories: between(q.categorylimit, 5, 10), perRow: between(q.itemlimit, 8, 40) }));
+});
+
 // ---- Recherche --------------------------------------------------------------
 
 router.get('/Search/Hints', async (req, res) => {

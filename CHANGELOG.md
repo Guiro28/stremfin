@@ -5,9 +5,20 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 
 ## En développement (branche `dev`)
 
+### Ajouts
+- **Onglet Suggestions** de la bibliothèque Films (Jellyfin) : rangées « Parce que vous avez
+  regardé… », « Parce que vous aimez… », « Réalisé par… » et « Avec… », d'après les derniers films
+  vus et les favoris du profil, sans les titres déjà vus.
+
 ### Modifications
 - **Page Téléchargements de l'admin** : même présentation que l'onglet des profils (description plus
   visible, code Downloader en grand avec sa consigne à côté).
+
+### Corrections
+- **Onglet Collections** des bibliothèques (Jellyfin) : en vue « Vignette », les dossiers montrent
+  leur jaquette avec leur nom, et plus seulement leur fond coloré.
+- **Plex sur téléphone** : les films montrent leur affiche dans les bibliothèques et les listes, et
+  plus leur image de fond en largeur.
 
 ## 0.3.3 — 2026-12-22
 

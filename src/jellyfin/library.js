@@ -858,8 +858,9 @@ async function imageUrl(id, type, index = 0, imageTag = '') {
     case 'series':
     case 'collection':
     case 'colcat':
-    case 'libcol':
       return pick(d);
+    case 'libcol':
+      return t === 'thumb' ? dto.boxSetThumb(d) : pick(d);
     case 'library':
       return ['primary', 'thumb', 'backdrop', 'banner', 'art'].includes(t) ? libraryImage(config.getProfile(d.profileId), e) : null;
     case 'colfolder':

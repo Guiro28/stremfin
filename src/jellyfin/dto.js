@@ -338,6 +338,14 @@ function viewItem(uuid, view, imageUrl) {
   return d;
 }
 
+/**
+ * Vignette large d'une collection. Dossier de collection (forme connue) : sa jaquette, qui porte son
+ * nom, et pas le fond (souvent un simple degrade). Saga, ou jaquette en hauteur : l'image de fond.
+ */
+function boxSetThumb(m) {
+  return m.shape && m.shape !== 'POSTER' ? m.poster || m.background : m.background;
+}
+
 /** Saga (collection TMDB) : un dossier "BoxSet" qui contient les films dans l'ordre. */
 function boxSetItem(uuid, m, udRow, childCount) {
   const d = base(uuid, 'BoxSet', m.name);
@@ -347,11 +355,10 @@ function boxSetItem(uuid, m, udRow, childCount) {
   d.Overview = m.description;
   d.ChildCount = childCount;
   if (m.poster) d.ImageTags.Primary = tag(m.poster);
-  if (m.background) {
-    d.BackdropImageTags = [tag(m.background)];
-    d.ImageTags.Thumb = tag(m.background);
-  }
-  d.PrimaryImageAspectRatio = 2 / 3;
+  if (m.background) d.BackdropImageTags = [tag(m.background)];
+  const thumb = boxSetThumb(m);
+  if (thumb) d.ImageTags.Thumb = tag(thumb);
+  d.PrimaryImageAspectRatio = { LANDSCAPE: 16 / 9, SQUARE: 1 }[m.shape] || 2 / 3;
   d.UserData = userData(uuid, udRow);
   return d;
 }
@@ -540,6 +547,7 @@ module.exports = {
   episodeItem,
   viewItem,
   boxSetItem,
+  boxSetThumb,
   folderItem,
   genreItem,
   personItem,

@@ -242,7 +242,7 @@ async function collectionsOf(profile, lib, { start = 0, limit = PAGE } = {}) {
     const imgs = await imagesOf(l.colId);
     for (const r of l.rows) {
       const img = imgs.get(r.folderId) || {};
-      const data = { poster: img.poster || undefined, background: img.background || img.poster || undefined, logo: img.logo || undefined };
+      const data = { poster: img.poster || undefined, background: img.background || img.poster || undefined, logo: img.logo || undefined, shape: img.shape || undefined };
       folders.push({ uuid: rowUuid(profile, l, r, data), name: r.name, type: lib.type, ...data, count: catalog.knownCount(r.view), saga: false });
     }
   }
