@@ -7,11 +7,14 @@
 //     des chaines associees sont gardes (plus ce qui passe dans les 3 h, pour l'association a la
 //     main) : un guide de fournisseur couvre souvent des dizaines de milliers de chaines ;
 //   - association automatique : tvg-id (ou epg_channel_id) egal a l'id du guide, sinon nom
-//     normalise (sans accents, prefixe pays, qualite) ; association a la main (custom_epg).
+//     normalise (sans accents, prefixe pays, qualite) ; association a la main (custom_epg) ;
+//   - portail Stalker : son guide vient de son API (stalker.readGuide), deja rattache a ses chaines.
+//     Il ne donne que la suite : les programmes passes deja connus sont gardes (replay).
 const crypto = require('crypto');
 const { db, transaction } = require('../db');
 const fetchIptv = require('./fetch');
 const xtream = require('./xtream');
+const stalker = require('./stalker');
 
 function log(...args) {
   console.log(new Date().toISOString(), '[epg]', ...args);
@@ -25,6 +28,7 @@ const q = {
   chanDel: db.prepare('DELETE FROM epg_channels WHERE guide = ?'),
   chanPut: db.prepare('INSERT OR REPLACE INTO epg_channels (guide, id, names, icon) VALUES (?, ?, ?, ?)'),
   progDel: db.prepare('DELETE FROM epg_programs WHERE guide = ?'),
+  progDelNext: db.prepare('DELETE FROM epg_programs WHERE guide = ? AND (stop > ? OR stop < ?)'),
   progPut: db.prepare(`INSERT OR REPLACE INTO epg_programs (guide, channel, start, stop, title, subtitle, descr, categories, icon, season, episode, rerun)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
   channelsOf: db.prepare('SELECT id, names, icon FROM epg_channels WHERE guide = ?'),
@@ -49,6 +53,7 @@ function guidesOf(src) {
   const out = [];
   if (src.useProviderGuide !== false) {
     if (src.kind === 'xtream') out.push({ url: xtream.guideUrl(src), provider: true });
+    else if (src.kind === 'stalker') out.push({ url: `stalker-guide://${src.id}`, provider: true, portal: true, host: fetchIptv.redact(src.server) });
     else for (const u of src.listGuides || []) out.push({ url: u, provider: true });
   }
   for (const u of src.epgUrls || []) out.push({ url: u, provider: false });
@@ -59,6 +64,11 @@ function guidesOf(src) {
   const order = Array.isArray(src.guideOrder) ? src.guideOrder : [];
   const rank = (g) => (order.includes(g.id) ? order.indexOf(g.id) : order.length + list.indexOf(g));
   return list.sort((a, b) => rank(a) - rank(b));
+}
+
+/** Hote d'un guide pour l'interface et le journal (jamais son adresse entiere). */
+function hostOf(g) {
+  return g.host || fetchIptv.redact(g.url);
 }
 
 // ---- Noms normalises (association par nom) ----------------------------------------------
@@ -223,6 +233,7 @@ async function readGuide(url, src, onChannels, onProgram) {
 }
 
 function programRow(guide, p) {
+  if (p.row) return [guide, p.channel, p.start, p.stop, ...p.row];
   const block = p.block;
   const title = texts(block, 'title')[0]?.text || '';
   const sub = texts(block, 'sub-title')[0]?.text || null;
@@ -259,14 +270,14 @@ function downloadGuide(guide, sources) {
       transaction(() => rows.forEach((r) => q.progPut.run(...r)));
     };
     let started = false;
-    const res = await readGuide(
-      guide.url,
-      sources[0],
+    const read = guide.portal ? (onChannels, onProgram) => stalker.readGuide(sources[0], onChannels, onProgram) : (onChannels, onProgram) => readGuide(guide.url, sources[0], onChannels, onProgram);
+    const res = await read(
       (channels) => {
         // Chaines du guide remplacees, associations recalculees, puis ce qu'on garde.
         transaction(() => {
           q.chanDel.run(guide.id);
-          q.progDel.run(guide.id);
+          if (guide.portal) q.progDelNext.run(guide.id, now, from);
+          else q.progDel.run(guide.id);
           for (const c of channels) q.chanPut.run(guide.id, c.id, JSON.stringify(c.names), c.icon);
         });
         started = true;
@@ -288,7 +299,7 @@ function downloadGuide(guide, sources) {
     );
     flush();
     if (!started) throw new Error('Guide vide ou illisible');
-    log(`${fetchIptv.redact(guide.url)} : ${res.channels} chaînes, ${res.programs} programmes gardés (${Math.round((Date.now() - t0) / 1000)} s)`);
+    log(`${hostOf(guide)} : ${res.channels} chaînes, ${res.programs} programmes gardés (${Math.round((Date.now() - t0) / 1000)} s)`);
     return res;
   })().finally(() => running.delete(guide.id));
   running.set(guide.id, job);
@@ -306,7 +317,7 @@ async function refreshSource(src, allSources = [src]) {
       src.guideStatus[g.id] = { at: Date.now(), channels: r.channels, programs: r.programs, error: null };
     } catch (e) {
       src.guideStatus[g.id] = { ...(src.guideStatus[g.id] || {}), at: Date.now(), error: e.message };
-      log(`${fetchIptv.redact(g.url)} : ${e.message}`);
+      log(`${hostOf(g)} : ${e.message}`);
     }
   }
   // Guides retires de la source : leur etat aussi.
@@ -323,8 +334,7 @@ async function refreshSource(src, allSources = [src]) {
  * telechargement (ses programmes ne sont pas encore la : il est cru sur parole).
  */
 function mapSource(src, { fresh = null } = {}) {
-  const guides = guidesOf(src).map((g) => g.id);
-  const per = guides.map((gid) => {
+  const per = guidesOf(src).map(({ id: gid, portal }) => {
     const byId = new Map();
     const byName = new Map();
     for (const c of q.channelsOf.all(gid)) {
@@ -339,7 +349,7 @@ function mapSource(src, { fresh = null } = {}) {
     // Chaines du guide qui ont au moins un programme (un guide liste souvent des chaines vides).
     // Guide jamais telecharge ou en cours : toutes ses chaines comptent.
     const withPrograms = gid === fresh || !q.counts.get(gid).n ? null : new Set(q.progChannels.all(gid).map((r) => r.channel));
-    return { gid, byId, byName, withPrograms };
+    return { gid, byId, byName, withPrograms, portal };
   });
   const ok = (g, id) => id && (!g.withPrograms || g.withPrograms.has(id));
   const findIn = (g, id) => {
@@ -358,6 +368,7 @@ function mapSource(src, { fresh = null } = {}) {
       for (const g of per) {
         let c;
         if (r.custom_epg) c = findIn(g, r.custom_epg);
+        else if (g.portal && g.byId.has(stalker.guideChannel(r.key.replace(/^x:/, '')))) c = stalker.guideChannel(r.key.replace(/^x:/, ''));
         else c = findIn(g, r.epg_id) || g.byName.get(normName(r.custom_name || r.name)) || null;
         if (ok(g, c)) {
           hit = { gid: g.gid, id: c };
@@ -413,7 +424,7 @@ function describe(src) {
   const used = new Map(q.usedBy.all(src.id).map((r) => [r.epg_guide, r.n]));
   return guidesOf(src).map((g) => {
     const st = src.guideStatus?.[g.id] || {};
-    return { id: g.id, host: fetchIptv.redact(g.url), provider: g.provider, channels: q.chanCount.get(g.id).n, programs: q.counts.get(g.id).n, used: used.get(g.id) || 0, at: st.at || null, error: st.error || null, running: running.has(g.id) };
+    return { id: g.id, host: hostOf(g), provider: g.provider, channels: q.chanCount.get(g.id).n, programs: q.counts.get(g.id).n, used: used.get(g.id) || 0, at: st.at || null, error: st.error || null, running: running.has(g.id) };
   });
 }
 
@@ -437,7 +448,7 @@ function search(src, text, limit = 30) {
       if (raw && !c.id.toLowerCase().includes(raw) && !names.some((n) => normName(n).includes(needle) || n.toLowerCase().includes(raw))) continue;
       if (!withPrograms) withPrograms = q.counts.get(g.id).n ? new Set(q.progChannels.all(g.id).map((r) => r.channel)) : new Set();
       const p = q.at.get(g.id, c.id, now, now);
-      const guide = { id: g.id, host: fetchIptv.redact(g.url).replace(/^https?:\/\//, ''), provider: !!g.provider, rank: rank + 1, programs: withPrograms.has(c.id), now: p ? p.title : null };
+      const guide = { id: g.id, host: hostOf(g).replace(/^https?:\/\//, ''), provider: !!g.provider, rank: rank + 1, programs: withPrograms.has(c.id), now: p ? p.title : null };
       const hit = byId.get(c.id);
       if (hit) {
         hit.guides.push(guide);
@@ -459,4 +470,17 @@ function search(src, text, limit = 30) {
     });
 }
 
-module.exports = { guidesOf, guideId, refreshSource, mapSource, programs, airing, programAt, describe, search, normName, xmltvTime, readGuide };
+/** Programmes passes d'une chaine lus chez un portail Stalker : ajoutes a son guide. */
+function addPast(guide, channel, rows) {
+  transaction(() => rows.forEach((r) => q.progPut.run(guide, channel, r.start, r.stop, ...r.row)));
+}
+
+/** Guide d'un portail Stalker retire avec sa source (aucune autre ne peut l'utiliser). */
+function dropPortal(src) {
+  for (const g of guidesOf({ ...src, useProviderGuide: true }).filter((x) => x.portal)) {
+    q.chanDel.run(g.id);
+    q.progDel.run(g.id);
+  }
+}
+
+module.exports = { dropPortal, addPast, hostOf, guidesOf, guideId, refreshSource, mapSource, programs, airing, programAt, describe, search, normName, xmltvTime, readGuide };

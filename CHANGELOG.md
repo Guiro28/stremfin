@@ -6,11 +6,28 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 ## En développement (branche `dev`)
 
 ### Ajouts
+- **Portails IPTV Stalker / Ministra (adresse MAC)** : nouveau type de source dans « TV en direct ».
+  Chaînes, groupes, lecture dans Plex, Jellyfin et Emby, enregistrements, guide du portail et replay.
+  Numéro de série, Device ID, identifiant et nombre de lectures dans les options avancées. Lecture
+  par Stremfin, ou « lu à la source » par l'app. Pas de films ni de séries pour l'instant.
+- **Abonnements de secours** (Stalker et Xtream) : plusieurs abonnements du même fournisseur dans une
+  seule source, collés un par ligne. Chaque lecture (direct, replay, enregistrement) prend le premier
+  abonnement libre ; un abonnement refusé, déjà utilisé ou qui coupe souvent laisse la place au
+  suivant sans arrêter la chaîne. Les chaînes sont alors toujours relayées par Stremfin.
+- **Nombre de lectures simultanées par profil**, choisi par l'admin : valeur par défaut pour tous
+  (Réglages › Lecture et réseau), réglage propre à un profil (fiche › Connexion, ou à sa création) et
+  dans un lien d'invitation. Tout compte, dans Plex, Emby et Jellyfin : addons, TV en direct, replays
+  et enregistrements. Une lecture en cours n'est jamais coupée, seul un appareil de plus est refusé.
+- **Statistiques, lecture en cours** : la TV en direct, les replays et les enregistrements s'affichent
+  aussi, avec la chaîne, le programme et son avancement.
 - **Onglet Suggestions** de la bibliothèque Films (Jellyfin) : rangées « Parce que vous avez
   regardé… », « Parce que vous aimez… », « Réalisé par… » et « Avec… », d'après les derniers films
   vus et les favoris du profil, sans les titres déjà vus.
 
 ### Modifications
+- **Modifier le compte d'une source IPTV** : l'adresse et les identifiants actuels sont affichés, pour
+  les corriger directement. Seuls l'admin et le propriétaire de la source y ont accès.
+  Le nombre de lectures simultanées se règle aussi pour un compte Xtream.
 - **Statistiques, lectures en cours** : l'app utilisée (Plex, Emby ou Jellyfin) et l'appareil sont
   affichés sous le nom du profil, et la jaquette est plus grande.
 - **Page Téléchargements de l'admin** : même présentation que l'onglet des profils (description plus
@@ -19,6 +36,9 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 ### Corrections
 - **Onglet Collections** des bibliothèques (Jellyfin) : en vue « Vignette », les dossiers montrent
   leur jaquette avec leur nom, et plus seulement leur fond coloré.
+- **Replay IPTV dans un navigateur** (client web de Jellyfin) : le programme se lance, même avec la
+  conversion désactivée (reconditionné sans conversion, comme la TV en direct). La recherche dans la
+  barre de progression se fait par position, y compris quand l'horloge du flux est coupée.
 - **Plex sur téléphone** : les films montrent leur affiche dans les bibliothèques et les listes, et
   plus leur image de fond en largeur.
 

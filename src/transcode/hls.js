@@ -28,6 +28,7 @@ function log(...args) {
   console.log(new Date().toISOString(), '[hls]', ...args);
 }
 
+const activity = () => require('../activity');
 const sessions = new Map();
 
 // Dossier de travail vide au demarrage (restes d'une session coupee).
@@ -63,6 +64,7 @@ function prepare(opts) {
   const t = opts.decision.transcoding;
   const session = {
     id,
+    viewer: activity().viewer(),
     ...opts,
     fmp4: t.container === 'mp4',
     dir: path.join(DIR, id),
@@ -81,9 +83,11 @@ function prepare(opts) {
   return `/Videos/${opts.itemUuid}/hls/${id}/master.m3u8`;
 }
 
-function get(id) {
+/** Session par son id. res : reponse envoyee a l'app (la lecture est alors comptee en cours). */
+function get(id, res) {
   const s = sessions.get(String(id || ''));
   if (s) s.lastRequest = Date.now();
+  if (s && res) activity().touch(s.viewer, s.itemUuid, { res });
   return s || null;
 }
 
@@ -100,12 +104,37 @@ function durationOf(s) {
     s.durationReady = ffmpeg
       .duration(inputUrl(s))
       .catch(() => 0)
-      .then((d) => {
+      .then(async (d) => {
         s.duration = d || s.runtime || 7200;
+        if (s.replay && s.runtime) await byPosition(s, d);
         return s.duration;
       });
   }
   return s.durationReady;
+}
+
+/**
+ * Replay IPTV : recherche par position dans le fichier (le debit de ces archives est regulier).
+ * Chercher par heure demande a FFmpeg des centaines de petites lectures chez le fournisseur, et
+ * tombe n'importe ou quand l'horloge du flux repart de zero en plein programme (encodeur relance).
+ * La duree mesuree est alors absurde (22 h pour 65 min) : on la garde si le debit qu'elle donne est
+ * celui d'une video, sinon c'est la duree du guide.
+ */
+async function byPosition(s, measured) {
+  let size = 0;
+  try {
+    const { res } = await require('../http').request(inputUrl(s), { headers: { range: 'bytes=0-0' }, timeout: 15000 });
+    size = Number(String(res.headers['content-range'] || '').split('/')[1]) || 0;
+    res.destroy();
+  } catch {}
+  if (!size) return;
+  s.byteSize = size;
+  const rate = measured ? (size * 8) / measured : 0;
+  const longer = measured > s.runtime * 1.25 + 300 && rate < 500e3;
+  const shorter = measured < s.runtime * 0.5 && rate > 15e6;
+  if (!longer && !shorter) return;
+  s.duration = s.runtime;
+  log(`${s.name} : horloge du flux coupée, durée du guide (${Math.round(s.runtime / 60)} min)`);
 }
 
 function segments(s) {
@@ -181,7 +210,8 @@ function args(s, n) {
   // Image convertie : decodage par la carte graphique quand elle sait (repli automatique sur le
   // processeur sinon) ; un 4K HEVC ou AV1 decode par le processeur suit a peine le temps reel.
   if (!d.copyVideo && enc && enc.id !== 'software') out.push('-hwaccel', 'auto');
-  if (offset && !s.live) out.push('-ss', String(offset));
+  if (offset && s.byteSize) out.push('-seekable', '0', '-offset', String(Math.floor((s.byteSize * offset) / s.duration)));
+  else if (offset && !s.live) out.push('-ss', String(offset));
   // Lecture a 2 fois la vitesse de la video au plus, apres 30 s d'avance : FFmpeg ne telecharge pas
   // tout le film d'un coup (debit du debrideur, disque). Une chaine arrive deja au rythme du direct.
   if (!s.live) out.push('-readrate', '2', '-readrate_initial_burst', '30');
@@ -213,8 +243,12 @@ function args(s, n) {
   }
   // Son.
   if (s.audio) {
-    if (d.copyAudio) out.push('-c:a', 'copy');
-    else {
+    if (d.copyAudio) {
+      out.push('-c:a', 'copy');
+      // AAC d'un flux MPEG-TS (ADTS) dans des segments fMP4 : sans ce filtre, FFmpeg refuse le son
+      // et n'ecrit que des segments vides.
+      if (s.fmp4 && s.audio.Codec === 'aac' && (s.live || s.container === 'ts')) out.push('-bsf:a', 'aac_adtstoasc');
+    } else {
       const channels = Math.min(s.audio.Channels || 2, d.transcoding.maxAudioChannels || 2) > 2 ? 6 : 2;
       out.push('-c:a', 'aac', '-ac', String(channels), '-b:a', channels > 2 ? '384k' : '192k');
     }

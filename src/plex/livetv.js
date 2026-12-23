@@ -12,6 +12,7 @@
 // donne plex.tv. C'est l'app qui decide d'afficher ou non la TV en direct.
 const crypto = require('crypto');
 const config = require('../config');
+const activity = require('../activity');
 const ids = require('../ids');
 const store = require('../iptv/store');
 const epg = require('../iptv/epg');
@@ -265,7 +266,7 @@ function dvrNode(req) {
         sources: 'IPTV',
         state: '1',
         status: '1',
-        tuners: String(Math.max(1, ...sources.liveSourcesFor(req.profile).map((id) => relay.limitOf(sources.byId(id)) || 1))),
+        tuners: String(Math.max(1, ...sources.liveSourcesFor(req.profile).map((id) => relay.totalLimit(sources.byId(id)) || 1))),
         title: name,
         uri: `device://tv.plex.grabbers.stremfin/${DVR_KEY}`,
         uuid: `${p.machineId}-livetv-device`,
@@ -299,16 +300,22 @@ function liveOf(v) {
 async function tune(profile, c) {
   const src = sources.byId(c.r.source);
   const mode = sources.modeFor(profile, c.r.source);
-  const isHls = /\.m3u8(\?|$)/i.test(c.r.url);
+  let isHls = /\.m3u8(\?|$)/i.test(c.r.url);
   const id = relay.newSession({ channel: c.r.uuid, source: c.r.source, profileId: profile.id, mode, name: c.r.name });
   let info;
   try {
     info = await jl().probe(c.r, id, isHls);
+    // Portail Stalker : le vrai format n'est connu qu'a la premiere ouverture (voir jellyfin/livetv).
+    const now = info.guessed && src?.kind === 'stalker' ? store.channel(c.r.uuid) : null;
+    if (now && now.url !== c.r.url) {
+      isHls = /\.m3u8(\?|$)/i.test(now.url);
+      info = await jl().probe(now, id, isHls);
+    }
   } catch (e) {
     if (e instanceof relay.LimitError) throw e;
     info = { streams: jl().GUESS, guessed: true };
   }
-  const s = { id, consumer: '0', chan: c.r.uuid, profileId: profile.id, mode, isHls, src, streams: info.streams, bitrate: info.bitrate, at: Date.now(), startedAt: Date.now(), name: c.r.name, hlsId: null };
+  const s = { id, consumer: '0', chan: c.r.uuid, profileId: profile.id, mode, isHls, src, streams: info.streams, bitrate: info.bitrate, at: Date.now(), startedAt: Date.now(), name: c.r.name, hlsId: null, viewer: activity.viewer() };
   live.set(id, s);
   return s;
 }
@@ -412,7 +419,8 @@ async function serveSession(req, res, s) {
   if (up || s.isHls) {
     const urlOf = (v) => jl().providerHls(v, src) || v.url;
     // Chaine regroupee lue a la source : la premiere variante qui repond.
-    if (s.mode === 'none') return res.redirect(302, urlOf(await relay.pickWorking(r, src, s.mode, urlOf)));
+    const url = s.mode === 'none' && (await relay.sourceUrl(rs, r, src, urlOf));
+    if (url) return res.redirect(302, url);
     return relay.serveChannelPlaylist(req, res, rs, r, src, `/livetv/sessions/${s.id}/${s.consumer}`, urlOf);
   }
   // Flux MPEG-TS sans version HLS : reconditionne en HLS par FFmpeg, sans conversion.
@@ -481,7 +489,9 @@ function start(req, res, q) {
 function timeline(req, q) {
   const s = liveOf(q.key);
   if (!s) return;
-  if (String(q.state) === 'stopped') {
+  if (String(q.state) !== 'stopped') activity.touch(s.viewer, s.chan, { report: true, paused: q.state === 'paused' });
+  else {
+    activity.stop(s.viewer, s.chan);
     if (s.hlsId) hls.stopFor({ itemUuid: s.chan, profileId: s.profileId });
     live.delete(s.id);
     log(`${s.name} : lecture arrêtée`);
@@ -501,6 +511,7 @@ function publicRoutes(app) {
     guard(res, async () => {
       const s = of(req);
       if (!s) return res.status(404).end();
+      if (!activity.enter(s.viewer, s.chan, { res })) return res.status(503).end();
       await serveSession(req, res, s);
     })
   );
@@ -510,6 +521,7 @@ function publicRoutes(app) {
       const r = s && store.channel(s.chan);
       const rs = s && relay.session(s.id);
       if (!r || !rs) return res.status(404).end();
+      activity.touch(s.viewer, s.chan, { res });
       await relay.servePlaylistById(req, res, rs, r, sources.byId(r.source), req.params.rid, `/livetv/sessions/${s.id}/${s.consumer}`);
     })
   );
@@ -519,6 +531,7 @@ function publicRoutes(app) {
       const r = s && store.channel(s.chan);
       const rs = s && relay.session(s.id);
       if (!r || !rs) return res.status(404).end();
+      activity.touch(s.viewer, s.chan, { res });
       await relay.serveHidden(req, res, rs, r, sources.byId(r.source), req.params.rid);
     })
   );
@@ -561,6 +574,8 @@ function routes(app) {
     if (!need(req, res)) return;
     const c = channelOf(req.profile, req.params.channel);
     if (!c) return res.status(404).end();
+    const full = activity.ask(activity.viewer());
+    if (full) return res.status(503).type('text/plain').send(activity.refused(activity.viewer(), full));
     let s;
     try {
       s = await tune(req.profile, c);
@@ -568,6 +583,7 @@ function routes(app) {
       log(`${c.r.name} : ${e.message}`);
       return res.status(503).end();
     }
+    activity.touch(s.viewer, s.chan);
     log(`${c.r.name} : chaîne réglée pour ${req.plex.product || "l'app"} (${req.profile.name})`);
     res.setHeader('X-Plex-Activity', `livetv-${s.id}`);
     send(req, res, tuneBody(req, s));

@@ -5,6 +5,7 @@
 // transcode/decide.js, transcode/hls.js), avec un profil d'appareil deduit de la plateforme.
 const crypto = require('crypto');
 const ids = require('../ids');
+const activity = require('../activity');
 const config = require('../config');
 const jlib = require('../jellyfin/library');
 const jplay = require('../jellyfin/playback');
@@ -342,6 +343,12 @@ function publicRoutes(app) {
     const itemId = e?.kind === 'quality' ? e.data.itemUuid : msid;
     const src = await jplay.resolveSource(req, itemId, msid);
     if (!src) return res.status(404).end();
+    if (!src.clip) {
+      // Lecteur qui ne renvoie ni jeton ni appareil : celui de la decision de lecture.
+      const known = [...new Map(sessions.values().filter((s) => s.msid === msid && s.viewer).map((s) => [s.viewer.device, s.viewer])).values()];
+      const viewer = activity.viewer() || (known.length === 1 ? known[0] : null);
+      if (!activity.enter(viewer, src.uuid || itemId, req.method === 'HEAD' ? {} : { res })) return res.status(503).end();
+    }
     try {
       await jplay.pipe(req, res, src);
     } catch (err) {
@@ -354,7 +361,7 @@ function publicRoutes(app) {
 
   // Conversion HLS : liste et segments de la session (identifiant non devinable).
   app.get('/video/:/transcode/universal/session/:s/base/index.m3u8', wrap(async (req, res) => {
-    const s = hls.get(req.params.s);
+    const s = hls.get(req.params.s, res);
     if (!s) return res.status(404).end();
     const text = await hls.playlist(s);
     if (!text) return res.status(503).end();
@@ -368,7 +375,7 @@ function publicRoutes(app) {
     res.type('video/mp4').sendFile(file);
   }));
   app.get('/video/:/transcode/universal/session/:s/base/:file', wrap(async (req, res) => {
-    const s = hls.get(req.params.s);
+    const s = hls.get(req.params.s, res);
     const m = String(req.params.file).match(/^(\d+)\.(ts|mp4)$/);
     if (!s || !m) return res.status(404).end();
     const file = await hls.segment(s, parseInt(m[1], 10));
@@ -403,13 +410,18 @@ function routes(app) {
     if (require('./livetv').isLivePath(q.path || q.key)) return require('./livetv').decision(req, res, q);
     const uuid = itemFromPath(q.path || q.key);
     if (!uuid) return res.status(400).end();
-    const play = await preparePlay(req, uuid, q);
+    const full = activity.ask(activity.viewer());
+    const play = full ? {} : await preparePlay(req, uuid, q);
     if (!play) return res.status(404).end();
     const base = { identifier: L.LIB_ID, allowSync: false, mediaTagPrefix: '/system/bundle/media/flags/', mediaTagVersion: 1700000000 };
+    if (full) {
+      const why = activity.refused(activity.viewer(), full);
+      return send(req, res, { ...base, generalDecisionCode: 2000, generalDecisionText: why, directPlayDecisionCode: 3000, directPlayDecisionText: why, transcodeDecisionCode: 4000, transcodeDecisionText: why });
+    }
     if (!play.src) {
       return send(req, res, { ...base, generalDecisionCode: 2000, generalDecisionText: 'Neither direct play nor conversion is available.', directPlayDecisionCode: 3000, directPlayDecisionText: 'No source available.', transcodeDecisionCode: 4000, transcodeDecisionText: 'No source available.' });
     }
-    sessions.set(sessionKey(req, q), { uuid: play.uuid, msid: play.msid, hlsId: play.hlsId, partN: play.partN, profileId: req.profile.id });
+    sessions.set(sessionKey(req, q), { uuid: play.uuid, msid: play.msid, hlsId: play.hlsId, partN: play.partN, profileId: req.profile.id, viewer: activity.viewer() });
     const meta = playMeta(req, play);
     const codes = play.direct
       ? { generalDecisionCode: 1000, generalDecisionText: 'Direct play OK.', directPlayDecisionCode: 1000, directPlayDecisionText: 'Direct play OK.' }
@@ -423,6 +435,7 @@ function routes(app) {
     if (require('./livetv').isLivePath(q.path || q.key)) return require('./livetv').start(req, res, q);
     const uuid = itemFromPath(q.path || q.key);
     if (!uuid) return res.status(400).end();
+    if (!activity.enter(activity.viewer(), uuid, { res })) return res.status(503).end();
     let sess = sessions.get(sessionKey(req, q));
     let s = sess?.uuid === uuid && sess.hlsId ? hls.get(sess.hlsId) : null;
     if (!s) {
@@ -575,6 +588,7 @@ function timeline(req, uuid, q) {
   const fakeReq = { app: 'Plex', tok: { client: req.plex.product || 'Plex', device: req.plex.deviceName || req.plex.device || 'Plex', device_id: req.plex.clientId }, authInfo: {} };
   let stage;
   if (state === 'stopped') {
+    activity.stop(activity.viewer(), uuid);
     if (!playing.get(key)) return;
     playing.delete(key);
     stage = 'stopped';

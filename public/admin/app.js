@@ -629,7 +629,7 @@ function invitesCard(list, fresh) {
             ? t('Valable jusqu’au {date}', { date: inviteWhen(i.expiresAt) })
             : t('Expiré le {date}', { date: inviteWhen(i.expiresAt) });
       const tpl = i.template ? ' · ' + t('Copie de {name}', { name: esc(i.template) }) : '';
-      return `<div class="setting"><div class="text"><b>${esc(i.note || t('Invitation'))} <span class="badge ${cls}">${t(label)}</span></b><span>${detail}${tpl}</span></div>
+      return `<div class="setting"><div class="text"><b>${esc(i.note || t('Invitation'))} <span class="badge ${cls}">${t(label)}</span></b><span>${detail}${tpl}${i.maxStreams === null ? '' : ` · ${t('Lectures simultanées : {n}', { n: streamsLabel(i.maxStreams) })}`}</span></div>
         <div class="control">${i.state === 'pending' ? `<button class="btn sm danger" type="button" data-invite-revoke="${esc(i.id)}">${t('Révoquer')}</button>` : `<button class="btn sm ghost" type="button" data-invite-revoke="${esc(i.id)}">${t('Retirer')}</button>`}</div></div>`;
     })
     .join('');
@@ -671,6 +671,7 @@ async function inviteDialog() {
         <select name="template"><option value="">${t('Profil par défaut (Mes médias TMDB, sagas)')}</option>${profiles.map((p) => `<option value="${esc(p.id)}">${t('Copie de {name} (addons, bibliothèques, accueil, préférences)', { name: esc(p.name) })}</option>`).join('')}</select></div>
       <div class="field"><label>${t('Validité')}</label>
         <select name="days"><option value="1">${t('1 jour')}</option><option value="7" selected>${t('7 jours')}</option><option value="30">${t('30 jours')}</option></select></div>
+      <div class="field"><label>${t('Lectures simultanées')}</label>${streamsSelect('name="maxStreams"', null, t('Par défaut, ou celles du profil modèle'))}<span class="help">${t('Un appareil compte pour une lecture.')}</span></div>
       <div class="field"><label>${t('Note (facultatif)')}</label><input name="note" type="text" maxlength="60" placeholder="${esc(t('Pour Julie'))}"></div>
       ${offers ? `<div class="divider" style="margin:4px 0"></div><div><b>${t('Proposés pendant sa configuration')}</b><p class="small muted">${t('Après avoir choisi son mot de passe, la personne règle son profil étape par étape. Elle coche ce qu’elle veut parmi ces éléments, et peut ajouter les siens. Ce que contient le profil modèle est déjà coché.')}</p></div>${offers}` : ''}</div>`,
     wide: true,
@@ -680,6 +681,7 @@ async function inviteDialog() {
         template: f.template.value || null,
         days: Number(f.days.value),
         note: f.note.value,
+        maxStreams: streamsValue(f.maxStreams),
         offers: Object.fromEntries($$('[data-offer]', f).map((box) => [box.dataset.offer, $$('.chip.on', box).map((x) => x.dataset.id)]))
       })
   });
@@ -896,6 +898,14 @@ async function patchProfile(p, body, msg = t('Enregistré')) {
   return r;
 }
 
+/** Choix du nombre de lectures en meme temps. def : libelle du choix "par defaut" (vide = pas de ce choix). */
+function streamsSelect(attrs, value, def = '') {
+  const label = (n) => (n ? String(n) : t('Illimité'));
+  return `<select ${attrs}>${def ? `<option value="" ${value === null || value === undefined ? 'selected' : ''}>${esc(def)}</option>` : ''}${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}" ${value === n ? 'selected' : ''}>${label(n)}</option>`).join('')}</select>`;
+}
+const streamsLabel = (n) => (n ? String(n) : t('illimité'));
+const streamsValue = (select) => (select.value === '' ? null : Number(select.value));
+
 function passwordDialog(p) {
   return modal({
     title: p.hasPassword ? t('Changer le mot de passe') : t('Définir un mot de passe'),
@@ -924,12 +934,15 @@ function tabLogin(el, p) {
         <div class="divider"></div>
         <div class="row between"><div><b>${t('Mot de passe')}</b><div class="small ${p.hasPassword ? 'muted' : ''}" style="${p.hasPassword ? '' : 'color:var(--warn)'}">${p.hasPassword ? t('Défini.') : t('Aucun : ce profil ne peut pas se connecter.')}</div></div>
           <button class="btn sm ${p.hasPassword ? '' : 'primary'}" id="pwSet">${p.hasPassword ? t('Changer') : t('Définir')}</button></div>
+        ${p.self && p.streamLimit ? `<div class="divider"></div><div class="row between"><div><b>${t('Lectures simultanées')}</b><div class="small muted">${t('Un appareil compte pour une lecture. Modifiable par l’administrateur.')}</div></div><span class="badge">${p.streamLimit}</span></div>` : ''}
       </div>
       ${plexAccountCard(p)}
       ${p.self ? '' : `<div class="card">
         <div class="card-head"><div><h2>${t('Accès')}</h2></div></div>
         <div class="setting"><div class="text"><b>${t('Visible à la connexion')}</b><span>${t("Le profil apparaît sur l'écran « Qui regarde ? » de tous les appareils (sinon, seulement sur ceux déjà connectés).")}</span></div>
           <div class="control">${toggle('id="showOnLogin"', p.showOnLogin)}</div></div>
+        <div class="setting"><div class="text"><b>${t('Lectures simultanées')}</b><span>${t('Films, séries, TV en direct, replays et enregistrements, dans toutes les apps. Un appareil compte pour une lecture.')}</span></div>
+          <div class="control">${streamsSelect('id="maxStreams"', p.maxStreams, t('Par défaut ({n})', { n: streamsLabel(p.streamDefault) }))}</div></div>
         <div class="setting"><div class="text"><b>${t('Profil désactivé')}</b><span>${t("Plus aucune connexion possible ; les appareils et l'espace utilisateur sont déconnectés.")}</span></div>
           <div class="control">${toggle('id="disabled"', p.disabled)}</div></div>
       </div>`}
@@ -951,6 +964,9 @@ function tabLogin(el, p) {
   $('#pwSet').onclick = async () => (await passwordDialog(p)) && (toast(t('Mot de passe enregistré')), render());
   if ($('#showOnLogin')) $('#showOnLogin').onchange = async (e) => {
     if (!(await patchProfile(p, { showOnLogin: e.target.checked }))) e.target.checked = !e.target.checked;
+  };
+  if ($('#maxStreams')) $('#maxStreams').onchange = async (e) => {
+    if (!(await patchProfile(p, { maxStreams: streamsValue(e.target) }, t('Enregistré')))) render();
   };
   if ($('#disabled')) $('#disabled').onchange = async (e) => {
     if (e.target.checked && !(await confirmDialog(t('Désactiver « {name} » ?', { name: p.name }), t('Ses appareils seront déconnectés et il ne pourra plus se connecter.'), t('Désactiver'), true))) {
@@ -1490,6 +1506,8 @@ PAGES['settings/playback'] = async (main) => {
       <div class="setting" id="upUrlRow"><div class="text"><b>${t('Adresse du proxy de sortie')}</b><span>${t('Ex. {a} ou {b}.', { a: '<code>socks5://127.0.0.1:40000</code>', b: '<code>http://user:pass@hote:port</code>' })}</span></div>
         <div class="control wide"><div class="row" style="flex-wrap:nowrap"><input name="upUrl" type="text" value="${esc(s.upstream.url)}" placeholder="socks5://127.0.0.1:40000" style="flex:1;min-width:0"><button class="btn" type="button" id="upTest">${t('Tester')}</button></div>
           <div class="small" id="upResult" style="margin-top:6px"></div></div></div>
+      <div class="setting"><div class="text"><b>${t('Lectures simultanées par profil')}</b><span>${t('Pour les profils sans réglage propre (fiche du profil → Connexion). Tout compte : addons, TV en direct, replays et enregistrements, dans toutes les apps. Un appareil compte pour une lecture.')}</span></div>
+        <div class="control">${streamsSelect('name="maxStreams"', s.maxStreams)}</div></div>
       <div class="setting"><div class="text"><b>${t('Serveur de streaming Stremio')}</b><span>${t('Pour lire les sources torrent sans débrideur. Vide : torrents ignorés.')}</span></div>
         <div class="control wide"><input name="torrentServer" type="url" value="${esc(s.torrentServer)}" placeholder="http://stremio-server:11470"></div></div>
       <div class="setting"><div class="text"><b>${t('Attente max des addons de sources')}</b><span>${t('Au-delà, un addon trop lent est ignoré pour cette recherche.')}</span></div>
@@ -1536,6 +1554,7 @@ PAGES['settings/playback'] = async (main) => {
       addonMode: mode,
       upstream: { mode: f.upMode.value, url: f.upMode.value === 'direct' ? '' : f.upUrl.value },
       torrentServer: f.torrentServer.value,
+      maxStreams: streamsValue(f.maxStreams),
       streamTimeout: secs * 1000
     });
   };

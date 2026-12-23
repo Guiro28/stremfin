@@ -111,7 +111,7 @@ function choose(p, admin, { kind, id, on } = {}) {
   else if (kind === 'addons') {
     if (on) addons.install(p, item, mode);
     else p.addons = p.addons.filter((a) => a.lib !== item.id);
-  } else if (on) iptv.assignToProfiles(item.id, [p.id], mode);
+  } else if (on) iptv.assignToProfiles(item.id, [p.id]);
   else iptv.setForProfile(p, item.id, { remove: true });
   config.save();
 }

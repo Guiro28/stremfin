@@ -14,4 +14,9 @@ function isEmbyClient() {
   return !!store.getStore()?.emby;
 }
 
-module.exports = { run, isEmbyClient };
+/** Appareil et profil de la requete en cours (voir activity.js), ou null. */
+function viewer() {
+  return store.getStore()?.viewer || null;
+}
+
+module.exports = { run, isEmbyClient, viewer };

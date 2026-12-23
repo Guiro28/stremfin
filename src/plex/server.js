@@ -4,6 +4,8 @@
 const os = require('os');
 const express = require('express');
 const config = require('../config');
+const activity = require('../activity');
+const clientContext = require('../jellyfin/clientContext');
 const auth = require('./auth');
 const { send } = require('./encode');
 const plextv = require('./plextv');
@@ -130,6 +132,8 @@ function build() {
   app.use(express.json({ limit: '2mb', strict: false }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(auth.attach);
+  // Appareil et profil, pour compter les lectures en cours (voir activity.js).
+  app.use((req, res, next) => clientContext.run({ emby: false, viewer: activity.plexViewer(req) }, next));
 
   // Publique : les apps verifient l'identite du serveur avant de s'y connecter.
   app.get('/identity', (req, res) => send(req, res, { size: 0, apiVersion: '1.1.1', claimed: !!plexCfg().serverToken, machineIdentifier: plexCfg().machineId, version: plextv.PMS_VERSION }));

@@ -888,14 +888,16 @@ async function renderStatistics(container) {
   // patched in place every refresh so nothing flickers.
   const nowPlayingItems = new Map();
   const nowPlayingSignature = (item) =>
-    [item.state, item.metadata?.title, item.metadata?.poster, item.release, item.profileName, item.avatarUrl, item.addonLogo, item.app, item.device].join("|");
+    [item.state, item.metadata?.title, item.metadata?.poster, item.release, item.profileName, item.avatarUrl, item.addonLogo, item.app, item.device, item.program].join("|");
   const nowPlayingCard = (item) => {
     const title = mediaTitle(item);
     const poster = safeImageUrl(item.metadata?.poster);
-    const background = safeImageUrl(backdrop(item));
+    const background = ["channel", "replay", "recording"].includes(item.kind) ? "" : safeImageUrl(backdrop(item));
     const avatar = safeImageUrl(item.avatarUrl);
     const state = NOW_PLAYING_STATES[item.state] || NOW_PLAYING_STATES.playing;
-    const when = item.kind === "episode" && item.episode != null
+    // TV : chaine, replay ou enregistrement, avec le programme en cours et le logo de la chaine.
+    const tv = { channel: t("TV en direct"), replay: t("Replay"), recording: t("Enregistrement") }[item.kind];
+    const when = tv ? tv : item.kind === "episode" && item.episode != null
       ? item.season != null
         ? t("Saison {s} · Épisode {e}", { s: item.season, e: item.episode })
         : t("Épisode {e}", { e: item.episode })
@@ -913,7 +915,7 @@ async function renderStatistics(container) {
       : "";
     const badges = releaseBadges(item.release);
     if (item.size > 0) badges.push(fileSize(item.size));
-    return `${background ? `<img class="stats-card-bg" src="${esc(background)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<div class="stats-now-playing-overlay"></div><div class="stats-now-playing-content">${poster ? `<img class="stats-now-playing-poster" src="${esc(poster)}" alt="${esc(t("Jaquette de {title}", { title }))}" loading="lazy" referrerpolicy="no-referrer">` : '<span class="stats-now-playing-poster" aria-hidden="true">▶</span>'}<div class="stats-now-playing-info"><div class="stats-now-playing-top"><div class="stats-now-playing-profile">${avatar ? `<img src="${esc(avatar)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(item.profileName?.trim()?.slice(0, 1)?.toUpperCase() || "●")}</span>`}<div class="np-who"><span>${esc(item.profileName)}</span>${appLine}</div></div><span class="np-state np-${esc(item.state)}" data-np-state><span aria-hidden="true">${state.icon}</span> ${esc(t(state.label))}</span></div><h3 title="${esc(title)}">${esc(title)}</h3><p class="np-sub">${subtitle}</p>${item.release ? `<div class="np-release" title="${esc(item.release)}">${esc(item.release)}</div>` : ""}${badges.length ? `<div class="np-badges">${badges.map((badge) => `<span>${esc(badge)}</span>`).join("")}</div>` : ""}<div class="np-bar" role="progressbar" aria-label="${esc(t("Progression de {title}", { title }))}" aria-valuemin="0" aria-valuemax="100" data-np-progress><i data-np-bar></i></div><div class="stats-now-playing-times"><span data-np-pos></span><span data-np-dur></span></div><div class="np-bw"><span><span aria-hidden="true">↓</span> <b data-np-rate></b> · <span data-np-total></span></span><svg viewBox="0 0 60 16" preserveAspectRatio="none" aria-hidden="true"><polyline data-np-spark points=""/></svg></div></div></div>`;
+    return `${background ? `<img class="stats-card-bg" src="${esc(background)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<div class="stats-now-playing-overlay"></div><div class="stats-now-playing-content">${poster ? `<img class="stats-now-playing-poster${tv ? " np-logo" : ""}" src="${esc(poster)}" alt="${esc(t("Jaquette de {title}", { title }))}" loading="lazy" referrerpolicy="no-referrer">` : '<span class="stats-now-playing-poster" aria-hidden="true">▶</span>'}<div class="stats-now-playing-info"><div class="stats-now-playing-top"><div class="stats-now-playing-profile">${avatar ? `<img src="${esc(avatar)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(item.profileName?.trim()?.slice(0, 1)?.toUpperCase() || "●")}</span>`}<div class="np-who"><span>${esc(item.profileName)}</span>${appLine}</div></div><span class="np-state np-${esc(item.state)}" data-np-state><span aria-hidden="true">${state.icon}</span> ${esc(t(state.label))}</span></div><h3 title="${esc(title)}">${esc(title)}</h3><p class="np-sub">${subtitle}</p>${item.program ? `<p class="np-program" title="${esc(item.program)}">${esc(item.program)}</p>` : ""}${item.release ? `<div class="np-release" title="${esc(item.release)}">${esc(item.release)}</div>` : ""}${badges.length ? `<div class="np-badges">${badges.map((badge) => `<span>${esc(badge)}</span>`).join("")}</div>` : ""}<div class="np-bar" role="progressbar" aria-label="${esc(t("Progression de {title}", { title }))}" aria-valuemin="0" aria-valuemax="100" data-np-progress><i data-np-bar></i></div><div class="stats-now-playing-times"><span data-np-pos></span><span data-np-dur></span></div><div class="np-bw"><span><span aria-hidden="true">↓</span> <b data-np-rate></b> · <span data-np-total></span></span><svg viewBox="0 0 60 16" preserveAspectRatio="none" aria-hidden="true"><polyline data-np-spark points=""/></svg></div></div></div>`;
   };
   const patchNowPlayingCard = (element, item) => {
     const percent = item.duration > 0 && item.position != null ? Math.max(0, Math.min(100, (item.position / item.duration) * 100)) : 0;
@@ -929,6 +931,11 @@ async function renderStatistics(container) {
     bw.title = item.rateEstimated ? t("Lecture sans proxy : débit moyen du fichier et quantité lue, estimés d’après sa taille et la progression.") : "";
     element.querySelector("[data-np-rate]").textContent = `${item.rateEstimated ? "≈ " : ""}${bitRate(item.rate)}`;
     element.querySelector("[data-np-total]").textContent = item.rateEstimated ? t("≈ {size} lus", { size: fileSize(item.transferred) }) : t("{size} transférés", { size: fileSize(item.transferred) });
+    // TV lue a la source par l'app : rien ne passe par Stremfin, le debit n'est pas connu.
+    if (item.rateUnknown) {
+      element.querySelector("[data-np-rate]").textContent = "—";
+      element.querySelector("[data-np-total]").textContent = t("lu à la source");
+    }
     const series = item.series || [];
     const peak = Math.max(1, ...series);
     element.querySelector("[data-np-spark]").setAttribute(
@@ -953,7 +960,7 @@ async function renderStatistics(container) {
         element.setAttribute("role", "button");
         const open = () => {
           const current = nowPlayingItems.get(element.dataset.npId);
-          if (current) showMediaDetail({ ...current, at: current.startedAt });
+          if (current && !["channel", "replay", "recording"].includes(current.kind)) showMediaDetail({ ...current, at: current.startedAt });
         };
         element.addEventListener("click", open);
         element.addEventListener("keydown", (event) => {
@@ -968,6 +975,14 @@ async function renderStatistics(container) {
         element.innerHTML = nowPlayingCard(item);
         // Broken addon logo → keep just the name (inline onerror is blocked by the CSP).
         element.querySelectorAll(".np-addon img").forEach((img) => img.addEventListener("error", () => img.remove(), { once: true }));
+        // Image introuvable (logo de chaine disparu...) : la case neutre, comme sans image.
+        element.querySelector("img.stats-now-playing-poster")?.addEventListener("error", (event) => {
+          const blank = document.createElement("span");
+          blank.className = "stats-now-playing-poster";
+          blank.setAttribute("aria-hidden", "true");
+          blank.textContent = "▶";
+          event.target.replaceWith(blank);
+        }, { once: true });
         element.setAttribute("aria-label", t("Afficher les détails de {title}", { title: mediaTitle(item) }));
       }
       element.classList.toggle("is-ended", item.state === "stopped" || item.state === "completed");

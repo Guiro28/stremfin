@@ -577,6 +577,8 @@ span.stats-lead-image {
 .np-sub {margin:4px 0 8px;color:#c4cbd5;font-size:.75rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .np-addon {display:inline-flex;align-items:center;gap:5px;vertical-align:bottom;}
 .np-addon img {width:15px;height:15px;flex:none;object-fit:contain;border-radius:3px;}
+.stats-now-playing-poster.np-logo {object-fit:contain;padding:8px;background:rgba(255,255,255,.06);}
+.np-program {margin:0 0 10px;overflow:hidden;font-size:.8rem;font-weight:600;text-overflow:ellipsis;white-space:nowrap;}
 .np-release {margin-bottom:7px;overflow:hidden;color:#9fb0c6;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.66rem;text-overflow:ellipsis;white-space:nowrap;}
 .np-badges {display:flex;flex-wrap:wrap;gap:3px;margin-bottom:10px;}
 .np-badges span {padding:1px 4px;border:1px solid rgba(255,255,255,.15);border-radius:4px;background:rgba(255,255,255,.09);color:#dbe4f0;font-size:.62rem;font-weight:650;}

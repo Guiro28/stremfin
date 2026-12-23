@@ -11,6 +11,7 @@ const auth = require('./auth');
 const dto = require('./dto');
 const library = require('./library');
 const clientContext = require('./clientContext');
+const activity = require('../activity');
 const playback = require('./playback');
 const avatars = require('../avatars');
 const tmdb = require('../tmdb');
@@ -328,11 +329,12 @@ const hls = require('../transcode/hls');
 router.get('/Videos/:id/hls/:session/master.m3u8', async (req, res) => {
   const s = hls.get(req.params.session);
   if (!s) return res.status(404).end();
+  if (!activity.enter(s.viewer, s.itemUuid, { res })) return res.status(503).end();
   res.type('application/vnd.apple.mpegurl').setHeader('Cache-Control', 'no-store');
   res.send((await hls.master(s)).replace('main.m3u8', `main.m3u8?api_key=${encodeURIComponent(lq(req).api_key || '')}`));
 });
 router.get('/Videos/:id/hls/:session/main.m3u8', async (req, res) => {
-  const s = hls.get(req.params.session);
+  const s = hls.get(req.params.session, res);
   if (!s) return res.status(404).end();
   const text = await hls.playlist(s);
   // Chaine en direct dont FFmpeg n'ecrit rien (flux coupe, connexions du compte prises).
@@ -347,7 +349,7 @@ router.get('/Videos/:id/hls/:session/init.mp4', async (req, res) => {
   res.type('video/mp4').sendFile(file);
 });
 router.get('/Videos/:id/hls/:session/:n.:ext', async (req, res) => {
-  const s = hls.get(req.params.session);
+  const s = hls.get(req.params.session, res);
   const n = parseInt(req.params.n, 10);
   if (!s || !Number.isFinite(n) || !['ts', 'mp4'].includes(req.params.ext)) return res.status(404).end();
   const file = await hls.segment(s, n);
@@ -367,6 +369,11 @@ async function stream(req, res) {
   const q = lq(req);
   const src = await playback.resolveSource(req, req.params.id, q.mediasourceid);
   if (!src) return res.status(req.profile ? 404 : 401).send('Source introuvable');
+  // Lecture comptee pour ce profil (sauf le clip "aucune source" et ce que FFmpeg lit ici meme).
+  if (!src.clip && !playback.isInternal(req)) {
+    const uuid = src.uuid || playback.unwrap(req.params.id).entry?.uuid;
+    if (!activity.enter(activity.viewerOf(req, isEmby(req)), uuid, req.method === 'HEAD' ? {} : { res })) return res.status(503).send('Limite de lectures atteinte');
+  }
   try {
     await playback.pipe(req, res, src);
   } catch (e) {
@@ -381,7 +388,7 @@ router.get(['/Videos/:id/:msid/Subtitles/:index/:start/Stream.:ext', '/Videos/:i
 
 router.use(auth.required);
 // App Emby ou Jellyfin : connue pendant la construction des fiches (images des dossiers).
-router.use((req, res, next) => clientContext.run({ emby: isEmby(req) }, next));
+router.use((req, res, next) => clientContext.run({ emby: isEmby(req), viewer: activity.viewerOf(req, isEmby(req)) }, next));
 // Pastille "episodes restants" (comme Polyfin) : avant l'envoi d'une reponse, les series dont les
 // episodes sortis ne sont pas encore connus sont lues, 1,5 s au plus ; les autres l'ont ensuite.
 router.use((req, res, next) => {
@@ -840,6 +847,13 @@ router.get(['/Users/:u/Items/:id', '/Items/:id', '/UserItems/:id'], async (req, 
 router.all('/Items/:id/PlaybackInfo', async (req, res) => {
   const q = lq(req);
   const entry = ids.get(req.params.id);
+  // Profil qui a deja toutes ses lectures sur d'autres appareils (pas pour une simple fiche, que
+  // les apps Emby marquent IsPlayback=false).
+  const full = String(q.isplayback ?? req.body?.IsPlayback) !== 'false' && activity.ask(activity.viewer());
+  if (full) {
+    activity.refused(activity.viewer(), full);
+    return res.json({ MediaSources: [], PlaySessionId: '', ErrorCode: 'RateLimitExceeded' });
+  }
   if (entry?.kind === 'channel') {
     const body = req.method === 'POST' && req.body && typeof req.body === 'object' ? req.body : {};
     return res.json(dto.completePlayback(await livetv.playbackInfo(req, entry, body)));

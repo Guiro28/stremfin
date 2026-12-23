@@ -9,6 +9,7 @@
 // Le guide des programmes, le replay et les enregistrements viennent ensuite (phases 2 a 5) :
 // leurs routes repondent deja des listes vides, pour que les apps affichent la TV en direct.
 const ids = require('../ids');
+const activity = require('../activity');
 const config = require('../config');
 const cache = require('../cache');
 const dto = require('./dto');
@@ -20,6 +21,7 @@ const hls = require('../transcode/hls');
 const ffmpeg = require('../transcode/ffmpeg');
 const epg = require('../iptv/epg');
 const replay = require('../iptv/replay');
+const stalker = require('../iptv/stalker');
 const dvr = require('../iptv/dvr');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
@@ -476,7 +478,7 @@ function replayEntryDto(profile, entry) {
 }
 
 /** Contenu de la vue Replay (dossiers) ou d'un dossier (programmes passes, les plus recents d'abord). */
-function replayChildren(profile, entry, { start = 0, limit = 0 } = {}) {
+async function replayChildren(profile, entry, { start = 0, limit = 0 } = {}) {
   const page = (list) => ({ items: limit ? list.slice(start, start + limit) : list.slice(start), total: list.length });
   if (entry.kind === 'replay') {
     const list = replayChannels(profile);
@@ -487,6 +489,8 @@ function replayChildren(profile, entry, { start = 0, limit = 0 } = {}) {
   if (!r || !sources.liveSourcesFor(profile).includes(r.source)) return { items: [], total: 0 };
   const now = Date.now();
   const from = now - replay.daysOf(r) * 864e5;
+  // Portail Stalker : son guide n'annonce que la suite, le passe est lu chaine par chaine.
+  await stalker.loadPast(sources.byId(r.source), r, from, now);
   const progs = epg.programs(r, from, now).filter((p) => p.stop <= now && p.start >= from).sort((a, b) => b.start - a.start);
   const p = page(progs);
   return { items: p.items.map((x) => replayProgDto(profile, r, x)), total: p.total };
@@ -508,9 +512,18 @@ async function replayPlaybackInfo(req, entry, request = {}) {
     res.ErrorCode = 'NoCompatibleStream';
     return res;
   }
-  const key = `${src.id}|replay|${entry.uuid}`;
+  const key = `${src.id}|replay|${entry.uuid}|${profile.id}`;
+  if (src.kind === 'stalker') {
+    try {
+      await stalker.checkArchive(src, url);
+    } catch (e) {
+      log(`${x.name} (${r.name}) : replay impossible (${e.message})`);
+      res.ErrorCode = 'NoCompatibleStream';
+      return res;
+    }
+  }
   try {
-    relay.reserve(src, profile.id, key);
+    relay.hold(src, profile.id, key, (r.replayVariant || r).key);
   } catch (e) {
     log(`${x.name} : ${e.message}`);
     res.ErrorCode = 'NoCompatibleStream';
@@ -519,11 +532,15 @@ async function replayPlaybackInfo(req, entry, request = {}) {
   let mode = sources.modeFor(profile, r.source);
   if (mode === 'none') mode = 'direct';
   const headers = { 'user-agent': r.headers?.['user-agent'] || src.userAgent || require('../iptv/fetch').BROWSER_UA, ...(r.headers || {}) };
-  const id = crypto.createHash('sha1').update(`${entry.uuid}|${url}`).digest('hex').slice(0, 32);
-  const s = { id, uuid: entry.uuid, url, headers, name: `Replay · ${r.name}`, addon: src.name, mode, relay: true, serverProxy: src.network === 'proxy', container: 'ts', text: '', bucket: 'unknown', iptvKey: key, iptvProfile: profile.id };
+  // Une fiche par profil : chacun garde sa connexion.
+  const id = crypto.createHash('sha1').update(`${entry.uuid}|${url}|${profile.id}`).digest('hex').slice(0, 32);
+  const s = { id, uuid: entry.uuid, url, headers, name: `Replay · ${r.name}`, addon: src.name, mode, relay: true, serverProxy: src.network === 'proxy', container: 'ts', text: '', bucket: 'unknown', iptvKey: key, iptvProfile: profile.id, iptvSource: src.id, iptvChannel: (r.replayVariant || r).key };
   cache.put('src|' + id, s, 12 * 3600e3);
   const playback = require('./playback');
-  res.MediaSources = [playback.mediaSource(entry.uuid, s, req.tok?.token || '', [], { profile, request, name: `Replay · ${r.name}` })];
+  const token = req.tok?.token || '';
+  // Vraies pistes du programme : sans elles, un navigateur recoit un flux qu'il ne lit pas.
+  const x2 = await playback.withIptvProbe(entry.uuid, s, id, token, { profile, request, name: `Replay · ${r.name}` });
+  res.MediaSources = [playback.mediaSource(entry.uuid, x2.src, token, [], x2.opts)];
   log(`${x.name} (${r.name}) : replay du ${new Date(x.start).toISOString().slice(0, 16)}`);
   return res;
 }
@@ -882,20 +899,29 @@ function origin(req) {
 /** PlaybackInfo d'une chaine : une source (flux relaye, redirige ou converti en HLS). */
 async function playbackInfo(req, entry, request = {}) {
   const profile = req.profile;
-  const r = store.channel(entry.uuid);
+  let r = store.channel(entry.uuid);
   const src = r && sources.byId(r.source);
   const res = { MediaSources: [], PlaySessionId: '' };
   if (!r || !src || !sources.liveSourcesFor(profile).includes(r.source)) {
     res.ErrorCode = 'NoCompatibleStream';
     return res;
   }
-  const mode = sources.modeFor(profile, r.source);
-  const isHls = /\.m3u8(\?|$)/i.test(r.url);
+  let mode = sources.modeFor(profile, r.source);
+  // Un navigateur ne peut pas lire un portail Stalker lui-meme (autre site, souvent sans https).
+  if (mode === 'none' && src.kind === 'stalker' && isWeb(req)) mode = 'direct';
+  let isHls = /\.m3u8(\?|$)/i.test(r.url);
   const sessId = relay.newSession({ channel: r.uuid, source: r.source, profileId: profile.id, mode, name: r.name });
   res.PlaySessionId = sessId;
   let info;
   try {
     info = await probe(r, sessId, isHls);
+    // Portail Stalker : le vrai format (HLS ou MPEG-TS) n'est connu qu'a la premiere ouverture.
+    const now = info.guessed && src.kind === 'stalker' ? store.channel(entry.uuid) : null;
+    if (now && now.url !== r.url) {
+      r = now;
+      isHls = /\.m3u8(\?|$)/i.test(r.url);
+      info = await probe(r, sessId, isHls);
+    }
   } catch (e) {
     if (e instanceof relay.LimitError) {
       log(`${r.name} : ${e.message}`);
@@ -1007,8 +1033,10 @@ function publicRoutes(router) {
     guard(res, async () => {
       const x = sessionFor(req);
       if (!x) return res.status(404).end();
+      if (!x.internal && !activity.enter(x.sess.viewer, x.r.uuid, { res })) return res.status(503).end();
       // Mode "none" : l'app lit la chaine a la source (ses identifiants passent par l'app).
-      if (x.sess.mode === 'none' && !x.internal) return res.redirect(302, (await relay.pickWorking(x.r, x.src, x.sess.mode)).url);
+      const url = x.sess.mode === 'none' && !x.internal && (await relay.sourceUrl(x.sess, x.r, x.src));
+      if (url) return res.redirect(302, url);
       await relay.serveTs(req, res, x.sess, x.r, x.src);
     })
   );
@@ -1016,10 +1044,12 @@ function publicRoutes(router) {
     guard(res, async () => {
       const x = sessionFor(req);
       if (!x) return res.status(404).end();
+      if (!x.internal && !activity.enter(x.sess.viewer, x.r.uuid, { res })) return res.status(503).end();
       // Chaine en .ts : sa version HLS chez le fournisseur (apps qui exigent du HLS).
       const urlOf = (v) => providerHls(v, x.src) || v.url;
       // Chaine regroupee lue a la source : la premiere variante qui repond.
-      if (x.sess.mode === 'none' && !x.internal) return res.redirect(302, urlOf(await relay.pickWorking(x.r, x.src, x.sess.mode, urlOf)));
+      const url = x.sess.mode === 'none' && !x.internal && (await relay.sourceUrl(x.sess, x.r, x.src, urlOf));
+      if (url) return res.redirect(302, url);
       await relay.serveChannelPlaylist(req, res, x.sess, x.r, x.src, `/Videos/${x.r.uuid}/live`, urlOf);
     })
   );
@@ -1027,6 +1057,7 @@ function publicRoutes(router) {
     guard(res, async () => {
       const x = sessionFor(req);
       if (!x) return res.status(404).end();
+      if (!x.internal) activity.touch(x.sess.viewer, x.r.uuid, { res });
       await relay.servePlaylistById(req, res, x.sess, x.r, x.src, req.params.rid, `/Videos/${x.r.uuid}/live`);
     })
   );
@@ -1034,6 +1065,7 @@ function publicRoutes(router) {
     guard(res, async () => {
       const x = sessionFor(req);
       if (!x) return res.status(404).end();
+      if (!x.internal) activity.touch(x.sess.viewer, x.r.uuid, { res });
       await relay.serveHidden(req, res, x.sess, x.r, x.src, req.params.rid);
     })
   );

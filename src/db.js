@@ -125,6 +125,13 @@ db.exec(`
     PRIMARY KEY (source, key)
   );
   CREATE INDEX IF NOT EXISTS iptv_channels_uuid ON iptv_channels (uuid);
+  -- Chaines absentes d'un abonnement de secours (src/iptv/accounts.js).
+  CREATE TABLE IF NOT EXISTS iptv_backup_missing (
+    source          TEXT NOT NULL,
+    backup          TEXT NOT NULL,
+    key             TEXT NOT NULL,
+    PRIMARY KEY (source, backup, key)
+  );
 
   -- Guides des programmes (XMLTV) : chaines de chaque guide (pour l'association) et programmes,
   -- dans la fenetre du guide (7 jours passes pour le replay, 8 jours a venir), remplaces a chaque

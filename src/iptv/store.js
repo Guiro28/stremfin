@@ -100,12 +100,18 @@ function reconcile(source, entries, { newEnabled = true, excluded = [] } = {}) {
 }
 
 /** Retire tout ce qui concerne une source (source supprimee). */
+/** Chaines d'une source telles que le fournisseur les donne : [{ key, name }]. */
+function keysAndNames(source) {
+  return db.prepare('SELECT key, name FROM iptv_channels WHERE source = ?').all(source);
+}
+
 function drop(source) {
   transaction(() => {
     q.dropSource.run(source);
     q.dropGroups.run(source);
   });
   merge.drop(source);
+  require('./accounts').forget(source);
 }
 
 // ---- Lecture : champs effectifs (modifications de l'admin sinon fournisseur) ------------
@@ -359,6 +365,7 @@ module.exports = {
   drop,
   channel,
   channelByKey,
+  keysAndNames,
   visible,
   visibleGroups,
   groupsOf,

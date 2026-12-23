@@ -150,7 +150,7 @@ setInterval(() => {
 function nowPlaying(refs = null) {
   const now = Date.now();
   sweep(now);
-  return [...live.values()]
+  const titles = [...live.values()]
     .filter((s) => !refs || refs.includes(s.profileId))
     .sort((a, b) => b.startedAt - a.startedAt)
     .map((s) => {
@@ -193,6 +193,8 @@ function nowPlaying(refs = null) {
         sources: [s.client || 'Stremfin']
       };
     });
+  // Chaines, replays et enregistrements : en cours seulement, jamais dans l'historique.
+  return [...titles, ...require('./activity').iptvNow(refs)].sort((a, b) => b.startedAt - a.startedAt);
 }
 
 // ---- Statistiques ------------------------------------------------------------------------------

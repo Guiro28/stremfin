@@ -64,7 +64,7 @@ const TITLES = {
   prefs: () => [t('Langues et lecture'), t('Ce qui est lancé par défaut. Les autres réglages sont dans l’onglet Préférences.')],
   addons: () => [t('Addons'), t('Les addons Stremio trouvent les vidéos à lire. Il en faut au moins un qui fournit des sources.')],
   collections: () => [t('Collections'), t('Chaque collection devient une bibliothèque à thème dans les apps.')],
-  iptv: () => [t('TV en direct'), t('Facultatif : un compte Xtream ou une liste M3U pour regarder les chaînes dans les apps.')],
+  iptv: () => [t('TV en direct'), t('Facultatif : un compte Xtream, une liste M3U ou un portail Stalker pour regarder les chaînes dans les apps.')],
   accounts: (p) => [t('Comptes liés'), p.self ? t('Facultatif : retrouve ce que tu as déjà vu ailleurs, et ouvre Stremfin dans tes apps Plex.') : t('Facultatif : ces comptes sont ceux de la personne. Elle peut aussi les lier plus tard depuis son espace.')],
   done: (p) => [p.self ? t('C’est prêt, {name} !', { name: esc(p.name) }) : t('Le profil de {name} est prêt', { name: esc(p.name) }), t('Vérifie tes choix, puis connecte une première app.')]
 };
@@ -83,6 +83,8 @@ async function createStep(main) {
       <span class="help">${t('Une copie arrive déjà remplie : tu ajustes aux étapes suivantes.')}</span></div>
     <div class="setting"><div class="text"><b>${t('Visible à la connexion')}</b><span>${t("Le profil apparaît sur l'écran « Qui regarde ? » de tous les appareils (sinon, seulement sur ceux déjà connectés).")}</span></div>
       <div class="control">${toggle('name="show"', false)}</div></div>
+    <div class="setting"><div class="text"><b>${t('Lectures simultanées')}</b><span>${t('Films, séries, TV en direct, replays et enregistrements, dans toutes les apps. Un appareil compte pour une lecture.')}</span></div>
+      <div class="control">${streamsSelect('name="maxStreams"', null, t('Par défaut, ou celles du profil copié'))}</div></div>
     <div class="row end"><a class="btn ghost" href="#/profiles">${t('Annuler')}</a><button class="btn primary" type="submit">${t('Créer et continuer')}</button></div>
   </form>`;
   const form = $('#wizNew');
@@ -95,7 +97,8 @@ async function createStep(main) {
     const body = { name: f.name.value.trim(), password: f.password.value };
     const p = await busy($('button[type=submit]', form), () => (f.from.value ? api('POST', `/profiles/${f.from.value}/duplicate`, body) : api('POST', '/profiles', body)));
     if (!p) return;
-    if (f.show.checked) await busy(null, () => api('PATCH', `/profiles/${p.id}`, { showOnLogin: true }));
+    const extra = { ...(f.show.checked ? { showOnLogin: true } : {}), ...(f.maxStreams.value === '' ? {} : { maxStreams: streamsValue(f.maxStreams) }) };
+    if (Object.keys(extra).length) await busy(null, () => api('PATCH', `/profiles/${p.id}`, extra));
     toast(t('Profil « {name} » créé', { name: p.name }));
     // Remplace l'adresse : "precedent" du navigateur ne ramene pas au formulaire deja envoye.
     location.replace(`#/setup/${p.id}/avatar`);
@@ -267,7 +270,7 @@ async function iptvStep(el, p, base, view = null) {
       <div class="meta"><span class="small muted">${t('{n} chaîne(s)', { n: Number(s.channels).toLocaleString(UI.locale) })}</span></div></div>
     <div class="actions">${s.own ? `<button type="button" class="btn ghost icon-only" data-rm="${esc(s.id)}" title="${esc(t('Supprimer la source'))}" aria-label="${esc(t('Supprimer la source'))}">${icon('trash')}</button>` : ''}${pickControl('iptv', s, s.name)}</div></div>`;
   el.innerHTML = `<div class="card">
-    ${view.iptv.length ? `<div class="list">${view.iptv.map(row).join('')}</div>` : `<div class="empty">${icon('tv')}<p>${t('Aucune source TV. Ajoute un compte Xtream ou une liste M3U, ou passe cette étape.')}</p></div>`}
+    ${view.iptv.length ? `<div class="list">${view.iptv.map(row).join('')}</div>` : `<div class="empty">${icon('tv')}<p>${t('Aucune source TV. Ajoute un compte Xtream, une liste M3U ou un portail Stalker, ou passe cette étape.')}</p></div>`}
     <div class="row" style="margin-top:16px"><button type="button" class="btn" id="wzIptv">${icon('plus')}${t('Ajouter une source')}</button></div>
     <p class="small faint" style="margin-top:10px">${isAdmin() ? t('Une source ajoutée ici rejoint le serveur : tu pourras l’attribuer à d’autres profils. Attention au nombre de connexions simultanées du compte.') : t('Une source que tu ajoutes est privée : seul ton profil l’utilise.')}</p>
   </div>`;

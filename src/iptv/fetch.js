@@ -39,14 +39,16 @@ function upstreamFor(source) {
 
 /**
  * Ouvre une adresse et renvoie un flux lisible (decompresse si gzip), avec le code HTTP.
- * opts : source (user agent, reseau), timeout, headers.
+ * opts : source (user agent, reseau), timeout, headers ; upstream : proxy impose ; urgent : sans
+ * la seconde d'ecart (lien demande pour une lecture) ; sameHostHeaders : voir http.request.
  */
-async function open(url, { source, timeout = 30000, headers = {}, tries = 3 } = {}) {
+async function open(url, { source, timeout = 30000, headers = {}, tries = 3, upstream, urgent = false, sameHostHeaders = false } = {}) {
   const u = new URL(url);
   for (let attempt = 1; ; attempt++) {
-    await pace(u.host);
-    const { res } = await request(url, {
-      upstream: upstreamFor(source),
+    if (!urgent) await pace(u.host);
+    const { res, finalUrl } = await request(url, {
+      upstream: upstream || upstreamFor(source),
+      sameHostHeaders,
       timeout,
       keepAlive: true,
       headers: { 'user-agent': source?.userAgent || BROWSER_UA, accept: '*/*', 'accept-encoding': 'gzip', ...headers }
@@ -66,7 +68,7 @@ async function open(url, { source, timeout = 30000, headers = {}, tries = 3 } = 
     }
     if (code >= 400) {
       res.resume();
-      throw new Error(`HTTP ${code}`);
+      throw Object.assign(new Error(`HTTP ${code}`), { status: code });
     }
     const gz = /gzip/i.test(res.headers['content-encoding'] || '') || /\.gz(\?|$)/i.test(u.pathname);
     let stream = res;
@@ -74,7 +76,7 @@ async function open(url, { source, timeout = 30000, headers = {}, tries = 3 } = 
       stream = res.pipe(zlib.createGunzip());
       res.on('error', (e) => stream.destroy(e));
     }
-    return { stream, res, code };
+    return { stream, res, code, finalUrl };
   }
 }
 

@@ -14,7 +14,7 @@ dans l'admin. Ensuite, les applications s'y connectent comme à un vrai serveur 
 
 ```
 Apps Jellyfin / Emby / Plex  ──►  Stremfin  ──►  addons Stremio (catalog / meta / stream / subtitles)
-                                     │       ──►  TMDB, TheIntroDB, sources IPTV (Xtream, M3U)
+                                     │       ──►  TMDB, TheIntroDB, sources IPTV (Xtream, M3U, Stalker)
                                      │
                                      └──►  vidéo : selon l'addon, relayée par le serveur (son IP ou un
                                            proxy externe), ou lue en direct par l'app
@@ -36,7 +36,7 @@ Apps Jellyfin / Emby / Plex  ──►  Stremfin  ──►  addons Stremio (cat
   addons, **passer l'intro et le générique** (TheIntroDB).
 - **Conversion vidéo** avec FFmpeg pour les apps qui ne lisent pas une vidéo telle quelle (client
   web), sur carte graphique si possible ([détails](#conversion-vidéo)).
-- **TV en direct (IPTV)** : comptes Xtream Codes et listes M3U, guide des programmes, Replay,
+- **TV en direct (IPTV)** : comptes Xtream Codes, listes M3U et portails Stalker (adresse MAC), guide des programmes, Replay,
   films et séries de la source, enregistrements ; dans les apps Jellyfin, Emby et Plex
   ([détails](#tv-en-direct-iptv--xtream-codes-et-m3u)).
 - **Accueils réglables** pour Jellyfin / Emby et pour Plex (Reprendre, Top 10, listes TMDB,
@@ -67,7 +67,7 @@ Apps Jellyfin / Emby / Plex  ──►  Stremfin  ──►  addons Stremio (cat
 | Recherche, genres | Catalogues avec `search` / `genre` |
 | Reprendre, À suivre, Vu, Favoris, J'aime | Stockés par profil, synchronisés entre tous les appareils |
 | Connexion | Nom libre + **code du profil** comme mot de passe, ou **Quick Connect** |
-| TV en direct, guide, replay, enregistrements | Comptes **Xtream Codes** et listes **M3U** (IPTV) |
+| TV en direct, guide, replay, enregistrements | Comptes **Xtream Codes**, listes **M3U** et portails **Stalker** (IPTV) |
 
 ### TMDB intégré (recommandé)
 
@@ -283,6 +283,11 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
   crée elle-même son profil (nom + mot de passe) sur la page `/invite/…`, utilisable dans les
   apps Jellyfin, Emby et Plex, puis suit la configuration guidée. Seule l'empreinte du lien est
   gardée. Les propositions restent valables 7 jours, ou jusqu'à la fin de la configuration.
+- **Lectures simultanées** : l'admin limite le nombre de lectures d'un profil, toutes apps et toutes
+  sources confondues (addons, TV en direct, replays, enregistrements). Valeur par défaut dans *Réglages ›
+  Lecture et réseau*, réglage propre dans la fiche du profil (*Connexion*), à sa création ou dans une
+  invitation. Un appareil compte pour une lecture ; au-delà, un nouvel appareil est refusé et les lectures
+  en cours continuent. Une app fermée sans prévenir libère sa place après 90 s (5 min en pause).
 - **Configuration guidée** (nouveau profil, invitation, ou bouton de la fiche d'un profil) :
   identifiants, avatar, langues et lecture, addons, collections, TV en direct, comptes liés,
   récapitulatif. Un utilisateur choisit parmi ce que l'admin lui propose et ajoute ses propres
@@ -481,6 +486,7 @@ Page **Statistiques** (reprise de celle de Nuvio Manager), pour l'administrateur
 profils, ou ceux choisis) et pour chaque utilisateur (son profil) :
 
 - **En ce moment** : lectures en cours (profil, titre, app et appareil, release, progression).
+  TV en direct, replays et enregistrements compris (chaîne et programme), sans entrer dans l'historique.
 - Chiffres de la période (30 / 90 jours, 1 an, tout, ou un nombre de jours) : lectures,
   titres uniques, temps suivi.
 - **Activité quotidienne** (films / séries) : un clic sur un jour ouvre ce qui a été regardé,
@@ -496,9 +502,32 @@ app et appareil) et les historiques importés (Trakt, Simkl, Nuvio). Une même l
 
 Page **TV en direct** de l'interface (admin), et onglet **TV en direct** de chaque profil.
 
-- **Sources** : un compte Xtream Codes (serveur, identifiant, mot de passe) ou une liste M3U
-  (adresse), avec un user agent si le fournisseur l'exige. L'ajout se fait en deux étapes : le
+- **Sources** : un compte Xtream Codes (serveur, identifiant, mot de passe), une liste M3U
+  (adresse) ou un portail Stalker / Ministra (adresse du portail et adresse MAC), avec un user agent si le fournisseur l'exige. L'ajout se fait en deux étapes : le
   compte est vérifié, puis on choisit ce qu'on importe (chaînes, films, séries) et les groupes.
+- **Portail Stalker** : Stremfin se présente comme une box MAG et trouve seul l'adresse de l'API à
+  partir de celle du fournisseur (souvent terminée par `/c/`). Chaînes, groupes, direct,
+  enregistrements, guide et replay ; pas de films ni de séries pour l'instant.
+  - Options avancées : numéro de série, Device ID, identifiant et mot de passe, si le portail les
+    demande. Une adresse MAC déjà utilisée dans une box ou une autre app garde souvent les siens en
+    mémoire : il faut alors recopier les mêmes.
+  - Une seule lecture à la fois par défaut (réglable). Une même adresse MAC ne doit pas servir en
+    même temps dans une autre box : le portail déconnecte la première.
+  - Ses liens ne valent que quelques secondes : Stremfin en demande un à chaque lecture et relaie le
+    flux.
+  - « Lu à la source » (à choisir par profil) : Stremfin donne un lien neuf à l'app, qui lit la
+    chaîne elle-même. Il ne voit alors plus la lecture : il ne peut ni empêcher une deuxième lecture
+    sur la même adresse MAC, ni relancer une chaîne coupée. Certains portails refusent leurs liens à
+    une autre IP que celle de Stremfin (serveur chez un hébergeur, app chez toi). Le client web, les
+    chaînes MPEG-TS dans Plex, les flux reconditionnés, le replay et les enregistrements passent
+    toujours par Stremfin.
+  - Guide : celui du portail s'il en donne un, sinon un guide XMLTV ajouté à la main.
+- **Abonnements de secours** (Stalker et Xtream) : dans le résumé de la source, colle les adresses MAC, ou les
+  identifiants et mots de passe, un abonnement par ligne. Chacun est vérifié et comparé à la liste de chaînes du
+  principal. À chaque lecture, Stremfin prend le premier abonnement libre dans l'ordre choisi ; deux personnes sur la
+  même chaîne partagent une seule connexion. Une première coupure relance la chaîne, une deuxième en 5 minutes passe à
+  l'abonnement suivant et met l'autre de côté 10 minutes. « Lu à la source » n'est pas disponible avec des secours, et
+  les films et séries Xtream passent par l'abonnement principal.
 - **Qui les utilise** : une source ajoutée par l'admin est attribuée aux profils (cases à
   cocher) ; un utilisateur peut ajouter ses propres sources depuis son espace : elles sont
   **privées** (seul son profil les utilise, l'admin les voit sans pouvoir les donner à
@@ -560,7 +589,7 @@ Page **TV en direct** de l'interface (admin), et onglet **TV en direct** de chaq
   FFmpeg ; sinon FFmpeg reconditionne le flux en HLS sans rien convertir (permis même quand la
   conversion est désactivée), et ne convertit le son ou l'image que si la conversion le permet.
 - **Replay** : vue « Replay » avec un dossier par chaîne à archive (Xtream timeshift, M3U
-  `catchup` default / append / shift / flussonic), programmes passés lus depuis l'archive.
+  `catchup` default / append / shift / flussonic, archive d'un portail Stalker), programmes passés lus depuis l'archive.
 - **Films et séries** : bibliothèques de la source (option), fiches TMDB quand le fournisseur
   donne l'id TMDB. Et, même sans bibliothèque, **recherche de secours** : un film ou un épisode
   sans source dans les addons est cherché dans la VOD des sources du profil (Réglages ›

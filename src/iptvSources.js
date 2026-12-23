@@ -1,4 +1,4 @@
-// Sources IPTV (comptes Xtream Codes, listes M3U), sur le modele de la bibliotheque d'addons
+// Sources IPTV (comptes Xtream Codes, listes M3U, portails Stalker), sur le modele de la bibliotheque d'addons
 // (addons.js) et de Polyfin (docs/iptv.md) :
 //   - config.iptv : chaque source une fois, avec owner = null (source du serveur, ajoutee par
 //     l'admin et attribuable aux profils) ou l'id d'un profil (source privee, ajoutee par
@@ -11,6 +11,7 @@ const config = require('./config');
 const store = require('./iptv/store');
 const m3u = require('./iptv/m3u');
 const xtream = require('./iptv/xtream');
+const stalker = require('./iptv/stalker');
 const fetch = require('./iptv/fetch');
 const epg = require('./iptv/epg');
 const vod = require('./iptv/vod');
@@ -19,8 +20,24 @@ function log(...args) {
   console.log(new Date().toISOString(), '[iptv]', ...args);
 }
 
-const KINDS = ['xtream', 'm3u'];
+const accounts = require('./iptv/accounts');
+
+const KINDS = ['xtream', 'm3u', 'stalker'];
+const KIND_NAMES = { xtream: 'Xtream', m3u: 'M3U', stalker: 'portail Stalker' };
 const NETWORKS = ['direct', 'proxy'];
+// Identite d'une box chez un portail Stalker (en plus de l'adresse MAC).
+const BOX_FIELDS = ['sn', 'deviceId', 'deviceId2'];
+
+/** Adresse d'une source : serveur Xtream, portail Stalker ou liste M3U. */
+const addressOf = (s) => (s.kind === 'm3u' ? s.url : s.server);
+
+/** Etat du compte pour l'interface (sans l'adresse interne du portail). */
+function accountOut(s, account) {
+  if (account && s.kind === 'xtream') return { ...account, maxConnections: Number(s.maxConnections) || account.maxConnections || 0, announced: account.maxConnections || 0 };
+  if (!account || s.kind !== 'stalker') return account || null;
+  const { endpoint, server, ...rest } = account;
+  return { ...rest, maxConnections: Number(s.maxConnections) || 1 };
+}
 
 function all() {
   return config.get().iptv;
@@ -43,6 +60,242 @@ function stateOf(id) {
   return runtime.get(id);
 }
 
+/** Compte complet, en clair, pour le modifier (admin, ou proprietaire de la source) : jamais dans une liste. */
+function accountFields(id) {
+  const s = byId(id);
+  if (!s) throw new Error('Source introuvable');
+  const pick = (x) => Object.fromEntries(['server', 'url', 'mac', ...BOX_FIELDS, 'username', 'password'].map((k) => [k, x[k] || '']));
+  return { ...pick(s), backups: Object.fromEntries((s.backups || []).map((b) => [b.id, { ...pick(b), server: b.server || s.server }])) };
+}
+
+// ---- Abonnements de secours (src/iptv/accounts.js) --------------------------------------------------
+
+const MAX_BACKUPS = 20;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const nameKey = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Nom affiche d'un abonnement (admin ou proprietaire) : adresse MAC, ou identifiant Xtream. */
+const backupLabel = (kind, b) => (kind === 'stalker' ? b.mac : b.username);
+
+function backupOf(s, bid) {
+  const b = (s.backups || []).find((x) => x.id === String(bid || ''));
+  if (!b) throw new Error('Abonnement introuvable');
+  return b;
+}
+
+/** Une ligne de l'ajout : adresse MAC (puis numero de serie, Device ID, Device ID 2), ou identifiant et mot de passe. */
+function parseBackupLine(kind, line) {
+  if (kind === 'stalker') {
+    const [mac, sn = '', deviceId = '', deviceId2 = ''] = line.split(/[\s;,|]+/).filter(Boolean);
+    return { mac, sn, deviceId, deviceId2 };
+  }
+  if (/^https?:\/\//i.test(line)) {
+    let u;
+    try {
+      u = new URL(line);
+    } catch {
+      throw new Error('Adresse du serveur invalide');
+    }
+    return { server: `${u.protocol}//${u.host}${u.pathname}`, username: u.searchParams.get('username') || '', password: u.searchParams.get('password') || '' };
+  }
+  const m = line.match(/^(\S+)\s+(\S+)$/) || line.match(/^([^:;,|]+)[:;,|](.+)$/);
+  if (!m) throw new Error('Écris l’identifiant puis le mot de passe, séparés par un espace');
+  return { username: m[1].trim(), password: m[2].trim() };
+}
+
+/** Champs verifies d'un abonnement de secours (memes regles que le compte principal). */
+function cleanBackup(s, input, { local, current } = {}) {
+  const base = s.kind === 'xtream' ? { server: current?.server || s.server } : { server: s.server };
+  const acc = cleanAccount({ ...input, kind: s.kind, name: 'secours' }, { local, current: { ...(current || {}), ...base } });
+  const out = {};
+  for (const k of accounts.IDENTITY[s.kind]) out[k] = acc[k];
+  // Meme serveur que le compte principal : suit ses changements d'adresse.
+  if (out.server === s.server) delete out.server;
+  return out;
+}
+
+const identityOf = (kind, b, server) => (kind === 'stalker' ? b.mac : `${b.server || server}|${b.username}`);
+function assertNew(s, b, bid) {
+  const mine = identityOf(s.kind, b, s.server);
+  if (identityOf(s.kind, s, s.server) === mine) throw new Error("C'est déjà l'abonnement principal");
+  if ((s.backups || []).some((x) => x.id !== bid && identityOf(s.kind, x, s.server) === mine)) throw new Error('Abonnement déjà dans la liste');
+}
+
+/** Connexion a un abonnement de secours, et chaines du compte principal qui y manquent. */
+async function checkBackup(s, b, { force = false } = {}) {
+  const { account, entries } = await download(accounts.toAccount(s, b), { force });
+  const theirs = new Map(entries.filter((e) => e.kind === 'live' && e.xid).map((e) => [`x:${e.xid}`, nameKey(e.name)]));
+  // Autre serveur : le meme numero peut designer une autre chaine, le nom doit correspondre aussi.
+  const other = !!b.server && b.server !== s.server;
+  const own = store.keysAndNames(s.id);
+  const missing = own.filter((c) => !theirs.has(c.key) || (other && theirs.get(c.key) !== nameKey(c.name))).map((c) => c.key);
+  if (own.length && missing.length > own.length * 0.9) throw new Error("Cet abonnement n'a pas les mêmes chaînes : il ne vient sûrement pas du même fournisseur");
+  return { account, missing };
+}
+
+function keepCheck(s, b, { account, missing }) {
+  b.account = account;
+  b.missing = missing.length;
+  b.checkedAt = Date.now();
+  b.error = null;
+  accounts.setMissing(s.id, b.id, missing);
+}
+
+/** Ajoute des abonnements de secours, un par ligne : verifies l'un apres l'autre. */
+async function addBackups(id, text, { local }) {
+  const s = byId(id);
+  if (!s) throw new Error('Source introuvable');
+  if (!accounts.IDENTITY[s.kind]) throw new Error('Une liste M3U ne peut pas avoir d’abonnement de secours');
+  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) throw new Error(s.kind === 'stalker' ? 'Écris au moins une adresse MAC' : 'Écris au moins un identifiant et son mot de passe');
+  const results = [];
+  let asked = false;
+  for (const [i, line] of lines.entries()) {
+    const r = { line: i + 1, ok: false };
+    results.push(r);
+    try {
+      if ((s.backups || []).length >= MAX_BACKUPS) throw new Error(`${MAX_BACKUPS} abonnements de secours au maximum`);
+      const b = { id: crypto.randomBytes(6).toString('hex'), enabled: true, ...cleanBackup(s, parseBackupLine(s.kind, line), { local }) };
+      r.label = backupLabel(s.kind, b);
+      assertNew(s, b);
+      if (asked) await wait(1500);
+      asked = true;
+      const found = await checkBackup(s, b, { force: true });
+      if (byId(id) !== s) throw new Error('Source introuvable');
+      assertNew(s, b);
+      s.backups = [...(s.backups || []), b];
+      keepCheck(s, b, found);
+      config.save();
+      Object.assign(r, { ok: true, missing: found.missing.length });
+      log(`${s.name} : abonnement de secours ajouté (${s.backups.length} au total)`);
+    } catch (e) {
+      r.error = e.message;
+    }
+  }
+  return results;
+}
+
+/** Modifie un abonnement de secours : activation, ou identite (verifiee avant d'enregistrer). */
+async function updateBackup(id, bid, input, { local }) {
+  const s = byId(id);
+  if (!s) throw new Error('Source introuvable');
+  const b = backupOf(s, bid);
+  const relay = require('./iptv/relay');
+  const accId = `${s.id}~${b.id}`;
+  if (accounts.IDENTITY[s.kind].some((k) => input[k] !== undefined)) {
+    const next = cleanBackup(s, input, { local, current: b });
+    const keys = accounts.IDENTITY[s.kind].filter((k) => k !== 'maxConnections');
+    if (keys.some((k) => (next[k] || '') !== (b[k] || ''))) {
+      assertNew(s, next, b.id);
+      relay.closeAccount(accId);
+      const found = await checkBackup(s, { ...next, id: b.id }, { force: true });
+      if (s.kind === 'stalker') stalker.forget(accounts.toAccount(s, b));
+      for (const k of keys) b[k] = next[k];
+      accounts.clear(accId);
+      keepCheck(s, b, found);
+    }
+    b.maxConnections = next.maxConnections;
+  }
+  if (typeof input.enabled === 'boolean') {
+    b.enabled = input.enabled;
+    if (!b.enabled) relay.closeAccount(accId);
+  }
+  config.save();
+}
+
+/** Verifie a nouveau un abonnement de secours, et le remet en service s'il etait de cote. */
+async function testBackup(id, bid) {
+  const s = byId(id);
+  if (!s) throw new Error('Source introuvable');
+  const b = backupOf(s, bid);
+  try {
+    keepCheck(s, b, await checkBackup(s, b, { force: true }));
+    accounts.clear(`${s.id}~${b.id}`);
+  } catch (e) {
+    b.error = e.message;
+    b.checkedAt = Date.now();
+    throw e;
+  } finally {
+    config.save();
+  }
+}
+
+function removeBackup(id, bid) {
+  const s = byId(id);
+  if (!s) throw new Error('Source introuvable');
+  const b = backupOf(s, bid);
+  s.backups = s.backups.filter((x) => x !== b);
+  config.save();
+  require('./iptv/relay').closeAccount(`${s.id}~${b.id}`);
+  if (s.kind === 'stalker') stalker.forget(accounts.toAccount(s, b));
+  accounts.forget(s.id, b.id);
+  log(`${s.name} : abonnement de secours retiré (${s.backups.length} restants)`);
+}
+
+function orderBackups(id, list) {
+  const s = byId(id);
+  if (!s) throw new Error('Source introuvable');
+  const order = [].concat(list || []).map(String);
+  const cur = s.backups || [];
+  if (order.length !== cur.length || !cur.every((b) => order.includes(b.id))) throw new Error('Ordre invalide');
+  s.backups = order.map((x) => cur.find((b) => b.id === x));
+  config.save();
+}
+
+/** Verifie tous les secours d'une source, l'un apres l'autre (en arriere-plan, apres sa liste). */
+const backupJobs = new Set();
+async function refreshBackups(s) {
+  if (backupJobs.has(s.id) || !(s.backups || []).length) return;
+  backupJobs.add(s.id);
+  try {
+    for (const b of [...s.backups]) {
+      if (b.enabled === false) continue;
+      await wait(1500);
+      const still = () => byId(s.id) === s && s.backups.includes(b);
+      if (!still()) continue;
+      try {
+        const found = await checkBackup(s, b);
+        if (still()) keepCheck(s, b, found);
+      } catch (e) {
+        b.error = e.message;
+        b.checkedAt = Date.now();
+        log(`${s.name} : abonnement de secours ${s.backups.indexOf(b) + 1} illisible (${e.message})`);
+      }
+      config.save();
+    }
+  } finally {
+    backupJobs.delete(s.id);
+  }
+}
+
+/** Abonnements d'une source pour l'interface : etat de chacun, jamais d'identifiant secret. */
+function describeBackups(s) {
+  if (!accounts.IDENTITY[s.kind]) return undefined;
+  const relay = require('./iptv/relay');
+  const usage = relay.usage();
+  const state = (id) => ({ playing: usage[id] || [], aside: accounts.asideOf(id) });
+  return {
+    total: relay.totalLimit(s),
+    main: { label: backupLabel(s.kind, s), maxConnections: relay.limitOf(s), ...state(s.id) },
+    list: (s.backups || []).map((b) => ({
+      id: b.id,
+      label: backupLabel(s.kind, b),
+      host: b.server ? fetch.redact(b.server) : undefined,
+      enabled: b.enabled !== false,
+      maxConnections: Number(b.maxConnections) || (s.kind === 'stalker' ? 1 : b.account?.maxConnections || 0),
+      // Xtream : nombre choisi (0 : automatique) et nombre annonce par le fournisseur.
+      chosen: Number(b.maxConnections) || 0,
+      announced: b.account?.maxConnections || 0,
+      status: b.account?.status || null,
+      expires: b.account?.expires || null,
+      missing: b.missing || 0,
+      checkedAt: b.checkedAt || null,
+      error: b.error || null,
+      ...state(`${s.id}~${b.id}`)
+    }))
+  };
+}
+
 /** Fiche d'une source pour l'interface : jamais d'identifiants, seulement l'hote. */
 function describe(s, viewer) {
   const st = stateOf(s.id);
@@ -50,15 +303,18 @@ function describe(s, viewer) {
   const users = c.profiles
     .map((p) => ({ p, a: (p.iptv || []).find((x) => x.lib === s.id) }))
     .filter((x) => x.a)
-    .map(({ p, a }) => ({ profileId: p.id, name: p.name, mode: a.mode, enabled: a.enabled !== false }));
+    .map(({ p, a }) => ({ profileId: p.id, name: p.name, mode: modeFor(p, s.id), enabled: a.enabled !== false }));
   const owner = s.owner ? c.profiles.find((p) => p.id === s.owner) : null;
   return {
     id: s.id,
     kind: s.kind,
     name: s.name,
-    host: fetch.redact(s.kind === 'xtream' ? s.server : s.url),
-    username: s.kind === 'xtream' ? s.username : undefined,
-    hasPassword: s.kind === 'xtream' ? !!s.password : undefined,
+    host: fetch.redact(addressOf(s)),
+    username: s.kind === 'm3u' ? undefined : s.username,
+    hasPassword: s.kind === 'm3u' ? undefined : !!s.password,
+    // Portail Stalker : MAC masquee pour un utilisateur a qui la source est seulement attribuee.
+    mac: s.kind === 'stalker' ? (!viewer || s.owner === viewer ? s.mac : stalker.maskMac(s.mac)) : undefined,
+    maxConnections: s.kind === 'stalker' ? Number(s.maxConnections) || 1 : s.kind === 'xtream' ? Number(s.maxConnections) || 0 : undefined,
     userAgent: s.userAgent || '',
     network: s.network || 'direct',
     useProviderGuide: s.useProviderGuide !== false,
@@ -73,11 +329,13 @@ function describe(s, viewer) {
     nextRefresh: s.lastRefresh ? s.lastRefresh + refreshEvery() : null,
     refreshing: !!st.running,
     error: st.error || s.lastError || null,
-    account: st.account || s.account || null,
+    account: accountOut(s, st.account || s.account),
     counts: store.counts(s.id),
     merged: s.options?.lineup === 'merged' ? require('./iptv/merge').counts(s.id) : null,
     guides: epg.describe(s),
     vod: vod.counts(s.id),
+    hasBackups: accounts.hasBackups(s),
+    backups: !viewer || s.owner === viewer ? describeBackups(s) : undefined,
     users
   };
 }
@@ -110,6 +368,20 @@ function cleanAccount(input, { local, current } = {}) {
     // Mot de passe laisse vide : on garde l'actuel.
     out.password = input.password ? String(input.password) : current?.password || '';
     if (!out.password) throw new Error('Le mot de passe est obligatoire');
+    // Lectures en meme temps : 0 = nombre annonce par le fournisseur.
+    out.maxConnections = Math.min(100, Math.max(0, Math.round(Number(input.maxConnections ?? current?.maxConnections)) || 0));
+    if (!local && fetch.isLocalAddress(out.server)) throw new Error("Seul l'administrateur peut ajouter une source du réseau local");
+  } else if (kind === 'stalker') {
+    out.server = input.server ? stalker.normalizePortal(input.server) : current?.server;
+    if (!out.server) throw new Error("L'adresse du portail est obligatoire");
+    out.mac = input.mac ? stalker.normalizeMac(input.mac) : current?.mac;
+    if (!out.mac) throw new Error("L'adresse MAC est obligatoire");
+    // Champ vide : valeur actuelle gardee ; "-" : effacee.
+    for (const k of [...BOX_FIELDS, 'username', 'password']) {
+      const v = k === 'password' ? String(input[k] ?? '') : String(input[k] ?? '').trim();
+      out[k] = v === '-' ? '' : (v || current?.[k] || '').slice(0, 200);
+    }
+    out.maxConnections = Math.min(20, Math.max(1, Math.round(Number(input.maxConnections ?? current?.maxConnections)) || 1));
     if (!local && fetch.isLocalAddress(out.server)) throw new Error("Seul l'administrateur peut ajouter une source du réseau local");
   } else {
     let url = input.url ? String(input.url).trim() : current?.url;
@@ -129,7 +401,14 @@ function cleanAccount(input, { local, current } = {}) {
 }
 
 /** Telecharge la liste d'un compte (sans rien enregistrer) : { account, entries, guides }. */
-async function download(src) {
+async function download(src, { force = false } = {}) {
+  if (src.kind === 'stalker') {
+    // force : demande par quelqu'un (un refus recent du portail n'est pas repris tel quel).
+    await stalker.login(src, { force });
+    const account = await stalker.account(src);
+    const { entries } = await stalker.liveEntries(src, account);
+    return { account, entries, guides: [] };
+  }
   if (src.kind === 'xtream') {
     const account = await xtream.login(src);
     const { entries } = await xtream.liveEntries(src, account);
@@ -164,13 +443,13 @@ function groupsPreview(entries, vodRows) {
 async function preview(input, { local }) {
   const acc = cleanAccount(input, { local });
   const src = { ...acc, id: 'preview' };
-  const data = await download(src);
+  const data = await download(src, { force: true });
   // Films et series aussi (categories a choisir), gardes pour l'ajout.
   data.vodRows = await vod.rowsOf(src, data.entries).catch(() => []);
   const token = crypto.randomBytes(12).toString('hex');
   previews.set(token, { at: Date.now(), acc, data });
   const live = data.entries.filter((e) => e.kind === 'live');
-  return { token, account: data.account, channels: live.length, ...groupsPreview(data.entries, data.vodRows) };
+  return { token, kind: src.kind, account: accountOut(src, data.account), channels: live.length, ...groupsPreview(data.entries, data.vodRows) };
 }
 
 /** Ajoute une source (apres l'apercu, ou directement). owner = id du profil pour une source privee. */
@@ -191,12 +470,12 @@ async function add(input, { local, owner = null } = {}) {
   // Source privee : tout de suite sur le profil de son proprietaire.
   if (owner) {
     const p = config.getProfile(owner);
-    if (p) install(p, s, input.mode || config.get().settings.addonMode);
+    if (p) install(p, s, input.mode || defaultMode(s));
   }
   config.save();
   apply(s, data);
   if (prev) previews.delete(input.token);
-  log(`source ajoutée : ${s.name} (${s.kind === 'xtream' ? 'Xtream' : 'M3U'}, ${fetch.redact(s.kind === 'xtream' ? s.server : s.url)})`);
+  log(`source ajoutée : ${s.name} (${KIND_NAMES[s.kind]}, ${fetch.redact(addressOf(s))})`);
   return s;
 }
 
@@ -223,6 +502,7 @@ function apply(s, data) {
   s.lastRefresh = Date.now();
   s.lastError = null;
   config.save();
+  refreshBackups(s).catch(() => {});
   log(`${s.name} : ${r.channels} chaînes dans ${r.groups} groupes (${r.added} nouvelles, ${r.removed} retirées)`);
   // Guides : association tout de suite (guides deja connus), puis guides telecharges a nouveau.
   epg.mapSource(s);
@@ -264,14 +544,16 @@ function setGuideOrder(id, ids) {
 }
 
 /** Telecharge a nouveau une source (une seule fois a la fois). Un echec garde les chaines. */
-function refresh(id) {
+function refresh(id, { force = false } = {}) {
   const s = byId(id);
   if (!s) return Promise.reject(new Error('Source introuvable'));
   const st = stateOf(s.id);
   if (st.running) return st.running;
   st.running = (async () => {
     try {
-      const data = await download(s);
+      const data = await download(s, { force });
+      // Demande par quelqu'un, et le compte repond : il n'est plus mis de cote.
+      if (force) accounts.clear(s.id);
       return apply(s, data);
     } catch (e) {
       st.error = e.message;
@@ -292,12 +574,17 @@ function refresh(id) {
 async function update(id, input, { local }) {
   const s = byId(id);
   if (!s) throw new Error('Source introuvable');
-  const accountFields = ['name', 'server', 'username', 'password', 'url', 'userAgent', 'network', 'useProviderGuide', 'epgUrls'];
+  const identity = ['server', 'username', 'password', 'url', 'mac', ...BOX_FIELDS];
+  const accountFields = [...identity, 'maxConnections', 'name', 'userAgent', 'network', 'useProviderGuide', 'epgUrls'];
   if (accountFields.some((k) => input[k] !== undefined)) {
     const acc = cleanAccount({ ...input, kind: s.kind }, { local, current: s });
-    const changed = acc.server !== s.server || acc.username !== s.username || acc.password !== s.password || acc.url !== s.url || acc.userAgent !== s.userAgent;
+    const changed = [...identity, 'userAgent'].some((k) => (acc[k] || '') !== (s[k] || ''));
     // Nouvelle adresse ou nouveau compte : verifie avant d'enregistrer.
-    if (changed) await download({ ...s, ...acc });
+    if (changed) await download({ ...s, ...acc }, { force: true });
+    if (changed && s.kind === 'stalker') {
+      require('./iptv/relay').closeSource(s.id);
+      if (identity.some((k) => (acc[k] || '') !== (s[k] || ''))) stalker.forget(s);
+    }
     Object.assign(s, acc);
   }
   const before = { lineup: s.options?.lineup || 'provider', qualityOrder: s.options?.qualityOrder || 'fhd' };
@@ -312,11 +599,11 @@ async function update(id, input, { local }) {
   // Categories de films ou de series : bibliotheques relues a la prochaine ouverture.
   if (input.options && (input.options.excludedMovies || input.options.excludedSeries)) require('./catalog').invalidate(`${vod.PREFIX}${s.id}|`);
   // Guides changes : association et telechargement.
-  if ((input.useProviderGuide !== undefined || input.epgUrls !== undefined) && !(input.server || input.url || input.username || input.password)) {
+  if ((input.useProviderGuide !== undefined || input.epgUrls !== undefined) && !identity.some((k) => input[k])) {
     epg.mapSource(s);
     refreshGuides(s.id).catch(() => {});
   }
-  if (input.server || input.url || input.username || input.password || (input.options && Object.keys(input.options).some((k) => !['live', 'movies', 'series', 'excludedMovies', 'excludedSeries', 'lineup', 'qualityOrder'].includes(k)))) refresh(s.id).catch(() => {});
+  if (identity.some((k) => input[k]) || (input.options && Object.keys(input.options).some((k) => !['live', 'movies', 'series', 'excludedMovies', 'excludedSeries', 'lineup', 'qualityOrder'].includes(k)))) refresh(s.id).catch(() => {});
   return s;
 }
 
@@ -329,6 +616,11 @@ function remove(id) {
   config.save();
   store.drop(s.id);
   vod.drop(s.id);
+  if (s.kind === 'stalker') {
+    for (const b of s.backups || []) stalker.forget(accounts.toAccount(s, b));
+    stalker.forget(s);
+    epg.dropPortal(s);
+  }
   runtime.delete(s.id);
   log(`source retirée : ${s.name}`);
 }
@@ -336,7 +628,7 @@ function remove(id) {
 /** Attribue une source a un profil (a la fin), ou change son mode s'il l'a deja. */
 function install(p, s, mode) {
   if (s.owner && s.owner !== p.id) throw new Error("Cette source est privée : elle n'est utilisable que par son propriétaire");
-  if (!config.MODES.includes(mode)) mode = config.get().settings.addonMode;
+  if (!config.MODES.includes(mode)) mode = defaultMode(s);
   p.iptv = p.iptv || [];
   const a = p.iptv.find((x) => x.lib === s.id);
   if (a) {
@@ -400,9 +692,24 @@ function liveSourcesFor(profile) {
     .map((x) => x.source.id);
 }
 
-/** Mode de lecture d'une source pour un profil. */
+/**
+ * Mode de lecture d'une source pour un profil. Avec des abonnements de secours, jamais "lu a la
+ * source" : Stremfin doit voir chaque lecture pour savoir quel abonnement est libre.
+ */
 function modeFor(profile, sourceId) {
-  return (profile?.iptv || []).find((a) => a.lib === sourceId)?.mode || config.get().settings.addonMode;
+  const s = byId(sourceId);
+  const mode = (profile?.iptv || []).find((a) => a.lib === sourceId)?.mode || defaultMode(s);
+  return mode === 'none' && accounts.hasBackups(s) ? 'direct' : mode;
+}
+
+/**
+ * Mode par defaut : celui des addons. Portail Stalker : jamais "lu a la source" sans l'avoir choisi
+ * (certains portails refusent leurs liens aux autres appareils, et Stremfin ne peut plus compter les
+ * lectures).
+ */
+function defaultMode(s) {
+  const mode = config.get().settings.addonMode;
+  return mode === 'none' && s?.kind === 'stalker' ? 'direct' : mode;
 }
 
 // Actualisation reguliere : chaque source une fois son delai passe (verifie toutes les 10 min).
@@ -436,6 +743,12 @@ module.exports = {
   update,
   remove,
   refresh,
+  accountFields,
+  addBackups,
+  updateBackup,
+  testBackup,
+  removeBackup,
+  orderBackups,
   refreshGuides,
   install,
   assignToProfiles,

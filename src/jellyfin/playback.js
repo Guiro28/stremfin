@@ -1,6 +1,7 @@
 // Lecture : sources Stremio -> MediaSources Jellyfin, flux video, sous-titres, progression.
 const crypto = require('crypto');
 const ids = require('../ids');
+const activity = require('../activity');
 const cache = require('../cache');
 const config = require('../config');
 const stremio = require('../stremio');
@@ -607,7 +608,7 @@ async function jellyfinChapters(profile, itemId) {
   return ch.map((c, i) => ({ StartPositionTicks: Math.round(c.start * 1e7), Name: chapterName(c, i), ImageDateModified: '0001-01-01T00:00:00.0000000Z' }));
 }
 
-// ---- Films et episodes IPTV : analyse ffprobe ------------------------------------------------
+// ---- Films, episodes et replay IPTV : analyse ffprobe ------------------------------------------------
 // Leurs fichiers sont souvent du MPEG-TS, du MP4 ou un MKV avec du son AC3 / MP2 : sans les vraies
 // pistes, le client web tente de les lire tels quels et echoue. ffprobe lit le flux de Stremfin
 // (memes en-tetes et meme proxy que la lecture) ; resultat garde 7 jours.
@@ -653,7 +654,7 @@ async function iptvProbe(itemUuid, src, msid, token) {
 
 /** Source IPTV avec son vrai conteneur et ses vraies pistes (opts de mediaSource). */
 async function withIptvProbe(itemUuid, src, msid, token, opts) {
-  if (!src.iptv) return { src, opts };
+  if (!src.iptv && !src.iptvKey) return { src, opts };
   const p = await iptvProbe(itemUuid, src, msid, token).catch(() => null);
   if (!p) return { src, opts };
   return { src: { ...src, container: p.container }, opts: { ...opts, streams: p.streams, duration: p.duration } };
@@ -750,6 +751,8 @@ function defaultSubtitle(streams, profile, audio) {
  * diffusee en HLS avec ce qu'elle ne lit pas converti. Rien a changer (objet vide) pour une
  * lecture directe, une app sans profil, ou quand la conversion n'est pas possible (reglage,
  * FFmpeg absent, trop de conversions en cours) : la version est alors servie telle quelle.
+ * Replay IPTV (MPEG-TS, illisible dans un navigateur) : reconditionne en HLS meme quand la
+ * conversion est desactivee, comme la TV en direct, si l'image et le son sont copies.
  */
 function conversion(itemUuid, src, token, streams, audio, ticks, msid, opts) {
   const request = opts.request;
@@ -762,11 +765,12 @@ function conversion(itemUuid, src, token, streams, audio, ticks, msid, opts) {
   if (d.directPlay || !d.transcoding) return {};
   const mode = config.get().settings.transcodeMode;
   const name = ids.get(itemUuid)?.data?.name || 'vidéo';
-  if (mode === 'off' || (mode === 'audio' && !d.copyVideo) || !hls.available()) {
+  const remux = !!src.iptvKey && d.copyVideo && d.copyAudio;
+  if ((mode === 'off' && !remux) || (mode === 'audio' && !d.copyVideo) || !hls.available({ copyOnly: remux })) {
     log(`[play] ${name} : pas lisible telle quelle par l'app (${d.reasons.join(', ')}), conversion ${mode === 'off' ? 'désactivée' : mode === 'audio' ? "limitée au son" : 'indisponible'} : servie telle quelle`);
     return {};
   }
-  const url = hls.prepare({ itemUuid, msid, token, container: src.container, runtime, decision: d, audio: chosen, video: streams.find((s) => s.Type === 'Video'), bitrate, profileId: opts.profile?.id, name });
+  const url = hls.prepare({ itemUuid, msid, token, container: src.container, runtime, decision: d, audio: chosen, video: streams.find((s) => s.Type === 'Video'), bitrate, profileId: opts.profile?.id, name, replay: !!src.iptvKey });
   return {
     SupportsDirectPlay: false,
     SupportsDirectStream: false,
@@ -1046,6 +1050,48 @@ async function resolveSource(req, itemId, mediaSourceId) {
   return src || (noSourceClip.enabled() ? { clip: true, ...noSourceClip.playClip() } : null);
 }
 
+/**
+ * Replay IPTV : ouvre l'archive avec le compte reserve (gardee tant qu'elle est lue), sinon avec un
+ * abonnement de secours libre. Portail Stalker : le lien est demande au moment de lire.
+ */
+async function openReplay(req, src, source, opts) {
+  const relay = require('../iptv/relay');
+  const accounts = require('../iptv/accounts');
+  const backed = accounts.hasBackups(source);
+  const channel = src.iptvChannel || '';
+  const range = req.headers.range ? { range: req.headers.range } : {};
+  const tried = new Set();
+  const failures = [];
+  let acc = relay.hold(source, src.iptvProfile, src.iptvKey, channel);
+  for (;;) {
+    try {
+      await relay.replace(src.iptvKey);
+      const { res } = src.url.startsWith('stalker:')
+        ? await require('../iptv/stalker').open(src.url, { ...opts, source: acc, headers: range, reuse: true })
+        : await request(accounts.urlFor(acc, src.url), opts);
+      if (backed && res.statusCode >= 400 && res.statusCode !== 416) {
+        res.destroy();
+        throw Object.assign(new Error(`le fournisseur répond ${res.statusCode}`), { status: res.statusCode });
+      }
+      for (const x of failures) accounts.blame(x.acc, channel, x.e);
+      relay.attach(src.iptvKey, res);
+      return res;
+    } catch (e) {
+      tried.add(acc.id);
+      failures.push({ acc, e });
+      const next = relay.holdNext(source, src.iptvProfile, src.iptvKey, channel, tried);
+      if (!next) throw e;
+      log(`${src.name} : échec avec l'abonnement ${accounts.labelOf(acc)} (${e.message}), essai avec ${accounts.labelOf(next)}`);
+      acc = next;
+    }
+  }
+}
+
+/** Flux lu par FFmpeg ou ffprobe du serveur (adresse locale marquee relay=1), pas par une app. */
+function isInternal(req) {
+  return req.query?.relay === '1' && /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket?.remoteAddress || '');
+}
+
 async function pipe(req, res, src) {
   // Clip "aucune source" : fichier local (requetes partielles gerees par sendFile). Avant les
   // enregistrements, qui ont aussi un fichier (sinon le clip partait en "video/mp2t").
@@ -1060,11 +1106,9 @@ async function pipe(req, res, src) {
   }
   const settings = config.get().settings;
   const mode = src.mode || settings.addonMode;
-  // Replay IPTV : la connexion du compte reste prise tant que le programme est lu.
-  if (src.iptvKey) require('../iptv/relay').touch(src.iptvKey, src.iptvProfile);
   // Lecture par FFmpeg / ffprobe du serveur (adresse locale marquee relay=1) d'une source qui refuse
   // l'IP du serveur : relayee par le proxy au lieu d'etre redirigee vers le fournisseur.
-  const internal = req.query?.relay === '1' && /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket?.remoteAddress || '');
+  const internal = isInternal(req);
   if (mode === 'none' && !src.headers && !src.relay && !(src.serverProxy && internal)) {
     const now = Date.now();
     if ((redirected.get(src.url) || 0) < now - 10 * 60e3) {
@@ -1079,13 +1123,9 @@ async function pipe(req, res, src) {
   if (!headers['user-agent']) headers['user-agent'] = req.headers['user-agent'] || 'Mozilla/5.0';
   if (!headers.accept) headers.accept = '*/*';
 
-  const { res: origin } = await request(src.url, {
-    upstream: mode === 'proxy' || src.serverProxy ? settings.upstream : undefined,
-    headers,
-    method: req.method === 'HEAD' ? 'HEAD' : 'GET',
-    timeout: 30000,
-    keepAlive: true
-  });
+  const opts = { upstream: mode === 'proxy' || src.serverProxy ? settings.upstream : undefined, headers, method: req.method === 'HEAD' ? 'HEAD' : 'GET', timeout: 30000, keepAlive: true };
+  const iptvSource = src.iptvKey && require('../iptvSources').byId(src.iptvSource);
+  const origin = iptvSource ? await openReplay(req, src, iptvSource, opts) : (await request(src.url, opts)).res;
   log(`[play] ${req.method} ${hostOf(src.url)} range=${req.headers.range || '-'} -> ${origin.statusCode}`);
 
   res.status(origin.statusCode || 502);
@@ -1096,8 +1136,15 @@ async function pipe(req, res, src) {
   if (!ct || ct.startsWith('application/octet-stream') || ct.startsWith('binary/')) {
     res.setHeader('Content-Type', src.container === 'mp4' ? 'video/mp4' : src.container === 'webm' ? 'video/webm' : 'video/x-matroska');
   }
-  origin.on('error', () => res.destroy());
-  req.on('close', () => origin.destroy());
+  let left = false;
+  origin.on('error', (e) => {
+    if (!left && !origin.replaced && iptvSource) require('../iptv/relay').replayCut(iptvSource, src.iptvKey, e.message);
+    res.destroy();
+  });
+  req.on('close', () => {
+    left = true;
+    origin.destroy();
+  });
   // Debit et volume transferes, pour le panneau "Lecture en cours" des statistiques.
   const stats = require('../stats');
   origin.on('data', (chunk) => stats.addBytes(src.uuid, req.profile?.id, chunk.length));
@@ -1204,6 +1251,13 @@ function report(profile, body, stage, req) {
   // Le clip "aucune source" ne compte pas : ni progression, ni statistiques, ni suivi.
   if (isClipReport(body)) return;
   const { entry } = unwrap(body?.ItemId);
+  const watcher = req?.viewer || activity.viewer();
+  const uuid = entry && (entry.kind === 'channel' ? require('../iptv/store').channel(entry.uuid)?.uuid || entry.uuid : entry.uuid);
+  if (entry && stage === 'stopped') activity.stop(watcher, uuid);
+  else if (entry) {
+    const at = body.PositionTicks === undefined ? NaN : Number(body.PositionTicks) / 1e4;
+    activity.touch(watcher, uuid, { report: true, paused: body.IsPaused === true, position: at, duration: runtimeOf(entry) / 1e4 });
+  }
   // Chaine en direct : rien a suivre (ni progression ni vu), la conversion s'arrete avec la lecture.
   if (entry?.kind === 'channel') {
     if (stage === 'stopped') hls.stopFor({ itemUuid: entry.uuid, profileId: profile.id });
@@ -1309,8 +1363,9 @@ function updateUserData(profile, id, body) {
   return dto.userData(entry.uuid, row, runtimeOf(entry));
 }
 
-module.exports = {
+module.exports = { isInternal, unwrap,
   mediaSource,
+  withIptvProbe,
   notifyUserData,
   sourcesFor,
   playbackInfo,

@@ -61,6 +61,8 @@ function defaultSettings() {
     transcodeHw: 'auto',
     // Conversions en meme temps, au plus ; au-dela, les videos sont servies telles quelles.
     transcodeMaxSessions: 2,
+    // Lectures en meme temps par profil (0 = illimite), sauf reglage propre au profil.
+    maxStreams: 0,
     // Debit maximal d'une image convertie (Mbit/s).
     transcodeMaxBitrate: 10,
     // Chemin de FFmpeg (vide : FFMPEG_PATH, puis ffmpeg/bin dans le dossier de Stremfin, puis le PATH).
@@ -158,6 +160,8 @@ function newProfile(name) {
     displayMissingEpisodes: false,
     // Affiche le profil sur l'ecran "Qui regarde ?" de tous les appareils.
     showOnLogin: false,
+    // Lectures en meme temps, choisies par l'admin : null = reglage par defaut, 0 = illimite.
+    maxStreams: null,
     // Profil desactive : plus aucune connexion possible.
     disabled: false,
     // Avatar : nom du fichier dans data/avatars + date de mise a jour (sert d'etiquette d'image).
@@ -379,6 +383,13 @@ function get() {
   return state;
 }
 
+/** Nombre de lectures en meme temps : 0 (illimite) a 10, ou null (reglage par defaut). */
+function cleanStreams(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(10, Math.max(0, n)) : null;
+}
+
 function updateSettings(patch) {
   const s = state.settings;
   for (const k of Object.keys(defaultSettings())) {
@@ -390,6 +401,8 @@ function updateSettings(patch) {
         mode: ['direct', 'socks', 'http'].includes(patch.upstream?.mode) ? patch.upstream.mode : 'direct',
         url: String(patch.upstream?.url || '').trim()
       };
+    } else if (k === 'maxStreams') {
+      s.maxStreams = cleanStreams(patch.maxStreams) ?? 0;
     } else if (k === 'backupHour') {
       // Minuit (0) est une heure valable.
       const n = Number(patch[k]);
@@ -482,7 +495,7 @@ function duplicateProfile(id, name, password) {
   p.passwordHash = requirePassword(password);
   // Sources IPTV : seulement celles du serveur (une source privee reste a son proprietaire).
   p.iptv = (src.iptv || []).filter((a) => !state.iptv.find((s) => s.id === a.lib)?.owner).map((a) => ({ ...a }));
-  for (const k of ['addons', 'catalogs', 'catalogOrder', 'collections', 'preferredLanguages', 'playback', 'hideWatched', 'defaultQuality', 'versionMode', 'customCss', 'onlyReleased', 'homeSections', 'latestExcludes', 'myMediaExcludes', 'hidePlayedInLatest', 'displayMissingEpisodes']) {
+  for (const k of ['addons', 'catalogs', 'catalogOrder', 'collections', 'preferredLanguages', 'playback', 'hideWatched', 'defaultQuality', 'versionMode', 'customCss', 'onlyReleased', 'homeSections', 'latestExcludes', 'myMediaExcludes', 'hidePlayedInLatest', 'displayMissingEpisodes', 'maxStreams']) {
     if (src[k] !== undefined) p[k] = JSON.parse(JSON.stringify(src[k]));
   }
   for (const a of p.addons || []) delete a.own;
@@ -504,6 +517,7 @@ function updateProfile(id, patch) {
   if (typeof patch.password === 'string' && patch.password) p.passwordHash = requirePassword(patch.password);
   if (typeof patch.showOnLogin === 'boolean') p.showOnLogin = patch.showOnLogin;
   if (typeof patch.disabled === 'boolean') p.disabled = patch.disabled;
+  if ('maxStreams' in patch) p.maxStreams = cleanStreams(patch.maxStreams);
   if (patch.homeSections === null) p.homeSections = null;
   else if (Array.isArray(patch.homeSections)) {
     p.homeSections = patch.homeSections.map(String).filter((x) => HOME_SECTIONS.includes(x)).slice(0, 10);
@@ -601,7 +615,7 @@ function normalizeManifestUrl(url) {
   return u;
 }
 
-module.exports = {
+module.exports = { cleanStreams,
   revision,
   DATA_DIR,
   load,

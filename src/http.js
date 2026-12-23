@@ -51,6 +51,10 @@ function follow(urlStr, opts, redirectsLeft, resolve, reject) {
           nextOpts.method = 'GET';
           delete nextOpts.body;
         }
+        // sameHostHeaders : identite reservee a l'hote de depart, jamais transmise a un autre.
+        if (opts.sameHostHeaders && new URL(next).hostname !== u.hostname) {
+          nextOpts.headers = Object.fromEntries(Object.entries(opts.headers || {}).filter(([k]) => !/^(cookie|authorization|referer|x-user-agent)$/i.test(k)));
+        }
         return follow(next, nextOpts, redirectsLeft - 1, resolve, reject);
       }
       // Le timeout ne sert qu'a l'etablissement : une fois la reponse recue, un lecteur

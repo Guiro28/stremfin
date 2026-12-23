@@ -21,10 +21,11 @@ function attach(server) {
     const token = u.searchParams.get('api_key') || u.searchParams.get('ApiKey') || u.searchParams.get('apiKey') || require('./auth').parseAuth({ headers: req.headers, query: {} }).token;
     const row = token && st.tokenGet.get(token);
     if (!row) return socket.destroy();
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, row.profile));
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, row.profile, row.device_id || row.token));
   });
 
-  wss.on('connection', (ws, profileId) => {
+  wss.on('connection', (ws, profileId, device) => {
+    ws.device = device;
     if (!clients.has(profileId)) clients.set(profileId, new Set());
     clients.get(profileId).add(ws);
     ws.on('close', () => clients.get(profileId)?.delete(ws));
@@ -75,4 +76,15 @@ function flush(profileId) {
   }
 }
 
-module.exports = { attach, userDataChanged };
+/** Message affiche dans l'app d'un appareil (si elle est connectee et sait l'afficher). */
+function message(profileId, device, title, text) {
+  const msg = JSON.stringify({ MessageType: 'GeneralCommand', MessageId: messageId(), Data: { Name: 'DisplayMessage', Arguments: { Header: title, Text: text, TimeoutMs: '8000' } } });
+  for (const ws of clients.get(profileId) || []) {
+    if (ws.device !== device) continue;
+    try {
+      ws.send(msg);
+    } catch {}
+  }
+}
+
+module.exports = { attach, userDataChanged, message };

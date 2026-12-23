@@ -183,6 +183,10 @@ function profileDetail(p) {
   return {
     ...profileSummary(p),
     createdAt: p.createdAt,
+    // Lectures en meme temps : choix de l'admin (null = par defaut), et limite appliquee (0 = illimite).
+    maxStreams: p.maxStreams ?? null,
+    streamLimit: require('./activity').limitOf(p),
+    streamDefault: config.get().settings.maxStreams,
     // Configuration guidee pas encore terminee (profil cree par invitation).
     setup: setup.active(p),
     collectionsCount: (p.collections || []).length,
@@ -229,7 +233,7 @@ function profileDetail(p) {
     iptv: (p.iptv || [])
       .map((a) => ({ a, s: require('./iptvSources').byId(a.lib) }))
       .filter((x) => x.s)
-      .map(({ a, s }) => ({ id: s.id, name: s.name, kind: s.kind, enabled: a.enabled !== false, mode: a.mode, private: !!s.owner, channels: require('./iptv/store').counts(s.id).shown })),
+      .map(({ a, s }) => ({ id: s.id, name: s.name, kind: s.kind, enabled: a.enabled !== false, mode: require('./iptvSources').modeFor(p, s.id), relayed: require('./iptv/accounts').hasBackups(s), private: !!s.owner, channels: require('./iptv/store').counts(s.id).shown })),
     catalogs: catalog
       .allCatalogs(p)
       .map((c, i) => ({ c, i }))
@@ -594,7 +598,7 @@ router.get('/api/invites', adminOnly, (req, res) => res.json(require('./invites'
 router.post('/api/invites', adminOnly, (req, res) => {
   const b = req.body || {};
   try {
-    const r = require('./invites').create({ template: b.template || null, days: b.days, note: b.note, offers: b.offers });
+    const r = require('./invites').create({ template: b.template || null, days: b.days, note: b.note, offers: b.offers, maxStreams: b.maxStreams });
     res.json({ ...r, invites: require('./invites').view() });
   } catch (e) {
     fail(res, e.status || 400, e.message);
@@ -1565,7 +1569,35 @@ router.delete('/api/iptv/:id', iptvAction((req, res) => {
 }));
 router.post('/api/iptv/:id/refresh', iptvAction(async (req, res) => {
   const s = iptvSourceOr404(req, res);
-  if (s) await iptv.refresh(s.id);
+  if (s) await iptv.refresh(s.id, { force: true });
+}));
+// Compte en clair (adresse, MAC, identifiants), pour la fenetre "Modifier le compte".
+router.get('/api/iptv/:id/account', (req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (s) res.set('Cache-Control', 'no-store').json(iptv.accountFields(s.id));
+});
+// Abonnements de secours : ajout (un par ligne), modification, verification, ordre, retrait.
+router.post('/api/iptv/:id/backups', iptvAction(async (req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  const results = await iptv.addBackups(s.id, req.body?.text, { local: req.role === 'admin' });
+  return { ...iptvView(req), results };
+}));
+router.put('/api/iptv/:id/backups/order', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (s) iptv.orderBackups(s.id, req.body?.ids);
+}));
+router.patch('/api/iptv/:id/backups/:bid', iptvAction(async (req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (s) await iptv.updateBackup(s.id, req.params.bid, req.body || {}, { local: req.role === 'admin' });
+}));
+router.post('/api/iptv/:id/backups/:bid/test', iptvAction(async (req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (s) await iptv.testBackup(s.id, req.params.bid);
+}));
+router.delete('/api/iptv/:id/backups/:bid', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (s) iptv.removeBackup(s.id, req.params.bid);
 }));
 // Source du serveur vers des profils : { profiles: [id], mode }.
 router.post('/api/iptv/:id/assign', adminOnly, iptvAction((req) => {
@@ -1680,7 +1712,7 @@ router.get('/api/iptv/:id/channels', (req, res) => {
 /** Hote de chaque guide d'une source (adresse masquee), pour dire d'ou viennent les programmes. */
 function guideHosts(src) {
   const epgMod = require('./iptv/epg');
-  return new Map(epgMod.guidesOf(src).map((g) => [g.id, require('./iptv/fetch').redact(g.url)]));
+  return new Map(epgMod.guidesOf(src).map((g) => [g.id, epgMod.hostOf(g)]));
 }
 /** Chaine du guide associee : { id, host, now }, ou null. */
 function guideInfo(c, hosts) {

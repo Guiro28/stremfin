@@ -1,5 +1,5 @@
 'use strict';
-// TV en direct (IPTV) : sources Xtream Codes et M3U, leurs groupes et leurs chaines, sur le modele
+// TV en direct (IPTV) : sources Xtream Codes, M3U et portails Stalker, leurs groupes et leurs chaines, sur le modele
 // de Polyfin (docs/iptv.md). Admin : page "TV en direct" (sources du serveur, attribuees aux
 // profils, et sources privees des utilisateurs). Utilisateur : onglet "TV en direct" de son compte
 // (ses propres sources, privees). esc, $, $$, api, busy, modal, toast, icon, toggle, handleBtn,
@@ -10,8 +10,44 @@ const MODE_LABELS = [
   ['proxy', 'Via le proxy externe (SOCKS ou HTTP)'],
   ['none', "Lu à la source par l'app (identifiants visibles par l'app)"]
 ];
-const modeOptions = (selected) => MODE_LABELS.map(([m, l]) => `<option value="${m}" ${m === selected ? 'selected' : ''}>${esc(t(l))}</option>`).join('');
-const kindLabel = (k) => (k === 'xtream' ? t('Compte Xtream') : t('Liste M3U'));
+// Portail Stalker : a la source, Stremfin ne voit plus les lectures (une seule par adresse MAC, en general).
+const STALKER_SOURCE = "Lu à la source par l'app (Stremfin ne contrôle plus le nombre de lectures)";
+// relayed : source avec des abonnements de secours, jamais lue a la source.
+const modeOptions = (selected, kind, relayed) => MODE_LABELS.filter(([m]) => !(relayed && m === 'none')).map(([m, l]) => [m, m === 'none' && kind === 'stalker' ? STALKER_SOURCE : l]).map(([m, l]) => `<option value="${m}" ${m === selected ? 'selected' : ''}>${esc(t(l))}</option>`).join('');
+const kindLabel = (k) => (k === 'xtream' ? t('Compte Xtream') : k === 'stalker' ? t('Portail Stalker') : t('Liste M3U'));
+
+/** Champs avances d'un portail Stalker (a : compte en clair a modifier, sinon ajout). */
+function portalFields(a, maxConnections = 1) {
+  const input = (name, label, value, attrs = '') =>
+    `<div class="field grow"><label>${t(label)}</label><input name="${name}" value="${esc(value || '')}" autocomplete="off" spellcheck="false" ${attrs} placeholder="${esc(t('Optionnel'))}"></div>`;
+  return `<p class="small muted">${t('À remplir si ton fournisseur te les a donnés, ou si tu utilises déjà cette adresse MAC dans une box ou une autre app : recopie alors les mêmes valeurs. Certains portails bloquent l’accès si elles changent.')}</p>
+    ${input('sn', 'Numéro de série', a?.sn, 'maxlength="100"')}
+    <div class="row" style="gap:12px">${input('deviceId', 'Device ID', a?.deviceId, 'maxlength="200"')}${input('deviceId2', 'Device ID 2', a?.deviceId2, 'maxlength="200"')}</div>
+    <div class="row" style="gap:12px">${input('boxUser', 'Identifiant', a?.username)}${input('boxPassword', 'Mot de passe', a?.password)}</div>
+    <div class="field"><label>${t('Lectures simultanées')}</label><input name="maxConnections" type="number" min="1" max="20" value="${maxConnections}"><span class="help">${t('Pour cet abonnement seulement ; chaque secours a son propre nombre. Presque tous les portails n’en acceptent qu’une par adresse MAC. Un enregistrement en utilise une aussi.')}</span></div>`;
+}
+/** Compte Xtream : nombre de lectures en meme temps (vide : celui annonce par le fournisseur). */
+function connectionsField(chosen, announced) {
+  return `<div class="field"><label>${t('Lectures simultanées')}</label><input name="maxConnections" type="number" min="1" max="100" value="${chosen || ''}" placeholder="${esc(announced ? t('Automatique ({n})', { n: announced }) : t('Automatique'))}"><span class="help">${t('Pour cet abonnement seulement ; chaque secours a son propre nombre. Laisse vide pour garder celui annoncé par le fournisseur. Un enregistrement en utilise une aussi.')}</span></div>`;
+}
+/** Valeurs de ces champs pour l'API. */
+function portalValues(f) {
+  const out = { maxConnections: Number(f.maxConnections.value) || 1 };
+  for (const [name, key] of [['sn', 'sn'], ['deviceId', 'deviceId'], ['deviceId2', 'deviceId2'], ['boxUser', 'username'], ['boxPassword', 'password']]) out[key] = key === 'password' ? f[name].value : f[name].value.trim();
+  return out;
+}
+/** Champs du compte qui ont change (a : compte affiche a l'ouverture). "-" : champ optionnel vide, efface. */
+function changedFields(a, values, required) {
+  const out = {};
+  for (const [k, v] of Object.entries(values)) {
+    if (k === 'maxConnections') out[k] = v;
+    else if (v !== (a[k] || '')) {
+      if (!v && required.includes(k)) throw new Error(t('L’adresse et les identifiants du compte ne peuvent pas être vides.'));
+      out[k] = v || '-';
+    }
+  }
+  return out;
+}
 
 /** Adresse de base d'une source dans l'interface : admin (#/iptv) ou utilisateur (#/me/iptv). */
 const baseHash = () => (state.role === 'admin' ? '#/iptv' : '#/me/iptv');
@@ -39,7 +75,7 @@ function sourceCard(s, admin) {
         <div class="iptv-source-name">${esc(s.name)} <span class="badge neutral">${esc(kindLabel(s.kind))}</span>
           ${s.private ? `<span class="badge accent" title="${esc(t('Ajoutée par un utilisateur : seul son profil l’utilise'))}">${esc(s.ownerName ? t('Privée · {name}', { name: s.ownerName }) : t('Privée'))}</span>` : ''}
           ${s.refreshing ? `<span class="badge warn">${esc(t('Téléchargement…'))}</span>` : ''}</div>
-        <p class="small muted">${esc(s.host)}${s.username ? ' · ' + esc(s.username) : ''}${accountLine(s) ? ' · ' + esc(accountLine(s)) : ''}</p>
+        <p class="small muted">${esc(s.host)}${s.mac ? ' · ' + esc(s.mac) : ''}${s.username ? ' · ' + esc(s.username) : ''}${accountLine(s) ? ' · ' + esc(accountLine(s)) : ''}</p>
         <p class="small muted">${t('{shown} chaîne(s) affichée(s) sur {total}', { shown: num(s.counts.shown), total: num(s.counts.channels) })}${s.counts.archive ? ' · ' + t('{n} avec replay', { n: num(s.counts.archive) }) : ''} · ${t('mise à jour {when}', { when: ago(s.lastRefresh) })}</p>
         ${err}
       </div>
@@ -62,7 +98,7 @@ async function addSourceDialog(view, lead = '') {
     okLabel: t('Continuer'),
     wide: true,
     body: `<div class="stack">
-      <div class="field"><label>${t('Type de source')}</label><select name="kind"><option value="xtream">${t('Compte Xtream Codes')}</option><option value="m3u">${t('Liste M3U')}</option></select></div>
+      <div class="field"><label>${t('Type de source')}</label><select name="kind"><option value="xtream">${t('Compte Xtream Codes')}</option><option value="m3u">${t('Liste M3U')}</option><option value="stalker">${t('Portail Stalker (adresse MAC)')}</option></select></div>
       <div class="field"><label>${t('Nom')}</label><input name="name" maxlength="80" required placeholder="${esc(t('Mon fournisseur'))}"></div>
       <div data-kind="xtream" class="stack">
         <div class="field"><label>${t('Adresse du serveur')}</label><input name="server" placeholder="http://exemple.com:8080"></div>
@@ -72,7 +108,12 @@ async function addSourceDialog(view, lead = '') {
       <div data-kind="m3u" class="stack" hidden>
         <div class="field"><label>${t('Adresse de la liste M3U')}</label><input name="url" placeholder="https://…/liste.m3u"></div>
       </div>
+      <div data-kind="stalker" class="stack" hidden>
+        <div class="field"><label>${t('Adresse du portail')}</label><input name="portal" placeholder="http://exemple.com:8080/c/"><span class="help">${t('Celle donnée par ton fournisseur, souvent terminée par /c/.')}</span></div>
+        <div class="field"><label>${t('Adresse MAC')}</label><input name="mac" autocomplete="off" placeholder="00:1A:79:12:34:56"><span class="help">${t('Celle enregistrée chez ton fournisseur. Ne l’utilise pas en même temps dans une autre box ou une autre app : elles se déconnecteraient l’une l’autre.')}</span></div>
+      </div>
       <details><summary class="small">${t('Options avancées')}</summary><div class="stack" style="margin-top:10px">
+        <div data-kind="stalker" class="stack" hidden>${portalFields()}</div>
         <div class="field"><label>${t('User agent (optionnel)')}</label><input name="userAgent" placeholder="VLC/3.0.20"><span class="help">${t('Certains fournisseurs n’acceptent que leur app ou VLC.')}</span></div>
         <div class="field"><label>${t('Requêtes du serveur vers le fournisseur')}</label><select name="network"><option value="direct">${t('Par l’IP du serveur')}</option><option value="proxy">${t('Par le proxy externe')}</option></select><span class="help">${t('Listes, guides, fiches, et flux que le serveur relaie ou convertit (client web, FFmpeg, Replay, enregistrements). Proxy externe : pour un fournisseur qui refuse l’IP du serveur. Les apps en « lu à la source » lisent toujours le flux elles-mêmes.')}</span></div>
       </div></details>
@@ -81,6 +122,7 @@ async function addSourceDialog(view, lead = '') {
       const kind = f.kind.value;
       const body = { kind, name: f.name.value.trim(), userAgent: f.userAgent.value.trim(), network: f.network.value };
       if (kind === 'xtream') Object.assign(body, { server: f.server.value.trim(), username: f.username.value.trim(), password: f.password.value });
+      else if (kind === 'stalker') Object.assign(body, { server: f.portal.value.trim(), mac: f.mac.value.trim() }, portalValues(f));
       else body.url = f.url.value.trim();
       return { body, preview: await api('POST', '/iptv/preview', body) };
     }
@@ -89,7 +131,7 @@ async function addSourceDialog(view, lead = '') {
   return importDialog(step1.body, step1.preview);
 }
 
-// Bascule des champs Xtream / M3U dans la fenetre d'ajout.
+// Bascule des champs Xtream / M3U / Stalker dans la fenetre d'ajout.
 document.addEventListener('change', (e) => {
   if (e.target.name !== 'kind' || !e.target.closest('.modal')) return;
   const form = e.target.closest('form');
@@ -120,7 +162,7 @@ async function importDialog(account, pv) {
     okLabel: t('Ajouter la source'),
     wide: true,
     body: `<div class="stack">
-      ${kindTabs('live', { live: groups.length, movie: vodGroups.movie.length, series: vodGroups.series.length }, 'data-imp-tab')}
+      ${pv.kind === 'stalker' ? '' : kindTabs('live', { live: groups.length, movie: vodGroups.movie.length, series: vodGroups.series.length }, 'data-imp-tab')}
       <div class="row" style="gap:8px"><input type="search" id="grpSearch" class="grow" placeholder="${esc(t('Rechercher un groupe…'))}" style="width:auto">
         <button type="button" class="btn sm ghost" id="grpAll">${t('Tout inclure')}</button><button type="button" class="btn sm ghost" id="grpNone">${t('Tout exclure')}</button></div>
       <div class="stack" data-pane="live">
@@ -138,7 +180,7 @@ async function importDialog(account, pv) {
         ${vodHelp}
       </div>
       <label class="check-label"><input type="checkbox" name="newEnabled" checked> ${t('Activer les nouvelles chaînes et les nouveaux groupes trouvés aux prochaines mises à jour')}</label>
-      ${state.role === 'admin' ? '' : `<div class="field"><label>${t('Lecture des chaînes')}</label><select name="mode">${modeOptions('direct')}</select></div>`}
+      ${state.role === 'admin' ? '' : `<div class="field"><label>${t('Lecture des chaînes')}</label><select name="mode">${modeOptions('direct', pv.kind)}</select></div>`}
     </div>`,
     onOk: (f) => {
       const off = (kind) => $$(`.iptv-group-pick input[data-kind="${kind}"]`, f).filter((b) => !b.checked).map((b) => b.value);
@@ -176,7 +218,7 @@ async function assignDialog(s, view) {
     okLabel: t('Attribuer'),
     body: `<div class="stack">
       <div class="iptv-group-list">${profiles.map((p) => `<label class="check-label"><input type="checkbox" value="${p.id}" ${s.users.some((u) => u.profileId === p.id) ? 'checked disabled' : ''}> ${esc(p.name)}</label>`).join('')}</div>
-      <div class="field"><label>${t('Lecture des chaînes')}</label><select name="mode">${modeOptions(view.defaultMode === 'proxy' && view.external ? 'proxy' : 'direct')}</select>
+      <div class="field"><label>${t('Lecture des chaînes')}</label><select name="mode">${modeOptions(view.defaultMode === 'proxy' && view.external ? 'proxy' : 'direct', s.kind, s.hasBackups)}</select>
         ${view.external ? '' : `<span class="help">${t('Proxy externe : à configurer dans Réglages → Lecture et réseau.')}</span>`}</div>
     </div>`,
     onOk: (f) => {
@@ -210,7 +252,7 @@ async function renderSources(main, view = null) {
   const rerender = (next) => next && renderSources(main, next.sources ? next : null);
   const server = view.sources.filter((s) => !s.private);
   const priv = view.sources.filter((s) => s.private);
-  main.innerHTML = `${head(t('TV en direct'), t('Comptes Xtream Codes et listes M3U : leurs chaînes deviennent la TV en direct des apps Jellyfin, leurs films et séries des bibliothèques.'), `<button class="btn primary" id="iptvAdd">${icon('plus')}${t('Ajouter une source')}</button>`)}
+  main.innerHTML = `${head(t('TV en direct'), t('Comptes Xtream Codes, listes M3U et portails Stalker : leurs chaînes deviennent la TV en direct des apps, et les films et séries des comptes Xtream et des listes M3U, des bibliothèques.'), `<button class="btn primary" id="iptvAdd">${icon('plus')}${t('Ajouter une source')}</button>`)}
     <div class="card"><div class="setting" style="border:0;padding:0"><div class="text"><b>${t('Mise à jour des listes et des guides')}</b><span>${t('Toutes les combien d’heures les listes, les guides et la VOD sont téléchargés à nouveau (1 à 168).')}</span></div>
       <div class="control"><div class="row"><input id="iptvHours" type="number" min="1" max="168" step="1" value="${view.refreshHours}" style="width:90px"><span class="muted">h</span></div></div></div></div>
     <div class="stack" id="iptvList">
@@ -249,7 +291,7 @@ async function sourcePage(main, id, section = 'summary', back = '') {
   }
   const base = `${baseHash()}/${s.id}`;
   main.innerHTML = `<div class="row" style="margin-bottom:14px"><a class="btn ghost sm" href="${back || baseHash()}">${t('← TV en direct')}</a></div>
-    ${head(`${esc(s.name)} <span class="badge neutral">${esc(kindLabel(s.kind))}</span>`, `${esc(s.host)}${s.username ? ' · ' + esc(s.username) : ''}`, `<button class="btn" id="srcRefresh">${icon('refresh')}${t('Télécharger à nouveau')}</button><button class="btn" id="srcEdit">${t('Modifier le compte')}</button>`)}
+    ${head(`${esc(s.name)} <span class="badge neutral">${esc(kindLabel(s.kind))}</span>`, `${esc(s.host)}${s.mac ? ' · ' + esc(s.mac) : ''}${s.username ? ' · ' + esc(s.username) : ''}`, `<button class="btn" id="srcRefresh">${icon('refresh')}${t('Télécharger à nouveau')}</button><button class="btn" id="srcEdit">${t('Modifier le compte')}</button>`)}
     <nav class="tabs">${SECTIONS.map(([k, l]) => `<a class="tab ${k === section ? 'active' : ''}" href="${base}/${k}">${esc(t(l))}</a>`).join('')}</nav>
     <div id="srcBody"></div>`;
   $('#srcRefresh').onclick = async (e) => (await busy(e.currentTarget, () => api('POST', `/iptv/${s.id}/refresh`), t('Liste téléchargée'))) && render();
@@ -262,28 +304,157 @@ async function sourcePage(main, id, section = 'summary', back = '') {
 }
 
 async function editAccount(s) {
+  const a = await busy(null, () => api('GET', `/iptv/${s.id}/account`));
+  if (!a) return null;
   return modal({
     title: t('Modifier le compte'),
     okLabel: t('Enregistrer'),
     body: `<div class="stack">
       <div class="field"><label>${t('Nom')}</label><input name="name" maxlength="80" value="${esc(s.name)}" required></div>
       ${s.kind === 'xtream'
-        ? `<div class="field"><label>${t('Adresse du serveur')}</label><input name="server" placeholder="${esc(s.host)}"><span class="help">${t('Laisse vide pour garder l’adresse actuelle ({host}).', { host: esc(s.host) })}</span></div>
-          <div class="row" style="gap:12px"><div class="field grow"><label>${t('Identifiant')}</label><input name="username" value="${esc(s.username || '')}" autocomplete="off"></div>
-          <div class="field grow"><label>${t('Mot de passe')}</label><input name="password" type="password" autocomplete="new-password" placeholder="${esc(t('Inchangé'))}"></div></div>`
-        : `<div class="field"><label>${t('Adresse de la liste M3U')}</label><input name="url" placeholder="${esc(s.host)}"><span class="help">${t('Laisse vide pour garder l’adresse actuelle ({host}).', { host: esc(s.host) })}</span></div>`}
+        ? `<div class="field"><label>${t('Adresse du serveur')}</label><input name="server" value="${esc(a.server)}" autocomplete="off" spellcheck="false"></div>
+          <div class="row" style="gap:12px"><div class="field grow"><label>${t('Identifiant')}</label><input name="username" value="${esc(a.username)}" autocomplete="off" spellcheck="false"></div>
+          <div class="field grow"><label>${t('Mot de passe')}</label><input name="password" value="${esc(a.password)}" autocomplete="off" spellcheck="false"></div></div>
+          ${connectionsField(s.maxConnections, s.account?.announced)}`
+        : s.kind === 'stalker'
+        ? `<div class="field"><label>${t('Adresse du portail')}</label><input name="portal" value="${esc(a.server)}" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label>${t('Adresse MAC')}</label><input name="mac" value="${esc(a.mac)}" autocomplete="off" spellcheck="false"></div>
+          ${portalFields(a, s.maxConnections)}`
+        : `<div class="field"><label>${t('Adresse de la liste M3U')}</label><input name="url" value="${esc(a.url)}" autocomplete="off" spellcheck="false"></div>`}
       <div class="field"><label>${t('User agent (optionnel)')}</label><input name="userAgent" value="${esc(s.userAgent || '')}"></div>
       <div class="field"><label>${t('Requêtes du serveur vers le fournisseur')}</label><select name="network"><option value="direct" ${s.network !== 'proxy' ? 'selected' : ''}>${t('Par l’IP du serveur')}</option><option value="proxy" ${s.network === 'proxy' ? 'selected' : ''}>${t('Par le proxy externe')}</option></select><span class="help">${t('Listes, guides, fiches, et flux que le serveur relaie ou convertit (client web, FFmpeg, Replay, enregistrements). Proxy externe : pour un fournisseur qui refuse l’IP du serveur. Les apps en « lu à la source » lisent toujours le flux elles-mêmes.')}</span></div>
     </div>`,
     onOk: (f) => {
       const b = { name: f.name.value.trim(), userAgent: f.userAgent.value.trim(), network: f.network.value };
-      if (s.kind === 'xtream') {
-        if (f.server.value.trim()) b.server = f.server.value.trim();
-        b.username = f.username.value.trim();
-        if (f.password.value) b.password = f.password.value;
-      } else if (f.url.value.trim()) b.url = f.url.value.trim();
+      if (s.kind === 'xtream') Object.assign(b, changedFields(a, { server: f.server.value.trim(), username: f.username.value.trim(), password: f.password.value, maxConnections: Number(f.maxConnections.value) || 0 }, ['server', 'username', 'password']));
+      else if (s.kind === 'stalker') Object.assign(b, changedFields(a, { server: f.portal.value.trim(), mac: f.mac.value.trim(), ...portalValues(f) }, ['server', 'mac']));
+      else Object.assign(b, changedFields(a, { url: f.url.value.trim() }, ['url']));
       return api('PATCH', `/iptv/${s.id}`, b);
     }
+  });
+}
+
+// ---- Abonnements de secours (portail Stalker, Xtream) -------------------------------------------------
+
+/** Etat d'un abonnement : badge et detail. */
+function backupState(b) {
+  if (b.enabled === false) return `<span class="badge neutral">${t('Désactivé')}</span>`;
+  if (b.playing.length) return `<span class="badge accent">${t('En lecture')}</span>`;
+  if (b.aside) return `<span class="badge warn">${t('Mis de côté')}</span>`;
+  if (b.error) return `<span class="badge bad">${t('Refusé ou injoignable')}</span>`;
+  return `<span class="badge ok">${t('Libre')}</span>`;
+}
+
+function backupItem(b, { main = false, only = false, index = 0, stalker = false } = {}) {
+  const meta = [];
+  if (b.playing.length) meta.push(esc(b.playing.join(', ')));
+  if (b.aside && b.enabled !== false) meta.push(esc(t('{why}, réessayé vers {time}', { why: t(b.aside.why), time: new Date(b.aside.until).toLocaleTimeString(UI.locale, { hour: '2-digit', minute: '2-digit' }) })));
+  if (b.error) meta.push(esc(t(b.error)));
+  if (b.expires) meta.push(esc(t('expire le {date}', { date: dateOnly(b.expires) })));
+  if (b.maxConnections) meta.push(esc(t('{n} lecture(s) simultanée(s)', { n: b.maxConnections })));
+  if (b.missing) meta.push(esc(t('{n} chaîne(s) absente(s)', { n: num(b.missing) })));
+  if (b.host) meta.push(esc(b.host));
+  return `<div class="item ${b.enabled === false ? 'off' : ''}" ${main ? '' : `data-key="${esc(b.id)}"`}>
+    ${main ? '' : handleBtn(only)}
+    <div class="logo">${icon('tv')}</div>
+    <div class="body"><div class="title">${esc(b.label || '')} <span class="badge neutral">${main ? t('Principal') : t('Secours {n}', { n: index + 1 })}</span> ${backupState(b)}</div>
+      ${meta.length ? `<div class="meta"><span class="small muted">${meta.join(' · ')}</span></div>` : ''}</div>
+    ${main ? '' : `<div class="actions">
+      <button class="btn sm ghost" data-bk-test="${esc(b.id)}">${t('Vérifier')}</button>
+      <button class="btn sm ghost" data-bk-edit="${esc(b.id)}">${t('Modifier')}</button>
+      ${toggle(`data-bk-enable="${esc(b.id)}" aria-label="${esc(t('Activer'))}"`, b.enabled)}
+      <button class="btn ghost icon-only" data-bk-del="${esc(b.id)}" title="${esc(t('Retirer'))}">${icon('trash')}</button></div>`}</div>`;
+}
+
+function backupsCard(s) {
+  if (!s.backups) return '';
+  const { main, list } = s.backups;
+  return `<div class="card" id="bkCard">
+    <div class="card-head"><div><h2>${t('Abonnements de secours')}</h2>
+      <p>${t('Pour regarder à plusieurs, ou continuer si l’abonnement principal ne répond plus. À chaque lecture, Stremfin prend le premier abonnement libre, dans cet ordre. Si l’un est refusé ou coupe souvent, il passe au suivant sans arrêter la chaîne.')}</p></div>
+      <div class="row"><button class="btn sm ${list.length ? '' : 'primary'}" id="bkAdd">${icon('plus')}${t('Ajouter')}</button></div></div>
+    ${list.length ? `<div class="list">${backupItem(main, { main: true })}</div>
+      <div class="list" id="bkList" style="margin-top:8px">${list.map((b, i) => backupItem(b, { index: i, only: list.length < 2 })).join('')}</div>
+      ${s.backups.total ? `<p style="margin-top:10px">${t('En tout : {n} chaînes différentes en même temps. Plusieurs personnes sur la même chaîne ne comptent que pour une.', { n: `<b>${num(s.backups.total)}</b>` })}</p>` : ''}
+      <p class="small muted" style="margin-top:10px">${t('« Lu à la source » n’est pas disponible avec des abonnements de secours : Stremfin doit relayer les chaînes pour savoir quel abonnement est libre.')}${s.kind === 'xtream' ? ' ' + t('Les films et séries passent toujours par l’abonnement principal.') : ''}</p>` : ''}
+  </div>`;
+}
+
+/** Ajout : un abonnement par ligne. Les lignes refusees restent dans le champ, avec leur raison. */
+async function addBackupsDialog(s) {
+  const st = s.kind === 'stalker';
+  let added = 0;
+  await modal({
+    title: t('Ajouter des abonnements de secours'),
+    okLabel: t('Vérifier et ajouter'),
+    body: `<div class="stack">
+      <div class="field"><label>${st ? t('Adresses MAC, une par ligne') : t('Identifiant et mot de passe, un abonnement par ligne')}</label>
+        <textarea name="text" rows="6" spellcheck="false" autocomplete="off" style="font-family:ui-monospace,monospace" placeholder="${st ? '00:1A:79:12:34:56&#10;00:1A:79:65:43:21' : `${esc(t('identifiant1 motdepasse1'))}&#10;${esc(t('identifiant2 motdepasse2'))}`}"></textarea>
+        <span class="help">${st ? t('Même portail que l’abonnement principal. Si une adresse a besoin d’un numéro de série ou d’un Device ID, écris-les à la suite sur sa ligne, séparés par un espace.') : t('Même fournisseur que l’abonnement principal. Tu peux aussi coller l’adresse complète (http://…/get.php?username=…).')} ${t('Chaque abonnement est vérifié, compte quelques secondes chacun.')}</span></div>
+      <div id="bkResults" class="stack"></div></div>`,
+    onOk: async (f) => {
+      const lines = f.text.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const r = await api('POST', `/iptv/${s.id}/backups`, { text: f.text.value });
+      const bad = r.results.filter((x) => !x.ok);
+      added += r.results.length - bad.length;
+      if (!bad.length) {
+        toast(t('{n} abonnement(s) ajouté(s)', { n: added }));
+        return true;
+      }
+      f.text.value = bad.map((x) => lines[x.line - 1]).join('\n');
+      $('#bkResults', f).innerHTML = `${added ? `<p class="small">${icon('check')} ${esc(t('{n} abonnement(s) ajouté(s)', { n: added }))}</p>` : ''}${bad.map((x, i) => `<p class="small" style="color:var(--bad)">${icon('alert')} ${esc(t('Ligne {n}', { n: i + 1 }))}${x.label ? ` (${esc(x.label)})` : ''} : ${esc(t(x.error))}</p>`).join('')}`;
+      return false;
+    }
+  });
+  return added > 0;
+}
+
+async function editBackup(s, b) {
+  const st = s.kind === 'stalker';
+  const a = (await busy(null, () => api('GET', `/iptv/${s.id}/account`)))?.backups[b.id];
+  if (!a) return null;
+  return modal({
+    title: t('Modifier « {name} »', { name: b.label }),
+    okLabel: t('Enregistrer'),
+    body: `<div class="stack">${st
+      ? `<div class="field"><label>${t('Adresse MAC')}</label><input name="mac" value="${esc(a.mac)}" autocomplete="off" spellcheck="false"></div>${portalFields(a, b.maxConnections)}`
+      : `<div class="field"><label>${t('Adresse du serveur')}</label><input name="server" value="${esc(a.server)}" autocomplete="off" spellcheck="false"></div>
+          <div class="row" style="gap:12px"><div class="field grow"><label>${t('Identifiant')}</label><input name="username" value="${esc(a.username)}" autocomplete="off" spellcheck="false"></div>
+          <div class="field grow"><label>${t('Mot de passe')}</label><input name="password" value="${esc(a.password)}" autocomplete="off" spellcheck="false"></div></div>
+          ${connectionsField(b.chosen, b.announced)}`}</div>`,
+    onOk: (f) => {
+      const v = st
+        ? changedFields(a, { mac: f.mac.value.trim(), ...portalValues(f) }, ['mac'])
+        : changedFields(a, { server: f.server.value.trim(), username: f.username.value.trim(), password: f.password.value, maxConnections: Number(f.maxConnections.value) || 0 }, ['server', 'username', 'password']);
+      return api('PATCH', `/iptv/${s.id}/backups/${b.id}`, v);
+    }
+  });
+}
+
+function bindBackups(el, s) {
+  const card = $('#bkCard', el);
+  if (!card) return;
+  const url = `/iptv/${s.id}/backups`;
+  $('#bkAdd', card).onclick = async () => (await addBackupsDialog(s)) && render();
+  const list = $('#bkList', card);
+  if (!list) return;
+  sortable(list, async (ids) => (await busy(null, () => api('PUT', `${url}/order`, { ids }), t('Ordre enregistré'))) && render());
+  list.addEventListener('change', async (e) => {
+    const id = e.target.dataset.bkEnable;
+    if (!id) return;
+    await busy(null, () => api('PATCH', `${url}/${id}`, { enabled: e.target.checked }), t('Enregistré'));
+    render();
+  });
+  list.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-bk-test],[data-bk-edit],[data-bk-del]');
+    if (!b) return;
+    const id = b.dataset.bkTest || b.dataset.bkEdit || b.dataset.bkDel;
+    const x = s.backups.list.find((y) => y.id === id);
+    if (b.dataset.bkTest) {
+      await busy(b, () => api('POST', `${url}/${id}/test`), t('L’abonnement fonctionne'));
+      render();
+    } else if (b.dataset.bkEdit) (await editBackup(s, x)) && render();
+    else if (await confirmDialog(t('Retirer « {name} » ?', { name: x.label }), t('Une lecture en cours sur cet abonnement s’arrête.'), t('Retirer'), true)) (await busy(b, () => api('DELETE', `${url}/${id}`), t('Abonnement retiré'))) && render();
   });
 }
 
@@ -304,14 +475,15 @@ function summarySection(el, s, view) {
           <p class="small muted">${esc(t('Formats : {f}', { f: (a.formats || []).join(', ') || '—' }))}</p>`
         : `<p class="muted">${t('Liste M3U : pas de compte à afficher.')}</p>`}</div>
     </div>
+    ${backupsCard(s)}
     ${lineupCard(s)}
     <div class="card"><h2>${t('Options')}</h2>
       <div class="setting"><div class="text"><b>${t('Chaînes en direct')}</b><span>${t('Les chaînes de la source dans « TV en direct ».')}</span></div>
         <div class="control">${toggle('data-opt="live"', s.options.live !== false)}</div></div>
-      <div class="setting"><div class="text"><b>${t('Bibliothèque de films')}</b><span>${esc(t('{n} film(s) chez le fournisseur.', { n: num(s.vod?.movies || 0) }))}</span></div>
+      ${s.kind === 'stalker' ? '' : `<div class="setting"><div class="text"><b>${t('Bibliothèque de films')}</b><span>${esc(t('{n} film(s) chez le fournisseur.', { n: num(s.vod?.movies || 0) }))}</span></div>
         <div class="control">${toggle('data-opt="movies"', !!s.options.movies)}</div></div>
       <div class="setting"><div class="text"><b>${t('Bibliothèque de séries')}</b><span>${esc(t('{n} série(s) chez le fournisseur.', { n: num(s.vod?.series || 0) }))}</span></div>
-        <div class="control">${toggle('data-opt="series"', !!s.options.series)}</div></div>
+        <div class="control">${toggle('data-opt="series"', !!s.options.series)}</div></div>`}
       <div class="setting"><div class="text"><b>${t('Nouvelles chaînes activées')}</b><span>${t('Les chaînes et groupes trouvés aux prochaines mises à jour arrivent activés. Sinon, ils arrivent masqués.')}</span></div>
         <div class="control">${toggle('id="optNew"', s.options.newEnabled !== false)}</div></div>
     </div>
@@ -321,6 +493,7 @@ function summarySection(el, s, view) {
     (b) =>
       (b.onchange = async (e) => (await busy(null, () => api('PATCH', `/iptv/${s.id}`, { options: { [b.dataset.opt]: e.target.checked } }), t('Enregistré'))) || (e.target.checked = !e.target.checked))
   );
+  bindBackups(el, s);
   bindLineup(el, s);
   $('#optNew').onchange = async (e) => (await busy(null, () => api('PATCH', `/iptv/${s.id}`, { options: { newEnabled: e.target.checked } }), t('Enregistré'))) || (e.target.checked = !e.target.checked);
   if ($('#srcAssign')) $('#srcAssign').onclick = async () => (await assignDialog(s, view)) && render();
@@ -333,7 +506,7 @@ async function guidesSection(el, s) {
   el.innerHTML = `<div class="card">
     <div class="card-head"><div><h2>${t('Guides des programmes')}</h2><p>${t('Par ordre de priorité (glisse pour réordonner) : chaque chaîne prend ses programmes dans le premier guide qui la connaît et en a pour elle ; les guides suivants servent de secours. Association par identifiant (tvg-id), sinon par nom.')}</p></div>
       <div class="row"><button class="btn sm" id="guideRefresh">${icon('refresh')}${t('Télécharger les guides')}</button></div></div>
-    <div class="setting"><div class="text"><b>${s.kind === 'xtream' ? t('Guide du fournisseur') : t('Guides annoncés par la liste (url-tvg)')}</b><span>${t('Le guide que le fournisseur publie pour ce compte ou cette liste.')}</span></div>
+    <div class="setting"><div class="text"><b>${s.kind !== 'm3u' ? t('Guide du fournisseur') : t('Guides annoncés par la liste (url-tvg)')}</b><span>${t('Le guide que le fournisseur publie pour ce compte ou cette liste.')}</span></div>
       <div class="control">${toggle('id="guideProvider"', g.useProviderGuide)}</div></div>
     ${g.guides.length ? `<div class="list" id="guideList" style="margin-top:12px">${g.guides.map((x, i) => `<div class="item" data-key="${esc(x.id)}">
       ${handleBtn(g.guides.length < 2)}
@@ -405,7 +578,7 @@ function stateFilter(list) {
 async function groupsSection(el, s) {
   const kind = new URLSearchParams(location.hash.split('?')[1] || '').get('kind') || 'live';
   const [{ groups }, vodGroups] = await Promise.all([api('GET', `/iptv/${s.id}/groups`), api('GET', `/iptv/${s.id}/vodgroups`)]);
-  const tabs = kindTabs(kind, { live: groups.length, movie: vodGroups.movie.length, series: vodGroups.series.length }, 'data-grp-tab');
+  const tabs = s.kind === 'stalker' ? '' : kindTabs(kind, { live: groups.length, movie: vodGroups.movie.length, series: vodGroups.series.length }, 'data-grp-tab');
   const go = (k) => (location.hash = `${baseHash()}/${s.id}/groups${k === 'live' ? '' : `?kind=${k}`}`);
   if (kind !== 'live') {
     vodGroupsSection(el, s, kind, vodGroups[kind] || [], tabs);
@@ -1259,12 +1432,12 @@ async function profileTab(el, p, sub = []) {
       <div class="body"><div class="title">${esc(a.name)} <span class="badge neutral">${esc(kindLabel(a.kind))}</span>${a.private ? ` <span class="badge accent">${t('Privée')}</span>` : ''}</div>
         <div class="meta"><span class="small muted">${t('{n} chaîne(s)', { n: num(a.channels) })}</span></div></div>
       <div class="actions">
-        <select data-mode="${esc(a.id)}" style="width:auto" title="${esc(t('Lecture des chaînes'))}">${modeOptions(a.mode)}</select>
+        <select data-mode="${esc(a.id)}" style="width:auto;max-width:100%" title="${esc(t('Lecture des chaînes'))}">${modeOptions(a.mode, a.kind, a.relayed)}</select>
         ${a.private && p.self ? `<a class="btn sm ghost" href="#/me/iptv/${a.id}">${t('Gérer')}</a>` : ''}
         ${toggle(`data-enable="${esc(a.id)}" aria-label="${esc(t('Activer'))}"`, a.enabled)}
         <button class="btn ghost icon-only" data-remove="${esc(a.id)}" title="${esc(a.private ? t('Supprimer la source') : t('Retirer du profil'))}">${icon('trash')}</button>
       </div></div>`).join('')}</div>`
-      : `<div class="empty">${icon('tv')}<p>${p.self ? t('Aucune source. Ajoute ton compte Xtream ou ta liste M3U.') : t('Aucune source sur ce profil. Attribue-en une depuis la page TV en direct.')}</p></div>`}
+      : `<div class="empty">${icon('tv')}<p>${p.self ? t('Aucune source. Ajoute ton compte Xtream, ta liste M3U ou ton portail Stalker.') : t('Aucune source sur ce profil. Attribue-en une depuis la page TV en direct.')}</p></div>`}
   </div>`;
   const again = () => profileTab(el, p, []);
   if ($('#iptvAddMine')) $('#iptvAddMine').onclick = async () => {

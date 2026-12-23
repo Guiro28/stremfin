@@ -20,8 +20,8 @@
 @media (max-width: 760px) {
   .iptv-source-top { flex-wrap: wrap; }
   .iptv-source-actions { width: 100%; justify-content: flex-start; }
-  #chList .item, #iptvProfileList .item { flex-wrap: wrap; }
-  #chList .item .actions, #iptvProfileList .item .actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+  #chList .item, #iptvProfileList .item, #bkList .item { flex-wrap: wrap; }
+  #chList .item .actions, #iptvProfileList .item .actions, #bkList .item .actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
 }
 /* Champs d'un autre type de source (Xtream / M3U) : caches meme dans une pile en grille. */
 .modal [hidden] { display: none !important; }

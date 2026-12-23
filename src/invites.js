@@ -39,6 +39,7 @@ function view() {
       expiresAt: i.expiresAt,
       usedAt: i.usedAt || null,
       state: stateOf(i, now),
+      maxStreams: i.maxStreams ?? null,
       template: i.template ? config.getProfile(i.template)?.name || null : null,
       profile: i.profileId ? config.getProfile(i.profileId)?.name || null : null
     }))
@@ -46,12 +47,12 @@ function view() {
 }
 
 /** Nouveau lien : renvoie le jeton (a mettre dans l'adresse, affiche une seule fois). */
-function create({ template = null, days = 7, note = '', offers = null } = {}) {
+function create({ template = null, days = 7, note = '', offers = null, maxStreams = null } = {}) {
   if (template && !config.getProfile(template)) throw Object.assign(new Error('Profil modèle introuvable'), { status: 400 });
   const d = DURATIONS.includes(Number(days)) ? Number(days) : 7;
   const token = crypto.randomBytes(24).toString('base64url');
   const now = Date.now();
-  const inv = { id: crypto.randomBytes(6).toString('hex'), hash: sha256(token), createdAt: now, expiresAt: now + d * DAY, template: template || null, note: String(note || '').trim().slice(0, 60), offers: require('./setup').cleanOffers(offers), usedAt: null, profileId: null };
+  const inv = { id: crypto.randomBytes(6).toString('hex'), hash: sha256(token), createdAt: now, expiresAt: now + d * DAY, template: template || null, note: String(note || '').trim().slice(0, 60), offers: require('./setup').cleanOffers(offers), maxStreams: config.cleanStreams(maxStreams), usedAt: null, profileId: null };
   save([...list(), inv]);
   return { id: inv.id, token };
 }
@@ -86,6 +87,8 @@ function use(token, name, password) {
   if (!inv) throw Object.assign(new Error('Ce lien d’invitation n’est plus valable'), { status: 410 });
   const tpl = inv.template && config.getProfile(inv.template);
   const p = tpl ? config.duplicateProfile(tpl.id, name, password) : config.addProfile(name, password);
+  // Lectures en meme temps choisies dans l'invitation ; sinon celles du modele, ou par defaut.
+  if (inv.maxStreams != null) config.updateProfile(p.id, { maxStreams: inv.maxStreams });
   inv.usedAt = Date.now();
   inv.profileId = p.id;
   save(list());

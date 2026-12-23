@@ -5,6 +5,7 @@
 //   append    adresse du flux + catchup-source rempli
 //   shift     adresse du flux + ?utc={debut}&lutc={maintenant}
 //   flussonic archive-{debut}-{duree}.ts a cote de la liste du flux
+//   stalker   adresse interne, le portail donne le vrai lien a la lecture (voir stalker.js)
 // Variables de catchup-source ({nom} ou ${nom}) : utc/start, utcend/end, lutc/now/timestamp,
 // duration[:unite], offset[:unite], Y m d H M S, et {utc:Y-m-d H:M:S} (format libre).
 const xtream = require('./xtream');
@@ -15,7 +16,7 @@ const MAX_DAYS = 7; // fenetre du guide (programmes passes gardes)
 function daysOf(ch) {
   const c = ch?.catchup;
   if (!c || !c.mode) return 0;
-  if (!['xc', 'default', 'append', 'shift', 'flussonic', 'flussonic-hls', 'flussonic-ts', 'fs'].includes(c.mode)) return 0;
+  if (!['xc', 'default', 'append', 'shift', 'flussonic', 'flussonic-hls', 'flussonic-ts', 'fs', 'stalker'].includes(c.mode)) return 0;
   if ((c.mode === 'default' || c.mode === 'append') && !c.source) return 0;
   return Math.min(MAX_DAYS, Math.max(1, Number(c.days) || Number(ch.archive_days) || 1));
 }
@@ -80,6 +81,8 @@ function urlFor(src, ch, start, stop) {
   const tz = src.kind === 'xtream' ? src.account?.timezone || 'UTC' : 'UTC';
   const minutes = Math.ceil((stop - start) / 60e3);
   switch (c.mode) {
+    case 'stalker':
+      return `stalker://archive/${encodeURIComponent(String(ch.key).replace(/^x:/, ''))}?s=${start}&e=${stop}`;
     case 'xc': {
       const id = String(ch.key).startsWith('x:') ? ch.key.slice(2) : xtreamParts(ch.url)?.id;
       if (src.kind === 'xtream' && id) return xtream.timeshiftUrl(src, id, start, minutes, tz);
