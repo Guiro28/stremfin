@@ -1252,6 +1252,8 @@ function report(profile, body, stage, req) {
     position,
     ticks,
     paused: body.IsPaused === true,
+    // Famille de l'app : le nom qu'elle donne ne suffit pas (l'app Emby de la TV s'appelle "AndroidTv").
+    app: req?.app === 'Plex' ? 'Plex' : require('./clientContext').isEmbyClient() ? 'Emby' : 'Jellyfin',
     client: tok.client || req?.authInfo?.client,
     device: tok.device || req?.authInfo?.device,
     deviceId: tok.device_id || req?.authInfo?.deviceid,

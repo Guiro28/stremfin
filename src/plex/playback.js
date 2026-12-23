@@ -572,7 +572,7 @@ function timeline(req, uuid, q) {
   const sess = sessions.values().find((s) => s.uuid === uuid && s.profileId === p.id);
   const body = { ItemId: uuid, PositionTicks: Number(q.time) * TICKS_PER_MS, IsPaused: state === 'paused', MediaSourceId: sess?.msid };
   if (!Number.isFinite(body.PositionTicks)) delete body.PositionTicks;
-  const fakeReq = { tok: { client: req.plex.product || 'Plex', device: req.plex.deviceName || req.plex.device || 'Plex', device_id: req.plex.clientId }, authInfo: {} };
+  const fakeReq = { app: 'Plex', tok: { client: req.plex.product || 'Plex', device: req.plex.deviceName || req.plex.device || 'Plex', device_id: req.plex.clientId }, authInfo: {} };
   let stage;
   if (state === 'stopped') {
     if (!playing.get(key)) return;

@@ -11,6 +11,8 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   vus et les favoris du profil, sans les titres déjà vus.
 
 ### Modifications
+- **Statistiques, lectures en cours** : l'app utilisée (Plex, Emby ou Jellyfin) et l'appareil sont
+  affichés sous le nom du profil, et la jaquette est plus grande.
 - **Page Téléchargements de l'admin** : même présentation que l'onglet des profils (description plus
   visible, code Downloader en grand avec sa consigne à côté).
 

@@ -55,7 +55,7 @@ function sweep(now = Date.now()) {
 
 /**
  * Rapport de lecture d'une app (debut / progression / arret).
- * info : { position, ticks (duree), paused, client, device, deviceId,
+ * info : { position, ticks (duree), paused, app (Plex, Emby ou Jellyfin), client, device, deviceId,
  *          source: { release, quality, size, addonName, addonLogo } }.
  */
 function onReport(profile, entry, stage, info) {
@@ -99,6 +99,7 @@ function onReport(profile, entry, stage, info) {
       size: src.size || 0,
       addonName: src.addonName || null,
       addonLogo: src.addonLogo || null,
+      app: info.app || null,
       client: info.client || null,
       device: info.device || null,
       transferred: 0,
@@ -186,6 +187,9 @@ function nowPlaying(refs = null) {
               rateEstimated: true
             }),
         startedAt: s.startedAt,
+        app: s.app,
+        client: s.client,
+        device: s.device,
         sources: [s.client || 'Stremfin']
       };
     });
