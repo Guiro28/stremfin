@@ -3,7 +3,7 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
-## En développement (branche `dev`)
+## 0.3.4 — 2026-12-23
 
 ### Ajouts
 - **Portails IPTV Stalker / Ministra (adresse MAC)** : nouveau type de source dans « TV en direct ».
