@@ -20,6 +20,7 @@ const discovery = require('./src/jellyfin/discovery');
 const admin = require('./src/admin');
 const libraryImages = require('./src/libraryImages');
 const webTheme = require('./src/webTheme');
+const branding = require('./src/branding');
 
 const PORT = Number(process.env.PORT) || 8096; // port par defaut de Jellyfin
 const WEB_DIR = process.env.WEB_DIR || path.join(__dirname, 'web');
@@ -70,19 +71,26 @@ app.use(express.json({ limit: '5mb', strict: false, type: ['application/json', '
 // Les apps Emby envoient la connexion en formulaire (Username=...&Pw=...).
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
+// Nom et logo de l'interface (publics : la page de connexion les affiche).
+branding.routes(app);
+
 // Interface Stremfin : fichiers sous /stremfin/ui, API sous /stremfin/api, page a la racine.
 app.use('/stremfin', admin);
 
 // Page Quick Connect.
 const slash = (base) => (req, res, next) => (req.originalUrl.split('?')[0] === base ? res.redirect(301, base + '/' + (req.originalUrl.split('?')[1] ? '?' + req.originalUrl.split('?')[1] : '')) : next());
-app.get('/favicon.ico', (req, res) => res.type('png').sendFile(path.join(__dirname, 'public', 'admin', 'icon-192.png'), { maxAge: '7d' }));
-app.use('/pin', slash('/pin'), express.static(path.join(__dirname, 'public', 'pin')));
+app.use('/pin', slash('/pin'));
+app.get(['/pin/', '/pin/index.html'], (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  branding.send(res, path.join(__dirname, 'public', 'pin', 'index.html'));
+});
+app.use('/pin', express.static(path.join(__dirname, 'public', 'pin')));
 // Lien d'invitation : /invite/<jeton> (la page lit le jeton dans l'adresse).
 app.get('/invite/invite.js', (req, res) => res.sendFile(path.join(__dirname, 'public', 'invite', 'invite.js')));
 app.get('/invite/:token', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.sendFile(path.join(__dirname, 'public', 'invite', 'index.html'));
+  branding.send(res, path.join(__dirname, 'public', 'invite', 'index.html'));
 });
 
 // Images des tuiles "Mes medias" et des collections (aussi servies sur le port Plex).
@@ -129,7 +137,7 @@ app.get('/', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Vary', 'User-Agent');
-  res.sendFile(PORTAL);
+  branding.send(res, PORTAL);
 });
 
 app.use(auth.attach);

@@ -283,6 +283,15 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
   crée elle-même son profil (nom + mot de passe) sur la page `/invite/…`, utilisable dans les
   apps Jellyfin, Emby et Plex, puis suit la configuration guidée. Seule l'empreinte du lien est
   gardée. Les propositions restent valables 7 jours, ou jusqu'à la fin de la configuration.
+- **Taille maximum par qualité** : en Go, pour la 4K, le 1080p, le 720p et la SD. L'admin choisit les valeurs
+  par défaut (*Réglages › Lecture et réseau*), données à chaque nouveau compte ; l'utilisateur les change
+  ensuite librement (*Préférences*). Les fichiers plus lourds ne sont pas proposés ; si tous dépassent, le
+  plus petit reste proposé. Un fichier de taille inconnue est toujours proposé.
+- **Versions proposées** : par qualité, ou par release (jusqu'à 5 par qualité). Même principe : valeur par défaut
+  de l'admin, donnée à chaque nouveau compte, puis libre.
+- **Nom et logo de l'interface** (*Réglages › Serveur*) : remplacent ceux de Stremfin dans l'administration,
+  l'espace utilisateur, la connexion, les invitations et l'onglet du navigateur. Le nom vu dans les apps
+  reste le nom du serveur.
 - **Lectures simultanées** : l'admin limite le nombre de lectures d'un profil, toutes apps et toutes
   sources confondues (addons, TV en direct, replays, enregistrements). Valeur par défaut dans *Réglages ›
   Lecture et réseau*, réglage propre dans la fiche du profil (*Connexion*), à sa création ou dans une

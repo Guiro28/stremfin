@@ -84,6 +84,7 @@ router.get('/dl/:token/:name', (req, res) => {
 router.use('/api', adminAuth.requireApi);
 router.put('/api/profiles/:id/library-image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/profiles/:id/avatar', express.raw({ type: () => true, limit: avatars.MAX_BYTES + 1024 }));
+router.put('/api/branding/logo', express.raw({ type: () => true, limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/backups/upload', express.raw({ type: () => true, limit: '1gb' }));
 router.put('/api/no-source', express.raw({ type: () => true, limit: '51mb' }));
 router.put('/api/iptv/:id/groups/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
@@ -187,6 +188,9 @@ function profileDetail(p) {
     maxStreams: p.maxStreams ?? null,
     streamLimit: require('./activity').limitOf(p),
     streamDefault: config.get().settings.maxStreams,
+    // Taille maximale par qualite (Go) du profil, et valeurs par defaut du serveur.
+    maxSizes: p.maxSizes || {},
+    sizeDefault: config.get().settings.maxSizes || {},
     // Configuration guidee pas encore terminee (profil cree par invitation).
     setup: setup.active(p),
     collectionsCount: (p.collections || []).length,
@@ -257,7 +261,7 @@ const mask = (v) => (v ? '••••••••' + v.slice(-4) : '');
 
 /** Cle TMDB et secret Trakt ne repartent jamais en clair vers le navigateur. */
 function publicSettings(s) {
-  return { ...s, tmdbApiKey: mask(s.tmdbApiKey), traktClientSecret: mask(s.traktClientSecret) };
+  return { ...s, uiLogo: require('./branding').logo()?.url || '', tmdbApiKey: mask(s.tmdbApiKey), traktClientSecret: mask(s.traktClientSecret) };
 }
 
 // ---- Tableau de bord -----------------------------------------------------------------
@@ -704,6 +708,15 @@ router.put('/api/settings', adminOnly, async (req, res) => {
   res.json(publicSettings(s));
 });
 
+// Logo de l'interface web (src/branding.js) ; son nom est un reglage (uiName).
+router.put('/api/branding/logo', adminOnly, (req, res) => {
+  if (attempt(res, () => (require('./branding').saveLogo(req.body), true))) res.json(publicSettings(config.get().settings));
+});
+router.delete('/api/branding/logo', adminOnly, (req, res) => {
+  require('./branding').removeLogo();
+  res.json(publicSettings(config.get().settings));
+});
+
 // ---- Conversion video : etat de FFmpeg et de l'encodeur, conversions en cours ----------------------
 
 function transcodeInfo() {
@@ -946,7 +959,7 @@ router.get('/api/profiles/:id', (req, res) => {
   if (p) res.json(profileDetail(p));
 });
 
-const USER_FIELDS = ['password', 'preferredLanguages', 'playback', 'defaultQuality', 'versionMode', 'customCss', 'hideWatched', 'onlyReleased', 'catalogs', 'catalogOrder', 'homeSections', 'latestExcludes', 'myMediaExcludes', 'hidePlayedInLatest', 'displayMissingEpisodes'];
+const USER_FIELDS = ['maxSizes', 'password', 'preferredLanguages', 'playback', 'defaultQuality', 'versionMode', 'customCss', 'hideWatched', 'onlyReleased', 'catalogs', 'catalogOrder', 'homeSections', 'latestExcludes', 'myMediaExcludes', 'hidePlayedInLatest', 'displayMissingEpisodes'];
 
 router.patch('/api/profiles/:id', (req, res) => {
   let body = req.body || {};

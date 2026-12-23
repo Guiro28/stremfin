@@ -63,6 +63,15 @@ function defaultSettings() {
     transcodeMaxSessions: 2,
     // Lectures en meme temps par profil (0 = illimite), sauf reglage propre au profil.
     maxStreams: 0,
+    // Taille maximale d'un fichier propose, par qualite, en Go ({ 2160, 1080, 720, 480 } ; absente =
+    // sans limite) : copiee dans chaque nouveau profil, qui la change ensuite librement.
+    maxSizes: {},
+    // Versions proposees sur les fiches, copie aussi dans chaque nouveau profil : "quality" (une par
+    // qualite) ou "releases" (jusqu'a 5 par qualite).
+    versionMode: 'quality',
+    // Interface web (src/branding.js) : nom (vide = Stremfin) et fichier du logo (data/branding).
+    uiName: '',
+    uiLogo: '',
     // Debit maximal d'une image convertie (Mbit/s).
     transcodeMaxBitrate: 10,
     // Chemin de FFmpeg (vide : FFMPEG_PATH, puis ffmpeg/bin dans le dossier de Stremfin, puis le PATH).
@@ -162,6 +171,8 @@ function newProfile(name) {
     showOnLogin: false,
     // Lectures en meme temps, choisies par l'admin : null = reglage par defaut, 0 = illimite.
     maxStreams: null,
+    // Taille maximale d'un fichier propose, par qualite, en Go (voir settings.maxSizes).
+    maxSizes: {},
     // Profil desactive : plus aucune connexion possible.
     disabled: false,
     // Avatar : nom du fichier dans data/avatars + date de mise a jour (sert d'etiquette d'image).
@@ -390,6 +401,18 @@ function cleanStreams(v) {
   return Number.isFinite(n) ? Math.min(10, Math.max(0, n)) : null;
 }
 
+const SIZE_KEYS = ['2160', '1080', '720', '480'];
+
+/** Tailles maximales par qualite, en Go (au dixieme) ; vide ou 0 = sans limite. */
+function cleanSizes(v) {
+  const out = {};
+  for (const k of SIZE_KEYS) {
+    const n = Math.round(Number(String(v?.[k] ?? '').replace(',', '.')) * 10) / 10;
+    if (Number.isFinite(n) && n > 0) out[k] = Math.min(1000, n);
+  }
+  return out;
+}
+
 function updateSettings(patch) {
   const s = state.settings;
   for (const k of Object.keys(defaultSettings())) {
@@ -403,6 +426,14 @@ function updateSettings(patch) {
       };
     } else if (k === 'maxStreams') {
       s.maxStreams = cleanStreams(patch.maxStreams) ?? 0;
+    } else if (k === 'maxSizes') {
+      s.maxSizes = cleanSizes(patch.maxSizes);
+    } else if (k === 'uiName') {
+      // Insere dans les pages et leurs textes : pas de caractere de balise ni d'accolade.
+      s.uiName = String(patch.uiName || '').replace(/[<>&"`{}]/g, '').replace(/'/g, '’').replace(/\s+/g, ' ').trim().slice(0, 40);
+    } else if (k === 'uiLogo') {
+      // Change seulement par l'envoi d'une image (src/branding.js).
+      continue;
     } else if (k === 'backupHour') {
       // Minuit (0) est une heure valable.
       const n = Number(patch[k]);
@@ -435,6 +466,7 @@ function updateSettings(patch) {
   s.recordingMaxConcurrent = Math.min(10, Math.max(1, Math.round(Number(s.recordingMaxConcurrent)) || 2));
   s.torrentServer = s.torrentServer.replace(/\/+$/, '');
   s.scrobUrl = s.scrobUrl.replace(/\/+$/, '');
+  if (!['quality', 'releases'].includes(s.versionMode)) s.versionMode = 'quality';
   if (!MODES.includes(s.addonMode)) s.addonMode = 'direct';
   save();
   return s;
@@ -480,6 +512,8 @@ function addProfile(name, password) {
   assertUniqueName(n);
   const p = newProfile(n);
   p.passwordHash = requirePassword(password);
+  p.maxSizes = { ...state.settings.maxSizes };
+  p.versionMode = state.settings.versionMode;
   state.profiles.push(p);
   save();
   return p;
@@ -495,9 +529,11 @@ function duplicateProfile(id, name, password) {
   p.passwordHash = requirePassword(password);
   // Sources IPTV : seulement celles du serveur (une source privee reste a son proprietaire).
   p.iptv = (src.iptv || []).filter((a) => !state.iptv.find((s) => s.id === a.lib)?.owner).map((a) => ({ ...a }));
-  for (const k of ['addons', 'catalogs', 'catalogOrder', 'collections', 'preferredLanguages', 'playback', 'hideWatched', 'defaultQuality', 'versionMode', 'customCss', 'onlyReleased', 'homeSections', 'latestExcludes', 'myMediaExcludes', 'hidePlayedInLatest', 'displayMissingEpisodes', 'maxStreams']) {
+  for (const k of ['addons', 'catalogs', 'catalogOrder', 'collections', 'preferredLanguages', 'playback', 'hideWatched', 'defaultQuality', 'versionMode', 'customCss', 'onlyReleased', 'homeSections', 'latestExcludes', 'myMediaExcludes', 'hidePlayedInLatest', 'displayMissingEpisodes', 'maxStreams', 'maxSizes']) {
     if (src[k] !== undefined) p[k] = JSON.parse(JSON.stringify(src[k]));
   }
+  // Modele sans taille maximale : celles par defaut, comme pour un profil vierge.
+  if (!Object.keys(p.maxSizes || {}).length) p.maxSizes = { ...state.settings.maxSizes };
   for (const a of p.addons || []) delete a.own;
   // Comme les sources privees : les collections d'un utilisateur ne se copient pas.
   p.collections = (p.collections || []).filter((id) => !state.collections.find((c) => c.id === id)?.owner);
@@ -518,6 +554,7 @@ function updateProfile(id, patch) {
   if (typeof patch.showOnLogin === 'boolean') p.showOnLogin = patch.showOnLogin;
   if (typeof patch.disabled === 'boolean') p.disabled = patch.disabled;
   if ('maxStreams' in patch) p.maxStreams = cleanStreams(patch.maxStreams);
+  if (patch.maxSizes && typeof patch.maxSizes === 'object') p.maxSizes = cleanSizes(patch.maxSizes);
   if (patch.homeSections === null) p.homeSections = null;
   else if (Array.isArray(patch.homeSections)) {
     p.homeSections = patch.homeSections.map(String).filter((x) => HOME_SECTIONS.includes(x)).slice(0, 10);

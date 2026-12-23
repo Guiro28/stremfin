@@ -16,7 +16,7 @@ const pkg = require('../package.json');
 const DATA_DIR = config.DATA_DIR;
 const DIR = path.join(DATA_DIR, 'backups');
 const PENDING = path.join(DATA_DIR, 'restore-pending');
-const FOLDERS = ['avatars', 'library-images'];
+const FOLDERS = ['avatars', 'library-images', 'branding'];
 const NAME_RE = /^stremfin-\d{4}-\d{2}-\d{2}_\d{6}-(auto|manual|upload)\.tar\.gz$/;
 const CHECK_EVERY = 10 * 60e3;
 

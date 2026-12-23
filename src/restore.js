@@ -20,7 +20,7 @@ function applyPending(dataDir) {
     const cur = path.join(dataDir, f);
     if (fs.existsSync(cur)) fs.renameSync(cur, path.join(keep, f));
   }
-  for (const folder of ['avatars', 'library-images']) {
+  for (const folder of ['avatars', 'library-images', 'branding']) {
     const cur = path.join(dataDir, folder);
     if (fs.existsSync(path.join(pending, folder))) {
       if (fs.existsSync(cur)) fs.renameSync(cur, path.join(keep, folder));

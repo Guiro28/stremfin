@@ -1739,5 +1739,21 @@ UI.add({
   "Lectures simultanées par profil": "Gleichzeitige Wiedergaben pro Profil",
   "Pour les profils sans réglage propre (fiche du profil → Connexion). Tout compte : addons, TV en direct, replays et enregistrements, dans toutes les apps. Un appareil compte pour une lecture.": "Für Profile ohne eigene Einstellung (Profilseite → Anmeldung). Alles zählt: Addons, Live-TV, Replays und Aufnahmen, in allen Apps. Ein Gerät zählt als eine Wiedergabe.",
   "Enregistrement": "Aufnahme",
-  "lu à la source": "direkt von der Quelle"
+  "lu à la source": "direkt von der Quelle",
+  "Taille maximum par qualité": "Maximale Größe pro Qualität",
+  "Taille maximum en {quality}, en Go": "Maximale Größe in {quality}, in GB",
+  "Go": "GB",
+  "Les fichiers plus lourds ne sont pas proposés. Vide : sans limite. Si tous dépassent, le plus petit reste proposé.": "Größere Dateien werden nicht angeboten. Leer: kein Limit. Sind alle zu groß, wird die kleinste trotzdem angeboten.",
+  "Reprendre les valeurs par défaut": "Standardwerte übernehmen",
+  "Donnée à chaque nouveau compte, qui peut ensuite la changer (Préférences). Les comptes existants gardent la leur. Vide : sans limite.": "Wird jedem neuen Konto gegeben, das sie danach ändern kann (Einstellungen). Bestehende Konten behalten ihre. Leer: kein Limit.",
+  "Interface web": "Weboberfläche",
+  "Nom et logo de cette interface : administration, espace utilisateur, connexion, invitations et onglet du navigateur. Le nom vu dans les apps est le nom du serveur, au-dessus.": "Name und Logo dieser Oberfläche: Verwaltung, Benutzerbereich, Anmeldung, Einladungen und Browser-Tab. In den Apps erscheint der Servername, siehe oben.",
+  "Nom de l’interface": "Name der Oberfläche",
+  "Vide : le nom d’origine.": "Leer: der ursprüngliche Name.",
+  "Logo": "Logo",
+  "PNG, JPEG, WebP ou SVG, carré de préférence. Fond transparent conseillé.": "PNG, JPEG, WebP oder SVG, am besten quadratisch. Transparenter Hintergrund empfohlen.",
+  "Choisir une image": "Bild auswählen",
+  "Logo enregistré": "Logo gespeichert",
+  "Logo retiré": "Logo entfernt",
+  "Sur la fiche d’un film ou d’un épisode : une version par qualité (4K, 1080p, 720p, SD), ou les 5 meilleures releases de chaque qualité. Donné à chaque nouveau compte, qui peut ensuite le changer (Préférences). Les comptes existants gardent le leur.": "Auf der Seite eines Films oder einer Folge: eine Version pro Qualität (4K, 1080p, 720p, SD) oder die 5 besten Releases jeder Qualität. Wird jedem neuen Konto gegeben, das es danach ändern kann (Einstellungen). Bestehende Konten behalten ihre Einstellung."
 });

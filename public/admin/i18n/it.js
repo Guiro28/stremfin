@@ -1739,5 +1739,21 @@ UI.add({
   "Lectures simultanées par profil": "Riproduzioni contemporanee per profilo",
   "Pour les profils sans réglage propre (fiche du profil → Connexion). Tout compte : addons, TV en direct, replays et enregistrements, dans toutes les apps. Un appareil compte pour une lecture.": "Per i profili senza impostazione propria (scheda del profilo → Accesso). Conta tutto: addon, TV in diretta, replay e registrazioni, in tutte le app. Un dispositivo conta come una riproduzione.",
   "Enregistrement": "Registrazione",
-  "lu à la source": "letto dalla sorgente"
+  "lu à la source": "letto dalla sorgente",
+  "Taille maximum par qualité": "Dimensione massima per qualità",
+  "Taille maximum en {quality}, en Go": "Dimensione massima in {quality}, in GB",
+  "Go": "GB",
+  "Les fichiers plus lourds ne sont pas proposés. Vide : sans limite. Si tous dépassent, le plus petit reste proposé.": "I file più pesanti non vengono proposti. Vuoto: nessun limite. Se tutti lo superano, resta proposto il più piccolo.",
+  "Reprendre les valeurs par défaut": "Usa i valori predefiniti",
+  "Donnée à chaque nouveau compte, qui peut ensuite la changer (Préférences). Les comptes existants gardent la leur. Vide : sans limite.": "Assegnata a ogni nuovo account, che può poi cambiarla (Preferenze). Gli account esistenti mantengono la loro. Vuoto: nessun limite.",
+  "Interface web": "Interfaccia web",
+  "Nom et logo de cette interface : administration, espace utilisateur, connexion, invitations et onglet du navigateur. Le nom vu dans les apps est le nom du serveur, au-dessus.": "Nome e logo di questa interfaccia: amministrazione, area utente, accesso, inviti e scheda del browser. Il nome visto nelle app è il nome del server, qui sopra.",
+  "Nom de l’interface": "Nome dell’interfaccia",
+  "Vide : le nom d’origine.": "Vuoto: il nome originale.",
+  "Logo": "Logo",
+  "PNG, JPEG, WebP ou SVG, carré de préférence. Fond transparent conseillé.": "PNG, JPEG, WebP o SVG, preferibilmente quadrato. Consigliato lo sfondo trasparente.",
+  "Choisir une image": "Scegli un’immagine",
+  "Logo enregistré": "Logo salvato",
+  "Logo retiré": "Logo rimosso",
+  "Sur la fiche d’un film ou d’un épisode : une version par qualité (4K, 1080p, 720p, SD), ou les 5 meilleures releases de chaque qualité. Donné à chaque nouveau compte, qui peut ensuite le changer (Préférences). Les comptes existants gardent le leur.": "Nella scheda di un film o di un episodio: una versione per qualità (4K, 1080p, 720p, SD) o le 5 migliori release di ogni qualità. Assegnato a ogni nuovo account, che può poi cambiarlo (Preferenze). Gli account esistenti mantengono il loro."
 });

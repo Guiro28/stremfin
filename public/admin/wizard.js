@@ -149,6 +149,7 @@ async function prefsStep(el, p) {
       <div class="control"><select id="wzSubMode" style="width:auto">${SUB_MODES.map(([v, l]) => `<option value="${v}" ${pb.subtitleMode === v ? 'selected' : ''}>${t(l)}</option>`).join('')}</select></div></div>
     <div class="setting"><div class="text"><b>${t('Qualité par défaut')}</b><span>${t('Lancée sans choix explicite ; à défaut, la plus proche disponible.')}</span></div>
       <div class="control"><div class="segmented" id="wzQuality">${[['2160', '4K'], ['1080', '1080p'], ['720', '720p'], ['480', 'SD']].map(([v, l]) => `<button type="button" data-q="${v}" class="${p.defaultQuality === v ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>
+    ${profileSizes(p)}
     <div class="setting"><div class="text"><b>${t("Lire automatiquement l'épisode suivant")}</b><span>${t("À la fin d'un épisode, les apps lancent le suivant. Aussi réglable dans les paramètres de lecture des apps.")}</span></div>
       <div class="control">${toggle('id="wzNext"', pb.nextEpisodeAutoPlay !== false)}</div></div>
     <div class="setting"><div class="text"><b>${t('Seulement ce qui est sorti')}</b><span>${t('Pour tout le profil : films, séries et épisodes pas encore disponibles (VOD, DVD ou TV) sont masqués partout — bibliothèques, collections, listes, recherche et accueil.')}${tmdbOn ? '' : ` ${t('Nécessite une clé TMDB.')}`}</span></div>
@@ -166,6 +167,7 @@ async function prefsStep(el, p) {
     const b = e.target.closest('[data-q]');
     if (b) save({ defaultQuality: b.dataset.q });
   };
+  bindProfileSizes(el, p);
   $('#wzSubLang', el).onchange = (e) => save({ playback: { subtitleLanguage: e.target.value } });
   $('#wzSubMode', el).onchange = (e) => save({ playback: { subtitleMode: e.target.value } });
   $('#wzNext', el).onchange = (e) => save({ playback: { nextEpisodeAutoPlay: e.target.checked } });

@@ -14,6 +14,13 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   seule source, collés un par ligne. Chaque lecture (direct, replay, enregistrement) prend le premier
   abonnement libre ; un abonnement refusé, déjà utilisé ou qui coupe souvent laisse la place au
   suivant sans arrêter la chaîne. Les chaînes sont alors toujours relayées par Stremfin.
+- **Taille maximum des fichiers par qualité** (4K, 1080p, 720p, SD), en Go : valeurs par défaut choisies par
+  l'admin (Réglages › Lecture et réseau), données à chaque nouveau compte, que chacun change ensuite dans
+  ses préférences. Si tous les fichiers d'un titre dépassent, le plus petit reste proposé.
+- **Versions proposées** (par qualité ou par release) : valeur par défaut choisie par l'admin, au même endroit,
+  donnée à chaque nouveau compte.
+- **Nom et logo de l'interface web** au choix (Réglages › Serveur) : administration, espace utilisateur,
+  connexion, invitations, page /pin et onglet du navigateur.
 - **Nombre de lectures simultanées par profil**, choisi par l'admin : valeur par défaut pour tous
   (Réglages › Lecture et réseau), réglage propre à un profil (fiche › Connexion, ou à sa création) et
   dans un lien d'invitation. Tout compte, dans Plex, Emby et Jellyfin : addons, TV en direct, replays

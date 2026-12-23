@@ -67,7 +67,7 @@ function icon(name, extra = '') {
 }
 
 // Icone de Stremfin (public/admin/icon.svg) : les flux des addons arrivent dans le bouton lecture.
-const LOGO = '<img src="/stremfin/ui/icon.svg" alt="">';
+const LOGO = `<img src="${UI.brand.logo}" alt="">`;
 
 // Liens du projet en bas de la barre laterale (comme Nuvio Manager) : Discord et GitHub.
 const SOCIAL = [
@@ -350,7 +350,7 @@ function renderShell() {
   document.title = state.role === 'admin' ? t('Stremfin · Administration') : t('Stremfin · Mon espace');
   $('#app').innerHTML = `<div class="shell">
     <aside class="sidebar">
-      <div class="brand"><div class="brand-logo">${LOGO}</div><div><div class="brand-name">Stremfin</div><div class="brand-sub">${state.role === 'admin' ? t('Administration') : t('Mon espace')}</div></div></div>
+      <div class="brand"><div class="brand-logo">${LOGO}</div><div><div class="brand-name">${t('Stremfin')}</div><div class="brand-sub">${state.role === 'admin' ? t('Administration') : t('Mon espace')}</div></div></div>
       ${navFor().map((g) => `${g.group ? `<div class="nav-group">${esc(t(g.group))}</div>` : ''}${g.items
         .map((i) => `<a class="nav-item" data-nav="${i.id}" href="#/${i.id}">${icon(i.icon)}<span>${esc(t(i.label))}</span></a>`)
         .join('')}`).join('')}
@@ -454,9 +454,9 @@ async function versionBadge(el) {
 
 function renderAuth() {
   const setup = state.setup;
-  document.title = 'Stremfin';
+  document.title = t('Stremfin');
   $('#app').innerHTML = `<div class="auth"><form class="card stack" id="authForm" novalidate>
-    <div class="brand"><div class="brand-logo">${LOGO}</div><div class="brand-name">Stremfin</div></div>
+    <div class="brand"><div class="brand-logo">${LOGO}</div><div class="brand-name">${t('Stremfin')}</div></div>
     <h1>${setup ? t('Bienvenue') : t('Connexion')}</h1>
     <p class="lead">${setup ? t('Crée le compte administrateur. Il protège cette interface.') : t('Administrateur ou utilisateur : connecte-toi avec ton compte Stremfin.')}</p>
     <div class="field"><label for="u">${t("Nom d'utilisateur")}</label><input id="u" type="text" autocomplete="username" required></div>
@@ -903,6 +903,35 @@ function streamsSelect(attrs, value, def = '') {
   const label = (n) => (n ? String(n) : t('Illimité'));
   return `<select ${attrs}>${def ? `<option value="" ${value === null || value === undefined ? 'selected' : ''}>${esc(def)}</option>` : ''}${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}" ${value === n ? 'selected' : ''}>${label(n)}</option>`).join('')}</select>`;
 }
+/** Taille maximale d'un fichier par qualite, en Go : quatre cases (vide = sans limite). */
+const SIZE_QUALITIES = [['2160', '4K'], ['1080', '1080p'], ['720', '720p'], ['480', 'SD']];
+function sizesInput(value) {
+  return `<div class="sizes" data-sizes>${SIZE_QUALITIES.map(([k, label]) => `<label><span>${label}</span><span class="sizes-field"><input type="number" min="0" max="1000" step="0.1" inputmode="decimal" data-size="${k}" value="${value?.[k] || ''}" placeholder="∞" aria-label="${esc(t('Taille maximum en {quality}, en Go', { quality: label }))}"><i>${t('Go')}</i></span></label>`).join('')}</div>`;
+}
+const sizesValue = (root) => Object.fromEntries([...root.querySelectorAll('[data-size]')].map((i) => [i.dataset.size, Number(i.value) || 0]));
+const sameSizes = (a, b) => SIZE_QUALITIES.every(([k]) => (a?.[k] || 0) === (b?.[k] || 0));
+
+/** Reglage "taille maximum" d'un profil (onglet Preferences et configuration guidee). */
+const sizesDiffer = (p) => Object.keys(p.sizeDefault || {}).length > 0 && !sameSizes(p.maxSizes, p.sizeDefault);
+function profileSizes(p) {
+  return `<div class="setting" data-sizes-of><div class="text"><b>${t('Taille maximum par qualité')}</b><span>${t('Les fichiers plus lourds ne sont pas proposés. Vide : sans limite. Si tous dépassent, le plus petit reste proposé.')}</span></div>
+    <div class="control sizes-control">${sizesInput(p.maxSizes)}<button type="button" class="btn ghost sm ${sizesDiffer(p) ? '' : 'hidden'}" data-sizes-reset>${t('Reprendre les valeurs par défaut')}</button></div></div>`;
+}
+/** Enregistre a chaque case, sans redessiner la page : on passe de l'une a l'autre au clavier. */
+function bindProfileSizes(el, p) {
+  const box = el.querySelector('[data-sizes-of]');
+  const reset = box.querySelector('[data-sizes-reset]');
+  const save = async (maxSizes) => {
+    const r = await patchProfile(p, { maxSizes });
+    if (r) p.maxSizes = r.maxSizes;
+    reset.classList.toggle('hidden', !sizesDiffer(p));
+    return r;
+  };
+  box.querySelector('[data-sizes]').onchange = () => save(sizesValue(box));
+  reset.onclick = async () => {
+    if (await save(p.sizeDefault)) for (const i of box.querySelectorAll('[data-size]')) i.value = p.maxSizes[i.dataset.size] || '';
+  };
+}
 const streamsLabel = (n) => (n ? String(n) : t('illimité'));
 const streamsValue = (select) => (select.value === '' ? null : Number(select.value));
 
@@ -1129,6 +1158,7 @@ function tabPrefs(el, p) {
       <div class="control"><div class="segmented" id="quality">${[['2160', '4K'], ['1080', '1080p'], ['720', '720p'], ['480', 'SD']].map(([v, l]) => `<button type="button" data-q="${v}" class="${p.defaultQuality === v ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>
     <div class="setting"><div class="text"><b>${t('Versions proposées')}</b><span>${t("Sur la fiche d'un film ou d'un épisode : les qualités trouvées par les addons (4K, 1080p, 720p, SD), ou les 5 meilleures releases de chaque qualité.")}</span></div>
       <div class="control"><div class="segmented" id="versionMode">${[['quality', 'Par qualité'], ['releases', 'Par release']].map(([v, l]) => `<button type="button" data-v="${v}" class="${p.versionMode === v ? 'on' : ''}">${t(l)}</button>`).join('')}</div></div></div>
+    ${profileSizes(p)}
     <div class="setting"><div class="text"><b>${t('Masquer les films déjà vus')}</b><span>${t('Ils disparaissent des bibliothèques une fois terminés.')}</span></div>
       <div class="control">${toggle('id="hideWatched"', p.hideWatched)}</div></div>
     <div class="setting"><div class="text"><b>${t("Lire automatiquement l'épisode suivant")}</b><span>${t("À la fin d'un épisode, les apps lancent le suivant. Aussi réglable dans les paramètres de lecture des apps.")}</span></div>
@@ -1153,6 +1183,7 @@ function tabPrefs(el, p) {
     state.profile = r;
     tabPrefs(el, r);
   };
+  bindProfileSizes(el, p);
   $('#pbAudio').onchange = (e) => savePlayback({ audioLanguage: e.target.value });
   $('#pbSubLang').onchange = (e) => savePlayback({ subtitleLanguage: e.target.value });
   $('#pbSubMode').onchange = (e) => savePlayback({ subtitleMode: e.target.value });
@@ -1467,6 +1498,27 @@ async function saveSettings(btn, patch) {
   return s;
 }
 
+/** Image choisie -> PNG de 512 px au plus (un SVG est dessine, jamais envoye tel quel). */
+async function logoPng(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode().catch(() => { throw new Error(t('Image illisible')); });
+    // Un SVG sans taille n'a pas de dimensions propres.
+    const w = img.naturalWidth || 512;
+    const h = img.naturalHeight || 512;
+    const scale = file.type === 'image/svg+xml' ? 512 / Math.max(w, h) : Math.min(1, 512 / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((ok, ko) => c.toBlob((b) => (b ? ok(b) : ko(new Error(t('Image illisible')))), 'image/png'));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 PAGES['settings/server'] = async (main) => {
   const s = state.settings;
   main.innerHTML = `${head(t('Serveur'), t('Identité du serveur et adresse donnée aux apps.'))}
@@ -1480,7 +1532,29 @@ PAGES['settings/server'] = async (main) => {
       <div class="setting"><div class="text"><b>${t('Tri des bibliothèques dans les apps Emby')}</b><span>${t("Les apps Emby demandent toujours un tri par nom. <b>Ordre du catalogue</b> : populaires, tendances… comme prévu par le catalogue, et ouverture plus rapide (déjà prêt en cache). Les autres tris choisis dans l'app (date, note) restent respectés.")}</span></div>
         <div class="control"><div class="segmented" id="embySort"><button type="button" data-v="catalog" class="${s.embySort !== 'name' ? 'on' : ''}">${t('Ordre du catalogue')}</button><button type="button" data-v="name" class="${s.embySort === 'name' ? 'on' : ''}">${t('Par nom')}</button></div></div></div>
       <div class="row end" style="margin-top:8px"><button class="btn primary" type="submit">${t('Enregistrer')}</button></div>
+    </form>
+    <form class="card" id="fBrand" style="margin-top:16px">
+      <div class="card-head"><div><h2>${t('Interface web')}</h2><p>${t('Nom et logo de cette interface : administration, espace utilisateur, connexion, invitations et onglet du navigateur. Le nom vu dans les apps est le nom du serveur, au-dessus.')}</p></div></div>
+      <div class="setting"><div class="text"><b>${t('Nom de l’interface')}</b><span>${t('Vide : le nom d’origine.')}</span></div>
+        <div class="control wide"><input name="uiName" type="text" maxlength="40" value="${esc(s.uiName || '')}" placeholder="Stremfin"></div></div>
+      <div class="setting"><div class="text"><b>${t('Logo')}</b><span>${t('PNG, JPEG, WebP ou SVG, carré de préférence. Fond transparent conseillé.')}</span></div>
+        <div class="control"><div class="row"><span class="brand-logo brand-preview">${LOGO}</span><button type="button" class="btn" id="logoPick">${t('Choisir une image')}</button>${s.uiLogo ? `<button type="button" class="btn ghost" id="logoRemove">${t('Retirer')}</button>` : ''}<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden></div></div></div>
+      <div class="row end" style="margin-top:8px"><button class="btn primary" type="submit">${t('Enregistrer')}</button></div>
     </form>`;
+  // Le nom et le logo sont poses sur la page par le serveur : elle est rechargee.
+  $('#fBrand').onsubmit = async (e) => {
+    e.preventDefault();
+    if (await saveSettings($('button[type=submit]', e.target), { uiName: e.target.uiName.value })) location.reload();
+  };
+  $('#logoPick').onclick = () => $('#logoFile').click();
+  $('#logoFile').onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (file && (await busy($('#logoPick'), async () => api('PUT', '/branding/logo', await logoPng(file)), t('Logo enregistré')))) location.reload();
+  };
+  if ($('#logoRemove')) $('#logoRemove').onclick = async () => {
+    if (await busy($('#logoRemove'), () => api('DELETE', '/branding/logo'), t('Logo retiré'))) location.reload();
+  };
   let embySort = s.embySort === 'name' ? 'name' : 'catalog';
   $('#embySort').onclick = (e) => {
     const b = e.target.closest('[data-v]');
@@ -1508,6 +1582,10 @@ PAGES['settings/playback'] = async (main) => {
           <div class="small" id="upResult" style="margin-top:6px"></div></div></div>
       <div class="setting"><div class="text"><b>${t('Lectures simultanées par profil')}</b><span>${t('Pour les profils sans réglage propre (fiche du profil → Connexion). Tout compte : addons, TV en direct, replays et enregistrements, dans toutes les apps. Un appareil compte pour une lecture.')}</span></div>
         <div class="control">${streamsSelect('name="maxStreams"', s.maxStreams)}</div></div>
+      <div class="setting"><div class="text"><b>${t('Versions proposées')}</b><span>${t('Sur la fiche d’un film ou d’un épisode : une version par qualité (4K, 1080p, 720p, SD), ou les 5 meilleures releases de chaque qualité. Donné à chaque nouveau compte, qui peut ensuite le changer (Préférences). Les comptes existants gardent le leur.')}</span></div>
+        <div class="control"><div class="segmented" id="defVersion">${[['quality', 'Par qualité'], ['releases', 'Par release']].map(([v, l]) => `<button type="button" data-v="${v}" class="${s.versionMode === v ? 'on' : ''}">${t(l)}</button>`).join('')}</div></div></div>
+      <div class="setting"><div class="text"><b>${t('Taille maximum par qualité')}</b><span>${t('Donnée à chaque nouveau compte, qui peut ensuite la changer (Préférences). Les comptes existants gardent la leur. Vide : sans limite.')}</span></div>
+        <div class="control">${sizesInput(s.maxSizes)}</div></div>
       <div class="setting"><div class="text"><b>${t('Serveur de streaming Stremio')}</b><span>${t('Pour lire les sources torrent sans débrideur. Vide : torrents ignorés.')}</span></div>
         <div class="control wide"><input name="torrentServer" type="url" value="${esc(s.torrentServer)}" placeholder="http://stremio-server:11470"></div></div>
       <div class="setting"><div class="text"><b>${t('Attente max des addons de sources')}</b><span>${t('Au-delà, un addon trop lent est ignoré pour cette recherche.')}</span></div>
@@ -1546,6 +1624,13 @@ PAGES['settings/playback'] = async (main) => {
     mode = b.dataset.v;
     $$('#mode button').forEach((x) => x.classList.toggle('on', x === b));
   };
+  let versionMode = s.versionMode;
+  $('#defVersion').onclick = (e) => {
+    const b = e.target.closest('[data-v]');
+    if (!b) return;
+    versionMode = b.dataset.v;
+    $$('#defVersion button').forEach((x) => x.classList.toggle('on', x === b));
+  };
   f.onsubmit = (e) => {
     e.preventDefault();
     const secs = Number(f.timeout.value);
@@ -1555,6 +1640,8 @@ PAGES['settings/playback'] = async (main) => {
       upstream: { mode: f.upMode.value, url: f.upMode.value === 'direct' ? '' : f.upUrl.value },
       torrentServer: f.torrentServer.value,
       maxStreams: streamsValue(f.maxStreams),
+      maxSizes: sizesValue(f),
+      versionMode,
       streamTimeout: secs * 1000
     });
   };

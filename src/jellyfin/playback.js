@@ -203,7 +203,8 @@ const searches = new Map();
 
 function searchKey(profile, uuid) {
   const addons = stremio.enabledAddons(profile).map((a) => `${a.lib || a.url}:${a.mode || ''}`).join(',');
-  return `${profile.id}|${uuid}|${hash(addons)}`;
+  // Tailles maximales aussi : un reglage change s'applique a la recherche suivante.
+  return `${profile.id}|${uuid}|${hash(addons + JSON.stringify(profile.maxSizes || {}))}`;
 }
 const fresh = (r) => r.pending || Date.now() - r.at < (r.count ? SOURCES_MEMO : EMPTY_MEMO);
 
@@ -287,7 +288,19 @@ async function findSources(profile, uuid) {
     cache.put('src|' + id, src, SRC_TTL);
     list.push(src);
   });
-  return list.sort((a, b) => a.score - b.score || a.order - b.order);
+  return withinSize(profile, list).sort((a, b) => a.score - b.score || a.order - b.order);
+}
+
+/**
+ * Sources qui respectent la taille maximale de leur qualite (reglage du profil, en Go). Taille ou
+ * qualite inconnue : gardee. Si toutes depassent, la plus petite reste proposee : le titre se lit.
+ */
+function withinSize(profile, list) {
+  const max = profile.maxSizes || {};
+  // Au dixieme de Go, comme la taille affichee : "40,0 Go" passe avec un maximum de 40.
+  const kept = list.filter((s) => !(max[s.bucket] && s.size && Math.round(s.size / 1e8) / 10 > max[s.bucket]));
+  if (kept.length || !list.length) return kept;
+  return [list.reduce((a, b) => (b.size < a.size ? b : a))];
 }
 
 async function subtitlesFor(profile, uuid) {

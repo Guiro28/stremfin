@@ -26,6 +26,10 @@
   var dict = {};
   document.documentElement.lang = lang;
 
+  // Nom et logo choisis par l'admin (poses sur <html> par le serveur, src/branding.js).
+  var root = document.documentElement.dataset;
+  var brand = { name: root.appName || 'Stremfin', logo: root.appLogo || '/stremfin/ui/icon.svg' };
+
   // Theme applique tout de suite (avant l'affichage) pour eviter un flash.
   var theme = store.get('stremfin_theme') === 'light' ? 'light' : 'dark';
   document.documentElement.dataset.theme = theme;
@@ -39,9 +43,10 @@
         document.head.appendChild(s);
       });
 
-  /** Traduit un texte francais ; {nom} est remplace par vars.nom. */
+  /** Traduit un texte francais ; {nom} est remplace par vars.nom, et "Stremfin" par le nom choisi. */
   window.t = function (key, vars) {
     var value = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : key;
+    if (brand.name !== 'Stremfin') value = value.replace(/\bStremfin\b/g, function () { return brand.name; });
     if (vars) for (var name in vars) value = value.split('{' + name + '}').join(String(vars[name]));
     return value;
   };
@@ -51,6 +56,7 @@
     locale: LOCALES[lang],
     languages: SUPPORTED.map(function (code) { return { code: code, name: NAMES[code] }; }),
     ready: ready,
+    brand: brand,
     /** Appele par les fichiers de langue. */
     add: function (entries) { for (var k in entries) dict[k] = entries[k]; },
     setLang: function (code) {

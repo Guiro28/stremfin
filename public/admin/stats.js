@@ -48,7 +48,7 @@ const relativeDate = (value) => {
 };
 // Lecture faite ici : nom de l'app ; historique importe : nom du service.
 const sourceLabel = (source, app) =>
-  app || ({ local: "Stremfin", nuvio: "Nuvio", trakt: "Trakt", simkl: "Simkl", scrob: "Scrob" })[source] || source;
+  app || ({ local: t("Stremfin"), nuvio: "Nuvio", trakt: "Trakt", simkl: "Simkl", scrob: "Scrob" })[source] || source;
 
 const playbackTime = (milliseconds) => {
   const totalSeconds = Math.max(0, Math.round(Number(milliseconds || 0) / 1000));

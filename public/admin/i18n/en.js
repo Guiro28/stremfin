@@ -1739,5 +1739,21 @@ UI.add({
   "Lectures simultanées par profil": "Simultaneous playbacks per profile",
   "Pour les profils sans réglage propre (fiche du profil → Connexion). Tout compte : addons, TV en direct, replays et enregistrements, dans toutes les apps. Un appareil compte pour une lecture.": "For profiles without their own setting (profile page → Sign in). Everything counts: addons, live TV, replays and recordings, in every app. One device counts as one playback.",
   "Enregistrement": "Recording",
-  "lu à la source": "played from the source"
+  "lu à la source": "played from the source",
+  "Taille maximum par qualité": "Maximum size per quality",
+  "Taille maximum en {quality}, en Go": "Maximum size in {quality}, in GB",
+  "Go": "GB",
+  "Les fichiers plus lourds ne sont pas proposés. Vide : sans limite. Si tous dépassent, le plus petit reste proposé.": "Larger files are not offered. Empty: no limit. If all are too large, the smallest one is still offered.",
+  "Reprendre les valeurs par défaut": "Use the default values",
+  "Donnée à chaque nouveau compte, qui peut ensuite la changer (Préférences). Les comptes existants gardent la leur. Vide : sans limite.": "Given to each new account, which can then change it (Preferences). Existing accounts keep theirs. Empty: no limit.",
+  "Interface web": "Web interface",
+  "Nom et logo de cette interface : administration, espace utilisateur, connexion, invitations et onglet du navigateur. Le nom vu dans les apps est le nom du serveur, au-dessus.": "Name and logo of this interface: administration, user area, sign-in, invitations and browser tab. The name shown in the apps is the server name, above.",
+  "Nom de l’interface": "Interface name",
+  "Vide : le nom d’origine.": "Empty: the original name.",
+  "Logo": "Logo",
+  "PNG, JPEG, WebP ou SVG, carré de préférence. Fond transparent conseillé.": "PNG, JPEG, WebP or SVG, preferably square. Transparent background recommended.",
+  "Choisir une image": "Choose an image",
+  "Logo enregistré": "Logo saved",
+  "Logo retiré": "Logo removed",
+  "Sur la fiche d’un film ou d’un épisode : une version par qualité (4K, 1080p, 720p, SD), ou les 5 meilleures releases de chaque qualité. Donné à chaque nouveau compte, qui peut ensuite le changer (Préférences). Les comptes existants gardent le leur.": "On the page of a movie or episode: one version per quality (4K, 1080p, 720p, SD), or the 5 best releases of each quality. Given to each new account, which can then change it (Preferences). Existing accounts keep theirs."
 });
