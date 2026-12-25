@@ -1,31 +1,31 @@
-// Bibliotheque de collections : ajoutees a partir d'un fichier .json (format des collections
-// Nuvio / Xperience, envoye ou lu a une adresse) et des addons qu'il cite, gardees une fois au
-// niveau du serveur, puis attribuees aux profils. Pour les apps, chaque collection est une
-// bibliotheque, ses dossiers des sous-dossiers, et chaque source d'un dossier (catalogue d'addon,
-// decouverte TMDB, liste Trakt) un dossier de plus ; un dossier a une seule source montre
-// directement ses titres.
+// Bibliotheques a theme (Streaming, Marvel...) : un theme contient des groupes (Netflix, Disney+...),
+// et chaque groupe une ou plusieurs listes : listes TMDB ou catalogues d'addons du serveur. Un theme
+// est de films ou de series (type) et donne une bibliotheque dans les apps (src/libraries.js). Gardes une
+// fois au niveau du serveur, puis attribues aux profils. Fournis avec Stremfin
+// (Streaming, Genres, Sagas...), crees dans l'admin, ou par un utilisateur pour lui seul.
 // Le tout passe par un addon virtuel : pagination, anticipation et prechauffage de
 // src/catalog.js s'appliquent sans changement.
+// Noms internes d'origine, gardes parce qu'ils sont dans les reglages enregistres : collections,
+// folders (groupes), sources (listes), et le type de catalogue "nuviocol".
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const config = require('./config');
-const cache = require('./cache');
-const { getJson } = require('./http');
 const libraryImages = require('./libraryImages');
 
 const ADDON_URL = 'stremfin://collections';
+// Theme reserve : les groupes que l'admin ajoute a Films et a Series (tous les profils les ont).
+const MAIN_ID = 'main';
 const PAGE = 50;
+const TYPES = ['movie', 'series'];
 // Titres lus par source au plus : le plafond des catalogues (reglage), 2000 au moins.
 const maxItems = () => Math.max(2000, config.get().settings.catalogMaxItems || 0);
-const REFRESH_EVERY = 6 * 3600e3;
-const HOUR = 3600e3;
 
 function log(...args) {
-  console.log(new Date().toISOString(), '[collections]', ...args);
+  console.log(new Date().toISOString(), '[bibliotheques]', ...args);
 }
 
-// ---- Bibliotheque ----------------------------------------------------------------------------
+// ---- Themes du serveur -------------------------------------------------------------------------
 
 function all() {
   return config.get().collections;
@@ -35,12 +35,12 @@ function byId(id) {
   return all().find((c) => c.id === id) || null;
 }
 
-/** Collection deja dans la bibliotheque (meme id dans le .json). */
+/** Theme deja dans le serveur (meme id d'origine). */
 function byRawId(rawId) {
   return all().find((c) => String(c.data?.id) === String(rawId)) || null;
 }
 
-/** Id Stremfin d'une nouvelle collection (sans separateurs de cle). */
+/** Id Stremfin d'un nouveau theme (sans separateurs de cle). */
 function newId(rawId) {
   const base = String(rawId).replace(/[^\w-]/g, '').slice(0, 60) || crypto.randomBytes(6).toString('hex');
   let id = base;
@@ -52,103 +52,45 @@ function revOf(data) {
   return crypto.createHash('sha1').update(JSON.stringify(data)).digest('hex').slice(0, 8);
 }
 
-/** Adresse sans son chemin (qui peut contenir un jeton) : pour l'interface et le journal. */
-const hostOf = (u) => String(u || '').replace(/^(https?:\/\/[^/]+).*/, '$1/…');
-
-/** Collections d'un .json : tableau, ou { collections: [...] }. */
-function parseCollections(json) {
-  let j = json;
-  if (typeof j === 'string') {
-    try {
-      j = JSON.parse(j);
-    } catch {
-      throw new Error('Fichier .json illisible');
-    }
-  }
-  const list = Array.isArray(j) ? j : Array.isArray(j?.collections) ? j.collections : null;
-  if (!list) throw new Error("Ce n'est pas un fichier de collections");
-  const out = list.filter((c) => c && c.id && Array.isArray(c.folders));
-  if (!out.length) throw new Error('Aucune collection dans ce fichier');
-  return out;
-}
-
-// Collections fournies avec Stremfin (Streaming, Kids, Genres) : listes TMDB, sans addon.
+// Bibliotheques fournies avec Stremfin : listes TMDB, sans addon. stremfin.json : Streaming, Kids,
+// Genres ; themes.json : Sagas, Studios, Decennies... Ne pas changer les ids (themes et groupes).
 const BUILTIN = path.join(__dirname, '..', 'assets', 'collections');
 
-/** Fichier image des collections fournies (/stremfin/collections/<nom>), ou null. */
+/** Fichier image des bibliotheques fournies (/stremfin/collections/<nom>), ou null. */
 function builtinImage(name) {
   const f = path.join(BUILTIN, 'img', path.basename(String(name)));
   return /\.(webp|jpg|gif)$/.test(f) && fs.existsSync(f) ? f : null;
 }
 
-/** Collections lues dans le fichier envoye (json), a l'adresse du .json (jsonUrl), ou fournies (builtin). */
-async function readCollections({ json, jsonUrl, builtin }) {
-  if (builtin) {
-    if (!require('./tmdb').enabled()) throw new Error('Ajoute d’abord ta clé TMDB (Réglages → Métadonnées)');
-    return parseCollections(fs.readFileSync(path.join(BUILTIN, 'stremfin.json'), 'utf8'));
-  }
-  if (jsonUrl) {
-    if (!safeUrl(jsonUrl)) throw new Error('Adresse du .json invalide');
-    let j;
-    try {
-      j = await getJson(jsonUrl, { upstream: config.get().settings.upstream, timeout: 20000 });
-    } catch (e) {
-      throw new Error(`.json injoignable : ${e.message}`);
-    }
-    return parseCollections(j);
-  }
-  if (json === undefined || json === null || json === '') throw new Error('Envoie un fichier .json ou donne son adresse');
-  return parseCollections(json);
+/** Bibliotheques fournies : une de films et une de series par theme du fichier. */
+function readBuiltins() {
+  const read = (file) => {
+    const j = JSON.parse(fs.readFileSync(path.join(BUILTIN, file), 'utf8'));
+    return Array.isArray(j) ? j : j.collections;
+  };
+  return ['stremfin.json', 'themes.json'].flatMap(read).flatMap((raw) => TYPES.map((type) => part(raw, type)).filter((x) => x.folders.length));
 }
 
-/** Adresses d'addons donnees dans l'interface (une par ligne), au format manifest.json. */
-function addonList(urls) {
-  const list = (Array.isArray(urls) ? urls : String(urls || '').split(/\s+/)).map((u) => String(u).trim()).filter(Boolean);
-  return [...new Set(list)].map((u) => {
-    try {
-      return config.normalizeManifestUrl(u);
-    } catch {
-      throw new Error(`Adresse d'addon invalide : ${hostOf(u)}`);
-    }
-  });
+/** Films ou series : ce que donne une liste. */
+const typeOf = (src) => ((src.provider || 'addon') === 'addon' ? src.type : mediaTypeOf(src));
+
+const withType = (title, type) => `${title} · ${require('./catalog').label(type)}`;
+
+/** Moitie films ou series d'un theme qui melange les deux : ses groupes, avec leurs seules listes de ce type. */
+function part(data, type) {
+  const folders = (data.folders || []).map((f) => ({ ...f, sources: (f.sources || []).filter((s) => typeOf(s) === type) })).filter((f) => f.sources.length);
+  return { ...data, id: type === 'movie' ? data.id : `${data.id}-series`, type, title: withType(data.title || 'Bibliothèque', type), folders };
 }
 
 /**
- * Addons cites par des collections (les sources ne donnent souvent que leur id) : cherches
- * parmi les adresses donnees, puis les addons deja connus (collections deja ajoutees, profils).
- * Renvoie { addons: { addonId: { url, name, catalogs } }, missing: [ids], errors: [messages] }.
+ * Id de la bibliotheque d'un theme dans les apps. Series separees d'un ancien theme mixte : elles
+ * gardent l'id que les apps connaissent (ref).
  */
-async function resolveAddons(addonUrls, raws) {
-  const wanted = new Set();
-  for (const raw of raws) {
-    for (const f of raw.folders || []) {
-      for (const src of f.sources || []) if ((src.provider || 'addon') === 'addon' && src.addonId && !safeUrl(src.addonBaseUrl)) wanted.add(src.addonId);
-    }
-  }
-  const candidates = [...addonUrls];
-  for (const c of all()) for (const [id, a] of Object.entries(c.addons || {})) if (wanted.has(id)) candidates.push(a.url);
-  for (const p of config.get().profiles) for (const a of p.addons) if (wanted.has(a.manifest?.id)) candidates.push(a.url);
-  const addons = {};
-  const errors = [];
-  await Promise.all(
-    [...new Set(candidates)].map(async (url) => {
-      try {
-        const m = await getJson(url, { upstream: config.get().settings.upstream, timeout: 15000 });
-        if (m?.id && wanted.has(m.id) && !addons[m.id]) {
-          addons[m.id] = { url, name: String(m.name || m.id), catalogs: Object.fromEntries((m.catalogs || []).map((k) => [`${k.type}|${k.id}`, String(k.name || k.id)])) };
-        }
-      } catch (e) {
-        if (addonUrls.includes(url)) errors.push(`Addon injoignable : ${hostOf(url)} (${e.message})`);
-        log(`manifest KO ${hostOf(url)} : ${e.message}`);
-      }
-    })
-  );
-  return { addons, missing: [...wanted].filter((id) => !addons[id]), errors };
-}
+const libIdOf = (c, type = c.type) => `col:${c.ref || c.id}:${type}`;
 
 /**
- * Collection remplacee par celle de Stremfin : une image choisie qui venait de l'ancien .json
- * (couverture ou GIF d'un dossier) devient la meme image, servie par Stremfin.
+ * Theme remplace par celui de Stremfin : une image choisie qui venait de l'ancien (couverture ou
+ * GIF d'un groupe) devient la meme image, servie par Stremfin.
  */
 function keepChosenImages(c, raw) {
   const fields = ['coverImageUrl', 'heroBackdropUrl', 'focusGifUrl', 'titleLogoUrl'];
@@ -160,177 +102,354 @@ function keepChosenImages(c, raw) {
   for (const h of [c, ...Object.values(c.images || {})]) if (urls.has(h.image)) h.image = urls.get(h.image);
 }
 
-/** Ajoute ou met a jour une collection ; origin = { json: adresse du .json ou null, addonUrls } ou { builtin: true }. */
-function store(raw, addons, origin) {
+/** Ajoute ou met a jour un theme ; origin = { builtin: true } (suit Stremfin) ou { manual: true }. */
+function store(raw, origin, id = null) {
   const now = Date.now();
   let c = byRawId(raw.id);
   if (c && origin.builtin) keepChosenImages(c, raw);
   if (!c) {
-    c = { id: newId(raw.id), importedAt: now };
+    c = { id: id || newId(raw.id), importedAt: now };
     all().push(c);
   }
-  // Seulement les addons de cette collection (une adresse deja connue reste si l'addon ne repond pas).
-  const used = {};
-  for (const f of raw.folders || []) {
-    for (const src of f.sources || []) {
-      const a = addons[src.addonId] || c.addons?.[src.addonId];
-      if (!src.addonId || !a) continue;
-      // Noms des seuls catalogues utilises (pour l'interface).
-      const key = `${src.type}|${src.catalogId}`;
-      used[src.addonId] ??= { url: a.url, name: a.name, catalogs: {} };
-      if (a.catalogs?.[key]) used[src.addonId].catalogs[key] = a.catalogs[key];
-    }
-  }
-  Object.assign(c, { title: String(raw.title || raw.name || 'Collection'), origin, data: raw, addons: used, rev: revOf({ raw, used }), updatedAt: now, missing: false });
-  // Anciennes collections importees d'un compte Nuvio.
-  delete c.nuvioProfile;
-  delete c.nuvioProfileName;
+  Object.assign(c, { origin, data: raw, rev: revOf(raw), updatedAt: now });
+  if (raw.type) c.type = raw.type;
+  // Nom choisi dans l'admin : garde quand la bibliotheque fournie est mise a jour.
+  c.title = c.customTitle || String(raw.title || 'Bibliothèque');
   return c;
 }
 
-/** Apercu d'un .json avant l'ajout : ses collections et les addons manquants. */
-async function preview(input) {
-  const raws = await readCollections(input);
-  const r = await resolveAddons(addonList(input.addonUrls), raws);
-  return {
-    collections: raws.map((raw) => ({
+/** Bibliotheques fournies avec Stremfin, avec leur etat : absente, suivie, ou modifiee dans l'admin. */
+function builtins() {
+  return readBuiltins().map((raw) => {
+    const c = byRawId(raw.id);
+    return {
       rawId: String(raw.id),
-      title: String(raw.title || raw.name || 'Collection'),
+      title: String(raw.title),
+      type: raw.type,
       folders: raw.folders.length,
-      sources: raw.folders.reduce((n, f) => n + (f.sources?.length || 0), 0),
-      backdrop: imageOf({ data: raw }) || safeUrl(raw.folders[0]?.coverImageUrl),
-      imported: !!byRawId(raw.id),
-      // Deja la version fournie avec Stremfin (et non la meme collection venue d'un .json).
-      builtin: !!byRawId(raw.id)?.origin?.builtin
-    })),
-    addons: Object.values(r.addons).map((a) => a.name),
-    missing: r.missing,
-    errors: r.errors
-  };
+      cover: safeUrl(raw.folders[0]?.coverImageUrl),
+      state: !c ? 'absent' : c.origin?.builtin ? 'followed' : 'modified'
+    };
+  });
 }
 
-/** Ajoute (ou met a jour) les collections choisies d'un .json. Renvoie leurs ids. */
-async function importFrom(input, rawIds) {
+/** Ajoute des bibliotheques fournies, ou les remet a la version de Stremfin. Renvoie leurs ids. */
+function addBuiltins(rawIds) {
+  if (!require('./tmdb').enabled()) throw new Error('Ajoute d’abord ta clé TMDB (Réglages → Métadonnées)');
   const wanted = new Set((rawIds || []).map(String));
-  const raws = (await readCollections(input)).filter((raw) => wanted.has(String(raw.id)));
-  if (!raws.length) throw new Error('Aucune collection choisie');
-  const addonUrls = addonList(input.addonUrls);
-  const { addons } = await resolveAddons(addonUrls, raws);
-  const origin = input.builtin ? { builtin: true } : { json: input.jsonUrl ? String(input.jsonUrl) : null, addonUrls };
-  const added = raws.map((raw) => store(raw, addons, origin).id);
+  const raws = readBuiltins().filter((raw) => wanted.has(String(raw.id)));
+  if (!raws.length) throw new Error('Aucune bibliothèque choisie');
+  const added = raws.map((raw) => {
+    const c = byRawId(raw.id);
+    // Retour a la version de Stremfin : les images des groupes qui n'y sont pas ne servent plus.
+    if (c) {
+      const kept = new Set(raw.folders.map(fid));
+      libraryImages.moveTargets(c, new Map(Object.keys(c.images || {}).filter((t) => !kept.has(t.split(':')[0])).map((t) => [t, null])));
+    }
+    return store(raw, { builtin: true }).id;
+  });
   config.save();
-  log(`${added.length} collection(s) ajoutee(s) depuis ${origin.builtin ? 'Stremfin' : origin.json ? hostOf(origin.json) : 'un fichier .json'}`);
+  log(`${added.length} bibliotheque(s) de Stremfin ajoutee(s) ou retablie(s)`);
   return added;
 }
 
-/**
- * Met a jour les collections venues d'une adresse de .json (relue) ; celles qui n'y sont plus
- * restent, marquees. Les collections venues d'un fichier se mettent a jour en le renvoyant.
- * Celles fournies avec Stremfin suivent sa version.
- */
-async function refresh() {
+/** Les bibliotheques fournies, non modifiees dans l'admin, suivent la version de Stremfin. */
+function refresh() {
   let updated = 0;
-  let missing = 0;
-  const errors = [];
-  if (all().some((c) => c.origin?.builtin) && require('./tmdb').enabled()) {
-    for (const raw of await readCollections({ builtin: true })) {
-      const c = byRawId(raw.id);
-      if (!c?.origin?.builtin || revOf({ raw, used: {} }) === c.rev) continue;
-      store(raw, {}, c.origin);
-      updated++;
-    }
+  for (const raw of readBuiltins()) {
+    const c = byRawId(raw.id);
+    if (!c?.origin?.builtin || revOf(raw) === revOf(c.data)) continue;
+    store(raw, c.origin);
+    updated++;
   }
-  const groups = new Map();
-  for (const c of all()) {
-    if (!c.origin?.json) continue;
-    if (!groups.has(c.origin.json)) groups.set(c.origin.json, []);
-    groups.get(c.origin.json).push(c);
-  }
-  for (const [jsonUrl, list] of groups) {
-    try {
-      const raws = await readCollections({ jsonUrl });
-      const addonUrls = [...new Set(list.flatMap((c) => c.origin.addonUrls || []))];
-      const { addons } = await resolveAddons(addonUrls, raws);
-      const found = new Map(raws.map((raw) => [String(raw.id), raw]));
-      for (const c of list) {
-        const raw = found.get(String(c.data.id));
-        if (raw) {
-          const rev = c.rev;
-          if (store(raw, addons, c.origin).rev !== rev) updated++;
-        } else if (!c.missing) {
-          c.missing = true;
-          missing++;
-        }
-      }
-    } catch (e) {
-      errors.push(`${hostOf(jsonUrl)} : ${e.message}`);
-      log(`mise a jour KO ${hostOf(jsonUrl)} : ${e.message}`);
-    }
-  }
+  if (!updated) return;
   config.save();
-  if (groups.size) log(`mise a jour : ${updated} modifiee(s), ${missing} disparue(s)`);
-  return { updated, missing, errors };
+  log(`${updated} bibliotheque(s) de Stremfin mise(s) a jour`);
 }
 
-// ---- Collections creees dans l'admin -------------------------------------------------------------
+// ---- Conversion (une seule fois) -------------------------------------------------------------------
+
+const MIGRATION = 'groups-2026';
+const SPLIT = 'types-2026';
+const SAGAS = 'tmdb-sagas';
+
+/**
+ * Passage aux bibliotheques faites de groupes, apres une sauvegarde : les collections venues d'un
+ * .json (Nuvio, Xperience) deviennent des themes ordinaires, sans leurs listes Trakt, et les sagas ne
+ * sont plus dans les collections de Films (une option de cette bibliotheque les remet). Puis un theme
+ * qui melange films et series devient deux themes (splitTypes).
+ */
+async function convert() {
+  const s = config.get();
+  const first = !s.migrations.includes(MIGRATION);
+  const mixed = s.migrations.includes(SPLIT) ? [] : s.collections.filter((c) => c.id !== MAIN_ID && !c.type);
+  if (!first && s.migrations.includes(SPLIT)) return;
+  const old = first ? s.collections.filter((c) => !c.origin?.builtin && !c.origin?.manual) : [];
+  const holders = first ? [s.libraryDefaults, ...s.profiles].filter(Boolean) : [];
+  const sagas = holders.flatMap((h) => Object.entries(h.catalogs || {}).filter(([k, v]) => k.endsWith(`|collection|${SAGAS}`) && v?.enabled));
+  if (old.length || sagas.length || mixed.length) {
+    try {
+      await require('./backup').create('auto');
+    } catch (e) {
+      // Sans sauvegarde, rien n'est converti : nouvel essai au prochain demarrage.
+      return log(`conversion remise a plus tard, sauvegarde impossible : ${e.message}`);
+    }
+  }
+  for (const [, v] of sagas) v.enabled = false;
+  for (const c of old) {
+    let trakt = 0;
+    const moves = new Map();
+    for (const f of c.data.folders || []) {
+      const list = Array.isArray(f.sources) ? f.sources : [];
+      const kept = [];
+      list.forEach((src, i) => {
+        if (src.provider === 'trakt') {
+          trakt++;
+          moves.set(`${fid(f)}:${i}`, null);
+          return;
+        }
+        if (kept.length !== i) moves.set(`${fid(f)}:${i}`, `${fid(f)}:${kept.length}`);
+        // Addon deja sur le serveur : la liste le suit s'il change d'adresse.
+        const url = (src.provider || 'addon') === 'addon' && addonManifestUrl(src, c);
+        const lib = url && s.addons.find((a) => a.url === url);
+        kept.push(lib ? { ...src, lib: lib.id } : src);
+      });
+      f.sources = kept;
+    }
+    if (moves.size) libraryImages.moveTargets(c, moves);
+    for (const k of ['nuvioProfile', 'nuvioProfileName', 'missing']) delete c[k];
+    c.origin = { manual: true };
+    c.rev = revOf(c.data);
+    log(`« ${c.title} » ne suit plus son fichier .json${trakt ? ` (${trakt} liste(s) Trakt retiree(s))` : ''}`);
+  }
+  if (first) s.migrations.push(MIGRATION);
+  for (const c of mixed) splitTypes(c);
+  if (!s.migrations.includes(SPLIT)) s.migrations.push(SPLIT);
+  config.save();
+}
+
+/**
+ * Un theme de films et de series devient deux themes, avec leurs images. Celui des series est donne
+ * aux memes profils, juste apres ; dans les apps, les deux bibliotheques gardent leur id et leurs reglages.
+ */
+function splitTypes(c) {
+  const s = config.get();
+  const data = c.data;
+  const old = data.folders || [];
+  const types = TYPES.filter((t) => old.some((f) => (f.sources || []).some((x) => typeOf(x) === t)));
+  const named = (x, type) => {
+    if (x.customTitle) x.customTitle = withType(x.customTitle, type);
+    x.type = type;
+    x.title = x.customTitle || x.data.title;
+    x.rev = revOf(x.data);
+  };
+  // Images generees : a refaire, leur nom et leur contenu changent.
+  for (const t of Object.keys(c.autoImages || {})) libraryImages.dropAuto(c, t);
+  if (types.length < 2) {
+    const type = types[0] || 'movie';
+    c.data = { ...data, id: type === 'series' ? `${data.id}-series` : data.id, type, title: withType(data.title || c.title, type) };
+    return named(c, type);
+  }
+  // Nouvelle place des images de listes ("groupe:n") dans chaque moitie.
+  const places = (type) => {
+    const out = new Map();
+    for (const f of old) {
+      let n = 0;
+      (f.sources || []).forEach((x, i) => out.set(`${fid(f)}:${i}`, typeOf(x) === type ? `${fid(f)}:${n++}` : null));
+      out.set(fid(f), n ? fid(f) : null);
+    }
+    return out;
+  };
+  const { id, images, autoImages, image, ...rest } = c;
+  const d = { id: newId(`${id}-series`), ref: id, ...rest, data: part(data, 'series') };
+  s.collections.splice(s.collections.indexOf(c) + 1, 0, d);
+  libraryImages.copyTarget(c, '', d, '');
+  for (const [from, to] of places('series')) if (to) libraryImages.copyTarget(c, from, d, to);
+  const moves = places('movie');
+  for (const [from, to] of moves) if (from === to) moves.delete(from);
+  libraryImages.moveTargets(c, moves);
+  c.data = part(data, 'movie');
+  named(c, 'movie');
+  named(d, 'series');
+
+  const add = (list, from, to) => (Array.isArray(list) && list.includes(from) ? list.flatMap((x) => (x === from ? [from, to] : [x])) : list);
+  const key = (x) => `${ADDON_URL}|nuviocol|col:${x}`;
+  for (const h of [s.libraryDefaults, ...s.profiles].filter(Boolean)) {
+    if (h.collections) h.collections = add(h.collections, id, d.id);
+    for (const k of ['catalogOrder', 'myMediaExcludes', 'latestExcludes']) if (h[k]) h[k] = add(h[k], key(id), key(d.id));
+    const e = h.catalogs?.[key(id)];
+    if (e) {
+      const { auto, image: own, card, ...conf } = e;
+      const name = conf.name;
+      if (name) e.name = withType(name, 'movie');
+      h.catalogs[key(d.id)] = { ...conf, ...(name ? { name: withType(name, 'series') } : {}) };
+    }
+    if (h.setup?.offers?.collections) h.setup.offers.collections = add(h.setup.offers.collections, id, d.id);
+  }
+  for (const i of s.invites || []) if (i.offers?.collections) i.offers.collections = add(i.offers.collections, id, d.id);
+  log(`« ${data.title || c.title} » separee en films et series`);
+}
+
+// ---- Contenu d'un theme, regle dans l'admin -----------------------------------------------------------
 
 const MAX_FOLDERS = 60;
 const MAX_LISTS = 40;
+const text = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+/** Addon du serveur d'une liste ({ id, url, name, manifest }), ou undefined. */
+const libOf = (src) => (src.lib ? config.get().addons.find((a) => a.id === src.lib) : undefined);
+
+/** Catalogues d'un addon utilisables comme listes : [{ type, id, name, genres, genreRequired }]. */
+function addonCatalogs(manifest) {
+  return (manifest?.catalogs || [])
+    .filter((k) => k.type === 'movie' || k.type === 'series')
+    .map((k) => {
+      const extras = require('./catalog').extrasOf(k);
+      const genre = extras.find((e) => e.name === 'genre');
+      const usable = !extras.some((e) => e.isRequired && e.name !== 'skip' && e.name !== 'genre');
+      return { type: k.type, id: k.id, name: String(k.name || k.id), genres: Array.isArray(genre?.options) ? genre.options.map(String) : [], genreRequired: !!genre?.isRequired, usable };
+    })
+    .filter((k) => k.usable && (!k.genreRequired || k.genres.length))
+    .map(({ usable, ...k }) => k);
+}
+
+/** Addons proposes pour les listes d'un groupe (tous, ou ceux d'un profil) : jamais leur adresse. */
+function addonChoices(profile = null) {
+  const own = profile && new Set(profile.addons.map((a) => a.lib));
+  return config
+    .get()
+    .addons.filter((a) => a.manifest && (!own || own.has(a.id)))
+    .map((a) => ({ id: a.id, name: String(a.name || a.manifest.name || 'Addon'), catalogs: addonCatalogs(a.manifest) }))
+    .filter((a) => a.catalogs.length);
+}
+
+/** Nouvelle liste envoyee par l'interface, verifiee. owner : profil d'une bibliotheque privee. */
+function cleanList(src, owner) {
+  if (src?.provider !== 'addon') return require('./tmdbLinks').cleanSource(src);
+  const a = libOf(src);
+  const profile = owner && config.getProfile(owner);
+  // Un utilisateur ne se sert que des addons de son profil.
+  if (!a || (owner && !profile?.addons.some((x) => x.lib === a.id))) throw new Error('Addon introuvable');
+  const k = addonCatalogs(a.manifest).find((x) => x.type === src.type && x.id === src.catalogId);
+  if (!k) throw new Error('Ce catalogue n’existe plus dans l’addon');
+  const genre = k.genres.includes(String(src.genre)) ? String(src.genre) : k.genreRequired ? k.genres[0] : undefined;
+  const out = { provider: 'addon', lib: a.id, type: k.type, catalogId: k.id, title: text(src.title, 120) || k.name };
+  if (genre) out.genre = genre;
+  return out;
+}
 
 /**
- * Cree (id null) ou modifie une collection faite dans l'admin : { title, folders: [{ id?, title,
- * lists: [{ from: "dossier:n" (liste deja presente) ou source, title }] }] }, dans l'ordre voulu.
- * Les images choisies suivent leur dossier ou leur liste. owner : profil qui la cree pour lui seul.
+ * Cree (id null) ou modifie un theme : { title, folders: [{ id?, title, lists: [{ from: "groupe:n"
+ * (liste deja presente) ou source, title }] }] }, dans l'ordre voulu. Les images suivent leur groupe
+ * ou leur liste, et ce qui n'est pas touche reste tel quel. Une bibliotheque fournie dont le contenu
+ * change ne suit plus Stremfin. A la creation, type : "movie" ou "series" (tout le contenu est de ce
+ * type). owner : profil qui la cree pour lui seul.
  */
 function saveManual(id, body, owner = null) {
-  const { cleanSource } = require('./tmdbLinks');
   const c = id ? byId(id) : null;
-  if (id && !c?.origin?.manual) throw new Error('Cette collection ne se modifie pas ici');
-  const text = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
-  const title = text(body?.title, 80);
-  if (!title) throw new Error('Donne un nom à la collection');
-  const input = Array.isArray(body.folders) ? body.folders : [];
-  if (!input.length) throw new Error('Ajoute au moins un dossier');
-  if (input.length > MAX_FOLDERS) throw new Error(`${MAX_FOLDERS} dossiers au plus`);
+  const main = id === MAIN_ID;
+  if (id && !c && !main) throw new Error('Bibliothèque introuvable');
+  const title = main ? 'Films et séries' : text(body?.title, 80);
+  if (!title) throw new Error('Donne un nom à la bibliothèque');
+  const type = main ? null : c?.type || body?.type;
+  if (!main && !TYPES.includes(type)) throw new Error('Choisis des films ou des séries');
+  const input = Array.isArray(body?.folders) ? body.folders : [];
+  if (input.length > MAX_FOLDERS) throw new Error(`${MAX_FOLDERS} groupes au plus`);
   const old = new Map((c?.data.folders || []).map((f) => [fid(f), f]));
-  // Cibles d'images ("dossier", "dossier:n") : sans nouvelle place, elles disparaissent.
+  // Cibles d'images ("groupe", "groupe:n") : sans nouvelle place, elles disparaissent.
   const moves = new Map();
   for (const [key, f] of old) {
     moves.set(key, null);
-    f.sources.forEach((_, i) => moves.set(`${key}:${i}`, null));
+    (f.sources || []).forEach((_, i) => moves.set(`${key}:${i}`, null));
   }
   const used = new Set();
   const folders = input.map((f) => {
     const name = text(f?.title, 80);
-    if (!name) throw new Error('Donne un nom à chaque dossier');
+    if (!name) throw new Error('Donne un nom à chaque groupe');
     const lists = Array.isArray(f.lists) ? f.lists : [];
-    if (lists.length > MAX_LISTS) throw new Error(`${MAX_LISTS} listes au plus par dossier`);
-    const key = old.has(f.id) && !used.has(f.id) ? f.id : crypto.randomBytes(8).toString('hex');
+    if (lists.length > MAX_LISTS) throw new Error(`${MAX_LISTS} listes au plus par groupe`);
+    const before = old.has(f.id) && !used.has(f.id) ? old.get(f.id) : null;
+    const key = before ? f.id : crypto.randomBytes(8).toString('hex');
     used.add(key);
-    if (old.has(key)) moves.set(key, key);
+    if (before) moves.set(key, key);
     const sources = lists.map((l, i) => {
-      const [from, n] = String(l?.from || '').split(':');
-      const src = l?.from ? old.get(from)?.sources[Number(n)] : l?.source;
-      if (!src) throw new Error('Liste TMDB invalide');
-      if (l.from) moves.set(l.from, `${key}:${i}`);
-      return cleanSource({ ...src, title: text(l.title, 120) || src.title });
+      if (!l?.from) {
+        const src = cleanList({ ...l?.source, title: text(l?.title, 120) || l?.source?.title }, c?.owner || owner);
+        if (type && typeOf(src) !== type) throw new Error(type === 'movie' ? 'Cette bibliothèque ne prend que des films' : 'Cette bibliothèque ne prend que des séries');
+        return src;
+      }
+      const [from, n] = String(l.from).split(':');
+      const src = old.get(from)?.sources?.[Number(n)];
+      if (!src) throw new Error('Liste introuvable');
+      moves.set(l.from, `${key}:${i}`);
+      const wanted = text(l.title, 120);
+      if (!wanted || wanted === catalogName(c, src)) return src;
+      // Renommee : le nom choisi remplace aussi la sorte de liste (« nouveautes »...).
+      const { list, ...rest } = src;
+      return { ...rest, title: wanted };
     });
-    return { id: key, title: name, tileShape: 'LANDSCAPE', sources };
+    return before ? { ...before, title: name, sources } : { id: key, title: name, tileShape: 'LANDSCAPE', sources };
   });
+  const changed = !c || JSON.stringify(folders) !== JSON.stringify(c.data.folders);
+  const renamed = c && title !== c.title;
+  if (c && !changed && !renamed) return c.id;
   for (const [from, to] of moves) if (from === to) moves.delete(from);
-  if (c) {
+  if (c && changed) {
     libraryImages.moveTargets(c, moves);
     // Images generees d'apres les titres : a refaire pour ce dont le contenu a change.
     const same = (a, b) => JSON.stringify(a?.sources) === JSON.stringify(b?.sources);
     for (const f of folders) if (old.has(f.id) && !same(old.get(f.id), f)) libraryImages.dropAuto(c, f.id);
-    if (!same(c.data.folders[0], folders[0])) libraryImages.dropAuto(c, '');
+    if (!same((c.data.folders || [])[0], folders[0])) libraryImages.dropAuto(c, '');
   }
-  const created = !c;
-  const saved = store({ id: c?.data.id || `stremfin-${crypto.randomBytes(8).toString('hex')}`, title, autoTile: true, folders }, {}, { manual: true });
-  if (created && owner) saved.owner = owner;
+  if (c?.origin?.builtin && !changed) {
+    // Bibliotheque fournie seulement renommee : elle continue de suivre Stremfin.
+    c.title = c.customTitle = title;
+    c.updatedAt = Date.now();
+    config.save();
+    return c.id;
+  }
+  if (c) delete c.customTitle;
+  const raw = { autoTile: true, ...c?.data, id: c?.data.id || (main ? MAIN_ID : `stremfin-${crypto.randomBytes(8).toString('hex')}`), title, folders, ...(type ? { type } : {}) };
+  const saved = store(raw, { manual: true }, main ? MAIN_ID : null);
+  if (!c && owner) saved.owner = owner;
   config.save();
-  log(`collection « ${title} » ${c ? 'modifiee' : 'creee'} (${folders.length} dossier(s))`);
+  log(`« ${title} » ${c ? 'modifiee' : 'creee'} (${folders.length} groupe(s))`);
   return saved.id;
+}
+
+/** Copie (ou deplace) un groupe vers un autre theme, avec son image. to : id d'un theme, ou MAIN_ID. */
+function transferGroup(fromId, folderId, toId, move = false) {
+  const a = byId(fromId);
+  const f = a?.data.folders.find((x) => fid(x) === folderId);
+  let b = byId(toId);
+  if (!f || (!b && toId !== MAIN_ID)) throw new Error('Bibliothèque ou groupe introuvable');
+  if (a === b) throw new Error('Ce groupe est déjà dans cette bibliothèque');
+  if (!b) b = byId(saveManual(MAIN_ID, { folders: [] }));
+  if (b.data.folders.length >= MAX_FOLDERS) throw new Error(`${MAX_FOLDERS} groupes au plus`);
+  const id = crypto.randomBytes(8).toString('hex');
+  // Adresse de secours d'un ancien addon : la liste copiee garde la sienne.
+  const taken = (f.sources || []).filter((src) => !b.type || typeOf(src) === b.type);
+  if (f.sources?.length && !taken.length) throw new Error(b.type === 'movie' ? 'Cette bibliothèque ne prend que des films' : 'Cette bibliothèque ne prend que des séries');
+  const sources = taken.map((src) => {
+    const known = !src.lib && a.addons?.[src.addonId];
+    if (known) b.addons = { ...b.addons, [src.addonId]: b.addons?.[src.addonId] || known };
+    return { ...src };
+  });
+  const put = (c, folders) => {
+    if (c.customTitle) c.data = { ...c.data, title: c.customTitle };
+    delete c.customTitle;
+    store({ ...c.data, folders }, { manual: true });
+  };
+  libraryImages.copyTarget(a, folderId, b, id);
+  put(b, [...b.data.folders, { ...f, id, sources }]);
+  if (move) {
+    libraryImages.moveTargets(a, new Map([folderId, ...(f.sources || []).map((_, i) => `${folderId}:${i}`)].map((t) => [t, null])));
+    put(a, a.data.folders.filter((x) => x !== f));
+    libraryImages.dropAuto(a, '');
+  }
+  config.save();
+  log(`groupe « ${f.title} » ${move ? 'deplace' : 'copie'} de « ${a.title} » vers « ${b.title} »`);
+  return id;
 }
 
 /**
@@ -361,8 +480,29 @@ function remove(id) {
   config.get().collections = all().filter((c) => c.id !== id);
   if (all().length === before) return false;
   for (const p of config.get().profiles) p.collections = (p.collections || []).filter((x) => x !== id);
+  prune();
   config.save();
   return true;
+}
+
+/** Oublie la place, les noms et les images des themes supprimes, dans toutes les organisations. */
+function prune() {
+  const gone = (k) => {
+    if (/^lib:col:/.test(k)) return !all().some((c) => (c.type ? [c.type] : TYPES).some((t) => k === `lib:${libIdOf(c, t)}`));
+    const m = /^stremfin:\/\/collections\|nuviocol\|col:(.+)$/.exec(k);
+    return !!m && !byId(m[1]);
+  };
+  let n = 0;
+  for (const h of [config.get().libraryDefaults, ...config.get().profiles].filter(Boolean)) {
+    const keys = Object.keys(h.catalogs || {}).filter(gone);
+    libraryImages.forget(h, keys);
+    n += keys.length;
+    if (Array.isArray(h.catalogOrder) && h.catalogOrder.some(gone)) {
+      h.catalogOrder = h.catalogOrder.filter((k) => !gone(k));
+      n++;
+    }
+  }
+  return n;
 }
 
 /** Attribue une collection a la liste de profils donnee (et la retire des autres). */
@@ -380,19 +520,15 @@ function assign(id, profileIds) {
   return true;
 }
 
-let timer = null;
-function start() {
-  clearTimeout(timer);
-  const run = () => {
-    refresh()
-      .catch((e) => log(`mise a jour KO : ${e.message}`))
-      .finally(() => {
-        timer = setTimeout(run, REFRESH_EVERY);
-        timer.unref();
-      });
-  };
-  timer = setTimeout(run, 5 * 60e3);
-  timer.unref();
+/** Au demarrage : conversion (une fois), puis version de Stremfin des bibliotheques fournies. */
+async function start() {
+  try {
+    await convert();
+    if (prune()) config.save();
+    refresh();
+  } catch (e) {
+    log(`demarrage KO : ${e.message}`);
+  }
 }
 
 // ---- Sources ----------------------------------------------------------------------------------
@@ -406,13 +542,17 @@ function isGif(u) {
   }
 }
 
-/** Adresse http(s) d'un .json, ou image fournie avec Stremfin. */
+/** Image a une adresse http(s), ou fournie avec Stremfin. */
 function safeUrl(u) {
   return /^(https?:\/\/\S+|\/stremfin\/collections\/[\w.-]+)$/i.test(String(u || '')) ? String(u) : null;
 }
 
-/** Adresse du manifest d'une source "addon" : donnee par la source, trouvee chez Nuvio, ou l'addon de meme id d'un profil. */
+/**
+ * Adresse du manifest d'une source "addon" : addon du serveur (lib), ou, pour une ancienne liste venue
+ * d'un .json, adresse gardee avec le theme, donnee par la source, ou addon de meme id d'un profil.
+ */
 function addonManifestUrl(src, c) {
+  if (src.lib) return libOf(src)?.url || null;
   if (c?.addons?.[src.addonId]) return c.addons[src.addonId].url;
   const base = safeUrl(src.addonBaseUrl);
   if (base) return base.replace(/\/manifest\.json(\?.*)?$/, '').replace(/\/+$/, '') + '/manifest.json';
@@ -444,10 +584,12 @@ function sourceView(c, folderId, i, src) {
     const url = addonManifestUrl(src, c);
     if (!url || !src.type || !src.catalogId) return null;
     const genre = src.genre && src.genre !== 'None' ? String(src.genre) : undefined;
-    return { key: `csrc|${url}|${src.type}|${src.catalogId}|${genre || ''}`, addonUrl: url, type: src.type, catId: src.catalogId, hasSkip: true, defaultGenre: genre };
+    const def = libOf(src)?.manifest?.catalogs?.find((k) => k.type === src.type && k.id === src.catalogId);
+    const hasSkip = !def || require('./catalog').extrasOf(def).some((e) => e.name === 'skip');
+    return { key: `csrc|${url}|${src.type}|${src.catalogId}|${genre || ''}`, addonUrl: url, type: src.type, catId: src.catalogId, hasSkip, defaultGenre: genre };
   }
-  if (provider === 'tmdb' || provider === 'trakt') {
-    return { key: `csrc|${c.id}|${c.rev}|${folderId}|${i}`, addonUrl: ADDON_URL, type: mediaTypeOf(src), catId: `src:${c.id}:${folderId}:${i}`, hasSkip: true, warmMax: provider === 'tmdb' ? TMDB_WARM : undefined };
+  if (provider === 'tmdb') {
+    return { key: `csrc|${c.id}|${c.rev}|${folderId}|${i}`, addonUrl: ADDON_URL, type: mediaTypeOf(src), catId: `src:${c.id}:${folderId}:${i}`, hasSkip: true, warmMax: TMDB_WARM };
   }
   return null;
 }
@@ -480,34 +622,11 @@ const LIST_KIND = {
 
 /** Nom d'un catalogue de source (nom du manifest de l'addon de preference). */
 function catalogName(c, src) {
-  const name = String(src.title || { tmdb: 'TMDB', trakt: 'Trakt' }[src.provider] || '');
+  const name = String(src.title || (src.provider === 'tmdb' ? 'TMDB' : ''));
   const kind = (LIST_KIND[config.get().settings.language] || LIST_KIND.en)[src.list];
   if (kind) return `${name} : ${kind}`;
-  if (src.provider === 'tmdb' || src.provider === 'trakt') return name;
+  if (src.provider === 'tmdb') return name;
   return String(src.title || src.catalogName || c.addons?.[src.addonId]?.catalogs?.[`${src.type}|${src.catalogId}`] || src.catalogId);
-}
-
-/** Page d'une liste Trakt (identifiant d'app Trakt requis : Reglages -> Metadonnees). */
-async function traktPage(src, skip) {
-  const key = config.get().settings.traktClientId;
-  const listId = Number(src.traktListId);
-  if (!key || !listId) return { metas: [] };
-  const kind = mediaTypeOf(src) === 'series' ? 'show' : 'movie';
-  const page = Math.floor(skip / PAGE) + 1;
-  const url = `https://api.trakt.tv/lists/${listId}/items/${kind}?page=${page}&limit=${PAGE}`;
-  const items = await cache.cached(
-    'trakt|' + url,
-    6 * HOUR,
-    () => getJson(url, { headers: { 'trakt-api-key': key, 'trakt-api-version': '2', 'content-type': 'application/json' } }),
-    { stale: 3 * 24 * HOUR }
-  );
-  const list = (Array.isArray(items) ? items : []).map((x) => x[kind]).filter(Boolean);
-  if (src.sortHow === 'desc') list.reverse();
-  return {
-    metas: list
-      .map((m) => ({ id: m.ids?.imdb || (m.ids?.tmdb ? `tmdb:${m.ids.tmdb}` : null), type: mediaTypeOf(src), name: m.title, releaseInfo: m.year ? String(m.year) : undefined }))
-      .filter((m) => m.id)
-  };
 }
 
 // ---- Addon virtuel ------------------------------------------------------------------------------
@@ -515,17 +634,17 @@ async function traktPage(src, skip) {
 /** Image choisie dans l'interface pour un dossier ("dossier") ou un sous-dossier ("dossier:n"). */
 const customImage = (c, target) => c.images?.[target]?.image || null;
 
-/** Image d'origine de la collection (.json) : son fond, sinon celui de son premier dossier. */
-function nuvioImageOf(c) {
-  // Collections fournies : tuile generee par Stremfin (jaquettes et nom), sauf image choisie.
+/** Image d'origine d'un theme (bibliotheque fournie, ancien .json) : son fond, sinon celui de son premier groupe. */
+function ownImageOf(c) {
+  // Tuile generee par Stremfin (jaquettes et nom), sauf image choisie.
   if (c.data.autoTile) return safeUrl(c.data.backdropImageUrl);
   const f = (c.data.folders || [])[0] || {};
   return safeUrl(c.data.backdropImageUrl) || safeUrl(f.heroBackdropUrl) || safeUrl(f.coverImageUrl);
 }
 
-/** Image de la bibliotheque ("Mes medias") : celle choisie dans l'interface, sinon celle du .json. */
+/** Image de la bibliotheque ("Mes medias") : celle choisie dans l'interface, sinon la sienne. */
 function imageOf(c) {
-  return c.image || nuvioImageOf(c);
+  return c.image || ownImageOf(c);
 }
 
 /** Tuile de ses bibliotheques a theme : son image, sinon celle generee (null tant qu'elle n'est pas prete). */
@@ -714,7 +833,6 @@ async function catalog(type, id, extra = {}) {
   if (kind === 'src') {
     const src = (c.data.folders || []).find((f) => fid(f) === folderId)?.sources?.[Number(index)];
     if (src?.provider === 'tmdb') return require('./tmdb').collectionSource(src, skip);
-    if (src?.provider === 'trakt') return traktPage(src, skip);
   }
   return { metas: [] };
 }
@@ -723,58 +841,60 @@ async function catalog(type, id, extra = {}) {
 
 function sourceLabel(src, c) {
   const provider = src.provider || 'addon';
-  if (provider === 'tmdb') return { provider, title: src.title, label: catalogName(c, src), type: mediaTypeOf(src), needsKey: !require('./tmdb').enabled() };
-  if (provider === 'trakt') return { provider, label: src.title || `#${src.traktListId}`, needsKey: !config.get().settings.traktClientId };
-  let host = '';
-  try {
-    host = new URL(addonManifestUrl(src, c) || '').hostname;
-  } catch {}
+  if (provider === 'tmdb') return { provider, title: catalogName(c, src), label: catalogName(c, src), from: 'TMDB', type: mediaTypeOf(src), needsKey: !require('./tmdb').enabled() };
+  const lib = libOf(src);
   const genre = src.genre && src.genre !== 'None' ? ` · ${src.genre}` : '';
   const a = c.addons?.[src.addonId];
-  const name = src.addonName || a?.name || host || src.addonId || 'Addon';
-  const catalog = src.title || src.catalogName || a?.catalogs?.[`${src.type}|${src.catalogId}`] || src.catalogId;
-  return { provider, label: `${name} · ${catalog}${genre}`, type: src.type, broken: !addonManifestUrl(src, c) };
+  const name = lib?.name || lib?.manifest?.name || src.addonName || a?.name || src.addonId || 'Addon';
+  return { provider, title: catalogName(c, src), label: `${name} · ${catalogName(c, src)}${genre}`, from: `${name}${genre}`, type: src.type, broken: !addonManifestUrl(src, c) };
 }
 
 function describe(c) {
   return {
     id: c.id,
     title: c.title,
-    // Origine : creee dans l'admin, fournie avec Stremfin, adresse du .json (relue toutes les 6 h), fichier .json, ou ancien import Nuvio.
-    origin: c.origin?.builtin ? { kind: 'stremfin' } : c.origin?.manual ? { kind: 'manual' } : c.origin?.json ? { kind: 'url', host: hostOf(c.origin.json) } : c.origin ? { kind: 'file' } : { kind: 'nuvio' },
+    // "movie" ou "series" (null : groupes de Films et de Series).
+    type: c.type || null,
+    // Fournie avec Stremfin (et suivie), ou creee ou modifiee dans l'admin.
+    kind: c.origin?.builtin ? 'stremfin' : 'manual',
+    // Bibliotheque de Stremfin modifiee dans l'admin : elle peut revenir a sa version.
+    rawId: String(c.data.id),
+    restorable: !c.origin?.builtin && builtinIds().has(String(c.data.id)),
     // Creee par un utilisateur : seul son profil l'a.
     owner: c.owner || null,
     ownerName: c.owner ? config.getProfile(c.owner)?.name || '?' : null,
-    backdrop: imageOf(c),
-    pinned: !!c.data.pinToTop,
-    // Image de la tuile : choisie ici (image), sinon celle du .json (nuvioImage).
+    // Image de la tuile : choisie ici, sinon la sienne, sinon celle generee.
     image: c.image || null,
-    nuvioImage: nuvioImageOf(c),
+    ownImage: ownImageOf(c),
     autoImage: autoImageOf(c, ''),
-    missing: !!c.missing,
-    updatedAt: c.updatedAt,
     rev: c.rev,
     folders: (c.data.folders || []).map((f) => {
       const id = fid(f);
-      // Sous-dossiers seulement si le dossier a plusieurs sources (sinon : titres directement).
-      const subs = folderCatalogs(c, id).length > 1;
       return {
         id,
         title: String(f.title || ''),
-        shape: String(f.tileShape || 'POSTER').toUpperCase(),
         image: customImage(c, id),
-        nuvioImage: safeUrl(f.coverImageUrl) || safeUrl(f.heroBackdropUrl),
+        ownImage: safeUrl(f.coverImageUrl) || safeUrl(f.heroBackdropUrl),
         autoImage: autoImageOf(c, id),
-        subfolders: subs,
-        sources: (f.sources || []).map((src, i) => ({ ...sourceLabel(src, c), index: i, image: subs ? customImage(c, `${id}:${i}`) : null, autoImage: subs ? autoImageOf(c, `${id}:${i}`) : null }))
+        sources: (f.sources || []).map((src, i) => ({ ...sourceLabel(src, c), index: i }))
       };
     }),
     profiles: config.get().profiles.filter((p) => (p.collections || []).includes(c.id)).map((p) => p.id)
   };
 }
 
+let rawIds = null;
+const builtinIds = () => (rawIds ||= new Set(readBuiltins().map((raw) => String(raw.id))));
+
+/** Themes pour l'interface, sans celui, reserve, des groupes de Films et Series. */
 function list() {
-  return all().map(describe);
+  return all().filter((c) => c.id !== MAIN_ID).map(describe);
+}
+
+/** Groupes ajoutes par l'admin a Films et Series (meme forme qu'un theme). */
+function mainTheme() {
+  const c = byId(MAIN_ID);
+  return c ? describe(c) : { id: MAIN_ID, title: '', kind: 'manual', rev: '', folders: [], profiles: [] };
 }
 
 /** La cible d'image existe-t-elle ? ("" collection, "dossier", "dossier:n" sous-dossier) */
@@ -786,4 +906,4 @@ function imageTarget(c, target) {
   return index === undefined || (list.length > 1 && list.some((x) => x.index === Number(index)));
 }
 
-module.exports = { ADDON_URL, builtinImage, saveManual, thumbUrl, tileOf, imageTarget, list, preview, importFrom, refresh, remove, assign, start, addon, folderView, typedFolders, folderMetas, subfolders, sourceViewOf, warmViews, catalog, byId, imageOf, generationSpec };
+module.exports = { ADDON_URL, MAIN_ID, libIdOf, builtinImage, builtins, addBuiltins, addonChoices, saveManual, transferGroup, thumbUrl, tileOf, imageTarget, list, mainTheme, remove, assign, start, addon, folderView, typedFolders, folderMetas, subfolders, sourceViewOf, warmViews, catalog, byId, imageOf, generationSpec };

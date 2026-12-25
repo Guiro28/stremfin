@@ -78,8 +78,8 @@ function defaultSettings() {
     ffmpegPath: '',
     // Cle API TMDB (v3) : fiches traduites, catalogues Stremfin (tendances, sagas, collections).
     tmdbApiKey: process.env.TMDB_API_KEY || '',
-    // Applications Trakt (client id + secret) et Simkl (client id) : suivi des profils et
-    // listes Trakt des collections. Creees par l'admin sur trakt.tv / simkl.com.
+    // Applications Trakt (client id + secret) et Simkl (client id) : suivi des profils.
+    // Creees par l'admin sur trakt.tv / simkl.com.
     traktClientId: '',
     traktClientSecret: '',
     simklClientId: '',
@@ -222,7 +222,7 @@ function load() {
     profiles: Array.isArray(raw.profiles) ? raw.profiles.map((p) => ({ ...newProfile(p.name), ...p })) : [],
     // Bibliotheque d'addons du serveur : [{ id, url, name, manifest }], attribues ensuite aux profils.
     addons: Array.isArray(raw.addons) ? raw.addons : [],
-    // Bibliotheque de collections (fichiers .json + addons), attribuees ensuite aux profils.
+    // Bibliotheques a theme et leurs groupes (voir collections.js), attribuees ensuite aux profils.
     collections: Array.isArray(raw.collections) ? raw.collections : [],
     // Sources IPTV (voir iptvSources.js) : owner = null (serveur) ou id du profil (source privee).
     iptv: Array.isArray(raw.iptv) ? raw.iptv : [],

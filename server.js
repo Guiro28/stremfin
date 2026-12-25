@@ -175,7 +175,7 @@ server.listen(PORT, () => {
   require('./src/iptvSources').startRefreshing();
   // Enregistrements programmes (TV en direct).
   require('./src/iptv/dvr').startScheduler();
-  // Collections mises a jour depuis Nuvio toutes les 6 h.
+  // Bibliotheques a theme : conversion (une fois) et version de celles fournies avec Stremfin.
   require('./src/collections').start();
   // FFmpeg et l'encodeur video (carte graphique ou processeur), pour les conversions.
   require('./src/transcode/ffmpeg').refresh();

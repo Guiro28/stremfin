@@ -1,9 +1,11 @@
-// Bibliotheques "a la Ether" : peu de bibliotheques, chacune avec des rangees et des collections.
-// - Films / Series : une rangee par catalogue actif du profil (TMDB, addons, IPTV), dans son ordre.
-// - Une bibliotheque a theme par collection Nuvio du profil et par type ("Streaming · Films") :
-//   chaque dossier (Netflix, Disney+...) est une rangee et une collection, limitee a ce type.
-// Le contenu d'une bibliotheque est l'union de ses rangees (addon virtuel stremfin://libraries,
-// pagine et mis en cache par src/catalog.js). Les sagas TMDB sont des collections de Films.
+// Bibliotheques "a la Ether" : peu de bibliotheques, chacune faite de groupes. Un groupe est une
+// rangee et une collection dans Plex, une collection dans Jellyfin et Emby.
+// - Films / Series : un groupe par catalogue actif du profil (TMDB, addons, IPTV), et ceux crees
+//   par l'admin (collections.MAIN_ID), dans l'ordre du profil.
+// - Bibliotheques a theme du profil (src/collections.js), chacune de films ou de series
+//   ("Streaming · Films") : ses groupes (Netflix, Disney+...).
+// Le contenu d'une bibliotheque est l'union de ses groupes (addon virtuel stremfin://libraries,
+// pagine et mis en cache par src/catalog.js). Les sagas TMDB peuvent s'ajouter aux collections de Films.
 // Utilise par les apps Plex (src/plex/library.js) et Jellyfin / Emby (src/jellyfin).
 // Ordre et masquage choisis dans les apps : cles "lib:<id>" dans catalogOrder et myMediaExcludes.
 const crypto = require('crypto');
@@ -12,6 +14,8 @@ const catalog = require('./catalog');
 const layout = require('./layout');
 const collections = require('./collections');
 const tmdb = require('./tmdb');
+const libraryImages = require('./libraryImages');
+const config = require('./config');
 
 const ADDON_URL = 'stremfin://libraries';
 const PAGE = 50;
@@ -24,6 +28,21 @@ const keyOf = (lib) => `lib:${lib.id}`;
 
 /** Reglages d'une bibliotheque dans le profil (nom, image, rangees), ranges avec ceux des catalogues. */
 const settingsOf = (profile, key) => profile.catalogs?.[key] || {};
+
+/** Cle des reglages d'un groupe cree dans Films ou Series (nom, actif), dans profile.catalogs. */
+const groupKey = (folderId, type) => `grp:${folderId}:${type}`;
+
+/** Groupes crees par l'admin dans Films ou Series : [{ id, name, defaultName, view, folderId, colId, enabled }]. */
+function mainGroups(profile, type) {
+  const c = collections.byId(collections.MAIN_ID);
+  if (!c) return [];
+  const eff = layout.of(profile);
+  return collections.typedFolders(c, type).map((f) => {
+    const id = groupKey(f.id, type);
+    const conf = settingsOf(eff, id);
+    return { id, name: conf.name || f.title, defaultName: f.title, view: collections.folderView(c.id, f.id, type), folderId: f.id, colId: c.id, enabled: conf.enabled !== false };
+  });
+}
 
 /**
  * Rangees d'une bibliotheque a theme, avec les reglages du profil : ordre, noms, masquees.
@@ -60,12 +79,18 @@ function forAdmin(profile) {
 
 function build(profile) {
   const views = catalog.views(profile);
+  const pos = catalog.positionOf(profile);
+  const added = Object.fromEntries(TYPES.map((t) => [t, mainGroups(profile, t).filter((g) => g.enabled)]));
   // Reglages suivis : ceux du profil, ou l'organisation par defaut (layout.js).
   profile = layout.of(profile);
   const hidden = new Set(profile.myMediaExcludes || []);
   const out = [];
   for (const type of TYPES) {
-    const rows = views.filter((v) => v.type === type && !hidden.has(v.key)).map((v) => ({ id: v.key, name: v.name, view: v }));
+    // Catalogues puis groupes crees par l'admin, ranges ensemble dans l'ordre du profil.
+    const rows = [...views.filter((v) => v.type === type && !hidden.has(v.key)).map((v) => ({ id: v.key, name: v.name, view: v })), ...added[type]]
+      .map((r, i) => ({ r, i, at: pos({ key: r.id }) }))
+      .sort((a, b) => (a.at === b.at ? a.i - b.i : a.at - b.at))
+      .map((x) => x.r);
     // Sagas TMDB : collections de Films, si le profil les affiche.
     const sagas = type === 'movie' && tmdb.enabled() ? views.find((v) => v.type === 'collection' && v.catId === 'tmdb-sagas' && !hidden.has(v.key)) || null : null;
     const id = type === 'movie' ? 'films' : 'series';
@@ -75,10 +100,10 @@ function build(profile) {
     if (v.type !== 'nuviocol' || hidden.has(v.key)) continue;
     const c = collections.byId(String(v.catId).replace(/^col:/, ''));
     if (!c) continue;
-    for (const type of TYPES) {
-      const id = `col:${c.id}:${type}`;
+    for (const type of c.type ? [c.type] : TYPES) {
+      const id = collections.libIdOf(c, type);
       const rows = themedRows(profile, `lib:${id}`, collections.typedFolders(c, type), (f) => ({ id: f.id, view: collections.folderView(c.id, f.id, type), folderId: f.id }));
-      if (rows.length) out.push({ id, defaultName: `${v.name} · ${catalog.label(type)}`, type, image: collections.tileOf(c), main: false, colId: c.id, colName: v.name, rows });
+      if (rows.length) out.push({ id, defaultName: c.type ? v.name : `${v.name} · ${catalog.label(type)}`, type, image: collections.tileOf(c), main: false, colId: c.id, colName: v.name, rows });
     }
   }
   for (const l of out) {
@@ -217,35 +242,47 @@ function rowView(profile, entry) {
   return lib?.rows.find((r) => r.id === entry.data.rowId)?.view || null;
 }
 
-/** Images des dossiers d'une collection (par dossier), gardees 10 min. */
+/** Images des groupes d'un theme (par groupe), gardees 10 min tant qu'aucun reglage ne change. */
 const folderImages = new Map();
 async function imagesOf(colId) {
   const hit = folderImages.get(colId);
-  if (hit && Date.now() - hit.at < 600e3) return hit.map;
   const c = collections.byId(colId);
+  if (hit && hit.rev === config.revision() && Date.now() - hit.at < 600e3) return hit.map;
   const metas = c ? await collections.folderMetas(c).catch(() => []) : [];
   const map = new Map(metas.map((m) => [m.folderId, m]));
-  folderImages.set(colId, { at: Date.now(), map });
+  folderImages.set(colId, { at: Date.now(), rev: config.revision(), map });
   return map;
 }
 
 /**
- * Collections d'une bibliotheque : ses dossiers (bibliotheque a theme), ou tous les dossiers de ce
- * type (Films, Series), puis les sagas TMDB (Films). Renvoie { items: [{ uuid, name, type, poster,
- * background, count, saga }], total }.
+ * Images d'un groupe, vu comme une collection. Groupe fait de listes : les siennes. Catalogue
+ * (Films, Series) : celle choisie dans l'admin, sinon celle generee (jaquettes et nom), sinon le
+ * fond de son premier titre en attendant.
+ */
+async function rowImages(profile, lib, row) {
+  if (row.folderId) {
+    const img = (await imagesOf(row.colId || lib.colId)).get(row.folderId) || {};
+    return { poster: img.poster || undefined, background: img.background || img.poster || undefined, logo: img.logo || undefined, shape: img.shape || undefined };
+  }
+  let image = libraryImages.custom(profile, row.view.key) || libraryImages.autoImage(profile, row.view);
+  if (!image) {
+    const first = await Promise.race([catalog.slice(row.view, 0, 1).then((r) => r.metas[0]), new Promise((r) => setTimeout(r, 5000).unref())]).catch(() => null);
+    image = first?.background || first?.poster;
+  }
+  return { poster: image || undefined, background: image || undefined, shape: 'LANDSCAPE' };
+}
+
+/**
+ * Collections d'une bibliotheque : ses groupes, puis les sagas TMDB (Films, si le profil les
+ * affiche). Renvoie { items: [{ uuid, name, type, poster, background, count, saga }], total }.
  */
 async function collectionsOf(profile, lib, { start = 0, limit = PAGE } = {}) {
-  const all = forProfile(profile);
-  const themed = lib.main ? all.filter((l) => !l.main && l.type === lib.type) : [lib];
-  const folders = [];
-  for (const l of themed) {
-    const imgs = await imagesOf(l.colId);
-    for (const r of l.rows) {
-      const img = imgs.get(r.folderId) || {};
-      const data = { poster: img.poster || undefined, background: img.background || img.poster || undefined, logo: img.logo || undefined, shape: img.shape || undefined };
-      folders.push({ uuid: rowUuid(profile, l, r, data), name: r.name, type: lib.type, ...data, count: catalog.knownCount(r.view), saga: false });
-    }
-  }
+  const folders = await Promise.all(
+    lib.rows.map(async (r) => {
+      const data = await rowImages(profile, lib, r);
+      return { uuid: rowUuid(profile, lib, r, data), name: r.name, type: lib.type, ...data, count: catalog.knownCount(r.view), saga: false };
+    })
+  );
   const end = start + limit;
   const items = folders.slice(start, end);
   let total = folders.length;
@@ -260,4 +297,4 @@ async function collectionsOf(profile, lib, { start = 0, limit = PAGE } = {}) {
   return { items, total };
 }
 
-module.exports = { ADDON_URL, LIVE_IDS, liveLibs, liveConf, appOrder, keyOf, forProfile, forAdmin, byKey, visible, uuidOf, fromEntry, rowViews, byId, libraryView, catalog: libCatalog, rowUuid, rowView, collectionsOf };
+module.exports = { ADDON_URL, LIVE_IDS, groupKey, mainGroups, liveLibs, liveConf, appOrder, keyOf, forProfile, forAdmin, byKey, visible, uuidOf, fromEntry, rowViews, byId, libraryView, catalog: libCatalog, rowUuid, rowView, collectionsOf };

@@ -57,7 +57,7 @@ function profileView() {
   $('#view').innerHTML = `<form class="stack" id="f" novalidate>
     <h1>${t('Bienvenue sur {name}', { name: esc(info.serverName) })}</h1>
     <p class="lead">${t('Tu as été invité. Choisis ton nom d’utilisateur et ton mot de passe : ils servent dans les apps Jellyfin et Emby, et pour ton espace Stremfin.')}</p>
-    <p class="small muted">${t('Tu règles ensuite ton profil étape par étape : avatar, langues, addons, collections, chaînes TV…')}</p>
+    <p class="small muted">${t('Tu règles ensuite ton profil étape par étape : avatar, langues, addons, bibliothèques, chaînes TV…')}</p>
     <div class="field"><label for="u">${t("Nom d'utilisateur")}</label><input id="u" type="text" autocomplete="username" maxlength="40" required></div>
     <div class="field"><label for="p">${t('Mot de passe')}</label><input id="p" type="password" autocomplete="new-password" required><span class="help">${t('8 caractères minimum.')}</span></div>
     <div class="field"><label for="p2">${t('Confirme le mot de passe')}</label><input id="p2" type="password" autocomplete="new-password" required></div>

@@ -267,11 +267,32 @@ function moveTargets(c, moves) {
   }
 }
 
+/** Image choisie d'un groupe (ou d'un theme, target vide), copiee dans un autre theme. */
+function copyTarget(from, target, to, newTarget) {
+  const url = target ? from.images?.[target]?.image : from.image;
+  if (!url) return;
+  const f = url.startsWith(PREFIX) ? file(url.slice(PREFIX.length).split('?')[0]) : null;
+  if (f) saveCollectionFile(to, newTarget, fs.readFileSync(f.file));
+  else if (!url.startsWith(PREFIX)) collectionHolder(to, newTarget).image = url;
+}
+
 /** Toutes les images d'une collection (quand on la retire). */
 function clearCollectionAll(c) {
   for (const t of Object.keys(c.images || {})) clearCollection(c, t);
   for (const t of Object.keys(c.autoImages || {})) dropAuto(c, t);
   clearCollection(c, '');
+}
+
+/** Reglages et images gardes sous ces cles, dans l'organisation d'un profil ou celle par defaut. */
+function forget(holder, keys) {
+  for (const k of keys) {
+    const e = holder?.catalogs?.[k];
+    if (!e) continue;
+    dropFile(e.image);
+    if (e.card?.source) dropFile(PREFIX + e.card.source);
+    if (e.auto?.file) dropFile(PREFIX + e.auto.file);
+    delete holder.catalogs[k];
+  }
 }
 
 /** Fichier a servir pour /stremfin/library/<nom>, ou null. */
@@ -302,4 +323,4 @@ function routes(app) {
   });
 }
 
-module.exports = { routes, storeFile, storeUrl, dropFile, saveFile, setUrl, clear, moveTargets, dropAuto, saveCollectionFile, setCollectionUrl, clearCollection, clearCollectionAll, file, custom, generate, autoImage, autoCollectionImage, generateCollection };
+module.exports = { routes, storeFile, storeUrl, dropFile, saveFile, setUrl, clear, moveTargets, copyTarget, dropAuto, forget, saveCollectionFile, setCollectionUrl, clearCollection, clearCollectionAll, file, custom, generate, autoImage, autoCollectionImage, generateCollection };

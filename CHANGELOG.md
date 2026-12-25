@@ -3,6 +3,34 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
+## Non publié
+
+### Modifications
+- **Bibliothèques et collections refondues** : une seule page, *Bibliothèques*, pour les bibliothèques,
+  leurs groupes et leurs listes. Un groupe est une rangée dans Plex et une collection dans Plex, Emby et
+  Jellyfin. La page *Collections* disparaît ; les réglages de l'accueil ne changent pas.
+- **Une bibliothèque de films et une de séries** par thème (« Streaming · Films », « Streaming · Séries »),
+  indépendantes : groupes, image, profils, suppression. Celles déjà présentes sont séparées au premier
+  démarrage, sans changement dans les apps.
+- **Films et Séries** ne montrent plus, dans leurs collections, les groupes de toutes les autres
+  bibliothèques : seulement leurs propres catalogues (Populaires, Tendances…).
+- **Sagas TMDB** : désormais désactivées par défaut dans Films, à réactiver dans la page *Bibliothèques*.
+
+### Ajouts
+- **14 nouvelles bibliothèques de Stremfin**, à ajouter depuis « Bibliothèques de Stremfin » : Sagas, Studios,
+  Chaînes TV, Décennies, Plateformes françaises, Tour du monde, Thèmes, Fêtes, Réalisateurs et acteurs.
+  227 groupes remplis par TMDB, chacun avec son image. Plus rien n'est coché d'avance dans la fenêtre.
+- **Listes venues d'un addon** du serveur dans un groupe : catalogue, et genre si besoin.
+- **Groupes ajoutés à Films et à Séries**, et copie ou déplacement d'un groupe d'une bibliothèque à l'autre.
+- Les **bibliothèques fournies** (Streaming, Kids, Genres) se modifient, avec retour possible à la
+  version de Stremfin.
+- **Image au choix** pour chaque groupe et chaque catalogue de Films et Séries.
+
+### Retraits
+- **Collections Nuvio / Xperience (fichiers `.json`)** : plus d'import ni de mise à jour automatique. Celles
+  déjà présentes deviennent des bibliothèques ordinaires, sans leurs listes Trakt. Une sauvegarde
+  automatique est faite avant la conversion, au premier démarrage.
+
 ## 0.3.4 — 2026-12-23
 
 ### Ajouts

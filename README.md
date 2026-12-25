@@ -24,10 +24,10 @@ Apps Jellyfin / Emby / Plex  ──►  Stremfin  ──►  addons Stremio (cat
 
 - **Trois familles d'apps** sur les mêmes profils : Jellyfin, Emby et Plex (bibliothèques,
   fiches, recherche, reprise, vus, favoris synchronisés entre tous les appareils).
-- **Bibliothèques sur le modèle d'Ether** : Films, Séries et une bibliothèque à thème par
-  collection Nuvio (« Streaming · Films »…), avec rangées, collections et sagas TMDB ; images
-  générées (mur de jaquettes) ; organisation par défaut ou par profil
-  ([détails](#mes-médias-collections-et-accueil)).
+- **Bibliothèques à groupes, les mêmes dans toutes les apps** : Films, Séries et des bibliothèques
+  à thème (« Streaming · Films »…). Un groupe de listes est une rangée dans Plex et une collection
+  dans Plex, Emby et Jellyfin. Tout se règle sur une seule page ; images générées ou au choix ;
+  organisation par défaut ou par profil ([détails](#bibliothèques-et-accueil)).
 - **Fiches TMDB dans ta langue**, catalogues Tendances / Populaires / Mieux notés, sagas,
   similaires ([détails](#tmdb-intégré-recommandé)).
 - **Versions** par qualité (4K, 1080p, 720p, SD) ou par release, langues préférées d'abord
@@ -81,7 +81,8 @@ l'admin ou via `TMDB_API_KEY` :
 - **Catalogues intégrés** : Tendances, Populaires, Les mieux notés, Au cinéma / En cours
   de diffusion, filtrables par genre.
 - **Sagas** : collections TMDB (Marvel, Dune, Le Seigneur des anneaux…) déduites des films
-  populaires : des collections de la bibliothèque Films, avec les films dans l'ordre.
+  populaires : en option (page *Bibliothèques*), des collections de la bibliothèque Films, avec
+  les films dans l'ordre.
 - **Similaires** sur chaque fiche.
 
 Les addons de sources reçoivent automatiquement l'identifiant qu'ils comprennent (IMDb
@@ -266,7 +267,8 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
   activation, ordre, catalogues affichés ou masqués, copie depuis un autre profil ; le mode de
   connexion se règle seulement sur la page *Addons*), *Bibliothèques* (comme la page
   *Bibliothèques*, pour ce profil seulement), *Appareils*.
-- **Bibliothèques** (page du menu) : l'**organisation par défaut**, suivie par tous les profils
+- **Bibliothèques** (page du menu) : les bibliothèques, leurs groupes et leurs listes
+  ([détails](#bibliothèques-et-accueil)), et l'**organisation par défaut**, suivie par tous les profils
   qui ne l'ont pas personnalisée. Un profil la personnalise depuis son espace (onglet
   *Bibliothèques*) ou en changeant l'ordre ou la visibilité dans une app Jellyfin ou Emby :
   il garde alors sa propre organisation, jusqu'au bouton « Revenir à l'organisation par
@@ -275,11 +277,11 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
   bibliothèques telles que les voient les apps Jellyfin, Emby et Plex, dans leur ordre
   (glisser-déposer). Pour chacune :
   nom dans les apps, visible ou non, rangée sur l'accueil, image (générée, envoyée ou par
-  adresse), sagas pour Films, et ses rangées (ordre, nom, masquées ; pour Films et Séries,
-  masquer une rangée désactive aussi son catalogue pour la recherche). Les catalogues qui ne
+  adresse), sagas pour Films, et ses groupes (ordre, nom, image, masqués ; pour Films et Séries,
+  masquer un catalogue le désactive aussi pour la recherche). Les catalogues qui ne
   servent qu'à la recherche s'activent à part.
 - **Invitations** (page *Profils*) : lien à usage unique (1, 7 ou 30 jours, révocable), avec
-  un profil modèle facultatif, et les addons, collections et sources TV à proposer. La personne
+  un profil modèle facultatif, et les addons, bibliothèques et sources TV à proposer. La personne
   crée elle-même son profil (nom + mot de passe) sur la page `/invite/…`, utilisable dans les
   apps Jellyfin, Emby et Plex, puis suit la configuration guidée. Seule l'empreinte du lien est
   gardée. Les propositions restent valables 7 jours, ou jusqu'à la fin de la configuration.
@@ -298,9 +300,9 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
   invitation. Un appareil compte pour une lecture ; au-delà, un nouvel appareil est refusé et les lectures
   en cours continuent. Une app fermée sans prévenir libère sa place après 90 s (5 min en pause).
 - **Configuration guidée** (nouveau profil, invitation, ou bouton de la fiche d'un profil) :
-  identifiants, avatar, langues et lecture, addons, collections, TV en direct, comptes liés,
+  identifiants, avatar, langues et lecture, addons, bibliothèques, TV en direct, comptes liés,
   récapitulatif. Un utilisateur choisit parmi ce que l'admin lui propose et ajoute ses propres
-  addons, collections et sources TV ; ses collections et ses sources sont privées. Il ne voit pas
+  addons, bibliothèques et sources TV ; ses bibliothèques et ses sources sont privées. Il ne voit pas
   l'adresse des addons donnés par l'admin (elle contient souvent un jeton).
 - **Téléchargements** (page du menu) : applications et fichiers proposés aux profils. Pour
   chacun : le **fichier** (APK…) envoyé sur le serveur depuis la page, ou un lien, et son
@@ -331,7 +333,6 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
 - **Avatar d'un profil** : un clic sur l'avatar ouvre la galerie des avatars Xperience (par
   catégorie, avec recherche, comme dans Nuvio Manager) ; l'avatar choisi est téléchargé par le
   serveur et envoyé aux apps. On peut aussi envoyer sa propre image (3 Mo max.).
-- **Collections** : bibliothèque de collections Nuvio partagée par le serveur (voir plus bas).
 - **Réglages** : serveur, lecture et réseau, métadonnées (TMDB, identifiant d'app Trakt),
   client web.
 - **Maintenance** : vider le cache, recharger les addons, réindexer TMDB.
@@ -371,68 +372,71 @@ Jellyfin Media Player et l'app Android pour téléphone) applique le CSS du prof
 Il suit les connexions et changements de profil ; une modification s'applique au prochain
 chargement de la page ou au retour sur l'onglet. Les apps natives n'utilisent pas de CSS.
 
-## Mes médias, collections et accueil
+## Bibliothèques et accueil
 
-- **Bibliothèques**, les mêmes dans les apps Jellyfin, Emby et Plex, sur le modèle d'Ether :
-  - **Films** et **Séries** : les titres des catalogues actifs du profil (Films, Séries TV,
-    Films d'animation, Séries d'animation, et en option Animés, Documentaires, Jeunesse,
-    catalogues d'addons), réunis sans doublons ; chaque catalogue est une rangée ;
-  - une **bibliothèque à thème** par collection et par type (« Streaming · Films »,
-    « Streaming · Séries ») : chaque dossier de la collection (Netflix, Action…) est une
-    rangée et une **collection**, limitée aux films ou aux séries ;
-  - **collections** : celles de la bibliothèque à thème ; dans Films et Séries, tous les
-    dossiers de ce type, et dans Films les **sagas** TMDB, dans l'ordre de sortie ;
-  - apps Jellyfin et Emby : onglet *Collections* des bibliothèques de films, onglet
-    *Réseaux TV* des bibliothèques de séries. Rangée « ajouts récents » : les premiers titres
-    de la bibliothèque ;
-  - **TV en direct** et **Replay** (sources IPTV, apps Jellyfin et Emby) sont aussi dans la
-    liste : on peut les masquer, les renommer, les placer dans l'ordre et leur donner une
-    image (bouton appareil photo) ;
-  - tout se règle dans la page *Bibliothèques* (organisation par défaut) ou par profil dans
-    son espace ; l'ordre et le masquage choisis dans une app Jellyfin ou Emby
-    (*Paramètres › Accueil*) y sont repris, pour ce profil.
-- **Collections Stremfin** (page *Collections*, bouton *Collections Stremfin*) : trois collections
-  toutes prêtes, remplies par TMDB, sans addon à installer (il faut seulement une clé TMDB) :
+Une **bibliothèque** contient des **groupes**, et un groupe une ou plusieurs **listes** de films ou
+de séries :
+
+| | Apps Plex | Apps Emby et Jellyfin |
+|---|---|---|
+| Bibliothèque | une section | une bibliothèque |
+| Groupe | une rangée de l'onglet *Recommandé*, et une collection | une collection |
+| Contenu de la bibliothèque | les titres de tous ses groupes, sans doublons | pareil |
+
+- **Films** et **Séries** : un groupe par catalogue actif du profil (Populaires, Tendances, Les mieux
+  notés, catalogues d'addons…), plus les groupes que l'admin y ajoute. L'option **Sagas** ajoute aux
+  collections les sagas TMDB, dans l'ordre de sortie.
+- **Bibliothèques à thème** (« Streaming · Films », « Streaming · Séries »…) : chacune est de films ou de
+  séries, avec ses propres groupes, son image et ses profils.
+- **TV en direct** et **Replay** (sources IPTV, apps Jellyfin et Emby) sont aussi dans la liste : on
+  peut les masquer, les renommer, les placer dans l'ordre et leur donner une image.
+- Apps Jellyfin et Emby : onglet *Collections* des bibliothèques de films, onglet *Réseaux TV* des
+  bibliothèques de séries. Rangée « ajouts récents » : les premiers titres de la bibliothèque.
+
+Tout se règle dans la page **Bibliothèques** (les réglages de l'accueil restent dans la page
+*Accueil*) :
+
+- **Organisation** : ordre des bibliothèques et des groupes (glisser-déposer), noms dans les apps,
+  visible ou masqué, rangée sur l'accueil. Un profil peut avoir la sienne, dans son espace ; l'ordre
+  et le masquage choisis dans une app Jellyfin ou Emby (*Paramètres › Accueil*) y sont repris.
+- **Profils** : ceux qui ont une bibliothèque à thème se cochent sur sa fiche.
+- **Groupes** : créer, modifier les listes, copier ou déplacer vers une autre bibliothèque, supprimer.
+- **Images** des bibliothèques et des groupes : générées par Stremfin (mur de jaquettes et nom),
+  envoyées, ou par adresse.
+- **Bibliothèques de Stremfin** : 20 bibliothèques toutes prêtes, de films ou de séries, avec une image
+  pour chaque groupe. Elles sont remplies par TMDB, sans addon à
+  installer (il faut seulement une clé TMDB). Leurs listes suivent la version de Stremfin tant que
+  leur contenu n'est pas modifié ; un bouton permet de revenir à la version d'origine.
   - **Streaming** : 13 plateformes (Netflix, Disney+, Prime Video, HBO Max…), d'après leur
     catalogue aux États-Unis ;
   - **Kids** : films et séries pour enfants, Nickelodeon, Nick Jr, DreamWorks ;
-  - **Genres** : 24 genres, du film d'action au K-Drama.
+  - **Genres** : 24 genres, du film d'action au K-Drama ;
+  - **Sagas** (films) : 58 sagas dans l'ordre de sortie, de Star Wars à Astérix et Obélix ;
+  - **Studios** (films) : 28 studios (Pixar, Ghibli, Marvel, A24, Gaumont…) ;
+  - **Chaînes TV** (séries) : 23 chaînes (HBO, AMC, FX, BBC…) ;
+  - **Décennies** : des années 1950 aux années 2020 ;
+  - **Plateformes françaises** : Canal+, TF1+, M6+, France.tv, Arte, Ciné+ OCS, ADN…, d'après leur
+    catalogue en France ;
+  - **Tour du monde** : 17 pays ou régions ;
+  - **Thèmes** : 26 sujets (histoires vraies, braquages, voyage dans le temps, zombies…) ;
+  - **Fêtes** : Noël, Halloween, Nouvel An, Saint-Valentin… ;
+  - **Réalisateurs et acteurs** (films) : 18 réalisateurs et 27 acteurs.
 
-  Chaque dossier donne les titres populaires, les nouveautés et les mieux notés, en films et en
-  séries. Les listes suivent la version de Stremfin. Si la même collection venait déjà d'un `.json`
-  d'Xperience, elle est remplacée sur place : images choisies, profils et ordre sont gardés.
-- **Collections créées à la main** (page *Collections*, bouton *Créer une collection*) : un nom, des
-  dossiers, et dans chaque dossier une ou plusieurs listes TMDB (clé TMDB nécessaire). Dans le même
-  champ, on colle :
-  - l'**adresse** d'une page de themoviedb.org : liste publique, saga, studio, chaîne ou plateforme,
-    mot-clé, genre, personne (ses films), *Populaires*, *Les mieux notés*, ou une recherche
-    *Découvrir* avec ses filtres ;
-  - ou un simple **numéro**, en précisant ce qu'il désigne.
+Les listes d'un groupe viennent :
 
-  Une liste qui mélange films et séries donne deux listes, une par type. Le crayon modifie la
-  collection : noms, ordre, ajout, retrait.
-- **Collections d'un fichier** (page *Collections*) : un fichier `.json` de collections au format
-  Nuvio / Xperience (envoyé, ou lu à une adresse) et l'adresse des addons qu'il utilise (ses
-  sources ne donnent souvent que l'id de l'addon). On coche les collections du fichier à
-  ajouter à la bibliothèque du serveur, puis les profils Stremfin qui les voient, comme pour
-  des addons. Les adresses d'addons (qui peuvent contenir un jeton) restent dans
-  `data/config.json` et ne sont jamais réaffichées en entier. Dans les apps :
-  - chaque collection donne une ou deux **bibliothèques à thème** (voir *Bibliothèques*),
-    avec l'image de la collection ;
-  - ses dossiers deviennent des **collections** (couverture, fond et logo du dossier) ;
-  - un dossier réunit ses sources du bon type. Sources prises en charge :
-    catalogues d'addons (même absents du profil),
-    découvertes TMDB (tri, genres, année, et tout filtre de `/discover` ; `today` ou `today-30`
-    dans une date suit le jour) et listes Trakt (avec un identifiant d'app Trakt,
-    *Réglages → Suivi*).
-  - images de la collection et de ses dossiers affichées dans la page *Collections*, et
-    modifiables d'un clic (fichier ou adresse) ; un profil peut toujours choisir sa propre image de
-    bibliothèque (page *Bibliothèques*).
+- de **TMDB** (clé TMDB nécessaire) : on colle l'**adresse** d'une page de themoviedb.org (liste
+  publique, saga, studio, chaîne ou plateforme, mot-clé, genre, personne, *Populaires*, *Les mieux
+  notés*, ou une recherche *Découvrir* avec ses filtres), ou un simple **numéro** en précisant ce
+  qu'il désigne. D'une liste mélangée, seuls les titres du type de la bibliothèque sont pris ;
+- d'un **addon** du serveur : un de ses catalogues de films ou de séries, avec son genre si besoin.
+  Une liste dont l'addon n'est plus sur le serveur reste, signalée « introuvable ».
 
-  Un `.json` donné par adresse est relu toutes les 6 h (ou avec *Mettre à jour*) ; une
-  collection qui n'y est plus reste, signalée. Pour un fichier, il suffit de le renvoyer : les
-  collections déjà présentes (même id) sont mises à jour, avec leurs profils et leurs images.
-  Nom, ordre et rangées de leurs bibliothèques se règlent dans la page *Bibliothèques*.
+Un utilisateur peut créer ses propres bibliothèques à thème depuis son espace : elles sont privées.
+
+Les fichiers `.json` de collections Nuvio / Xperience ne sont plus pris en charge. Les collections déjà
+ajoutées par un fichier deviennent des bibliothèques ordinaires (films et séries séparés), modifiables dans la page ; seules
+leurs listes Trakt sont retirées. Une sauvegarde automatique est faite avant.
+
 - **Accueil** (page du menu) : l'accueil par défaut des apps Jellyfin et Emby (ordre des
   sections : Mes médias, Continuer à regarder, rangées des bibliothèques, À suivre, TV en
   direct (programmes en cours, avec les boutons Guide et Chaînes), enregistrements en cours ; ou
@@ -441,7 +445,7 @@ chargement de la page ou au retour sur l'onglet. Les apps natives n'utilisent pa
   (onglet *Accueil*) ; pour Jellyfin et Emby, réorganiser l'accueil dans l'app le
   personnalise aussi. Les rangées des bibliothèques suivent l'ordre des bibliothèques, et
   chacune s'active dans la page *Bibliothèques*.
-- **Ouverture rapide** : les bibliothèques et les dossiers des collections sont préparés en
+- **Ouverture rapide** : les bibliothèques et leurs groupes sont préparés en
   arrière-plan (300 premiers titres, une minute après le démarrage puis toutes les 2 h) et
   s'ouvrent en quelques dizaines de millisecondes. Les pages se chargent par lots en
   parallèle et la suite d'une grille se prépare pendant qu'on la parcourt.
@@ -625,11 +629,10 @@ pistes audio et sous-titres, reprise, passer l'intro.
 Bibliothèques dans les apps Plex (les mêmes que dans Jellyfin et Emby, voir
 *Bibliothèques*) :
 
-- onglet *Recommandé* : une rangée par catalogue (Films, Séries) ou par dossier
-  (bibliothèque à thème) ; « Tout voir » ouvre la collection de la rangée. « Reprendre »
+- onglet *Recommandé* : une rangée par groupe de la bibliothèque ; « Tout voir » ouvre la collection de la rangée. « Reprendre »
   reste sur l'accueil ;
-- onglet *Bibliothèque* : tous les titres des rangées réunis ;
-- onglet *Collections* : les collections de la bibliothèque, sagas comprises ; la fiche d'un
+- onglet *Bibliothèque* : tous les titres des groupes réunis ;
+- onglet *Collections* : les groupes de la bibliothèque, et les sagas si l'option est active ; la fiche d'un
   film montre sa saga.
 
 Accueil des apps Plex : une liste de rangées réglable, sur le modèle d'Ether. L'accueil par

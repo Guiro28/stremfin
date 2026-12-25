@@ -1,69 +1,184 @@
 'use strict';
-// Bibliotheques d'un profil, telles que les voient les apps (Jellyfin, Emby, Plex) : Films, Series,
-// puis une bibliotheque a theme par collection et par type. Ordre, nom, visibilite, rangee sur
-// l'accueil, image, et rangees de chaque bibliotheque (ordre, nom, masquees).
-// Page "Bibliotheques" (admin, avec choix du profil) et onglet Bibliotheques du profil.
+// Page Bibliotheques : tout ce que montrent les apps (Plex, Jellyfin, Emby), regle au meme endroit.
+// Une carte par bibliotheque : Films, Series, celles a theme (« Streaming · Films »), TV en direct et
+// Replay. Une bibliotheque est faite de groupes, une rangee dans Plex et une collection dans les
+// trois apps ; un groupe, de listes (themes.js).
+// Page de l'admin (organisation par defaut), et onglet Bibliotheques d'un profil.
 // esc, $, $$, api, busy, toast, icon, toggle, handleBtn, sortable, modal, head, t, typeLabel,
 // state, PAGES : app.js.
 
-/** Editeur des bibliotheques d'un profil dans `el`. */
-async function librariesEditor(el, profileId) {
+/** Editeur des bibliotheques d'un profil dans `el`. onContent : appele quand un theme a change. */
+async function librariesEditor(el, profileId, { onContent = null } = {}) {
   let data = await api('GET', `/profiles/${profileId}/libraries`);
-  if (!data) return;
-  // Copie de travail : rien n'est envoye avant "Enregistrer" (sauf les images).
+  if (!data) return null;
+  const isDefault = profileId === 'default';
+  const admin = state.role === 'admin';
+  const profiles = isDefault ? (await api('GET', '/profiles')) || [] : [];
+  // Copie de travail : l'organisation part avec "Enregistrer" ; images et contenu, tout de suite.
   let work;
   let original;
   let selected;
-  const snapshot = () => JSON.stringify({ libs: work.libs, search: work.search });
+
+  // ---- Cartes et groupes ------------------------------------------------------------------------
+
+  const nameOf = (x) => x.name || x.defaultName;
+  const rowsJson = (rows) => JSON.stringify(rows.map((r) => [r.id, r.name, !!r.hidden]));
+
+  /** Groupes d'un theme : dans l'ordre des apps, puis ceux qui n'y sont pas (aucune liste utilisable). */
+  const themeGroups = (theme, lib) => {
+    const rows = lib?.rows || [];
+    const at = (f) => {
+      const i = rows.findIndex((r) => r.id === f.id);
+      return i < 0 ? rows.length : i;
+    };
+    return [...theme.folders]
+      .sort((x, y) => at(x) - at(y))
+      .map((f) => {
+        const own = rows.find((r) => r.id === f.id);
+        return { id: f.id, folderId: f.id, name: own?.name || '', defaultName: f.title, hidden: !!own?.hidden, lists: f.sources.length, broken: f.sources.some((x) => x.broken) };
+      });
+  };
+
+  /** Une carte par bibliotheque. lib : ce que voient les apps (null : theme vide, ou donne a personne). */
+  const cardsOf = (d) => {
+    const cards = d.libraries.map((l) => {
+      const lib = { key: l.key, name: l.name, defaultName: l.defaultName, hidden: l.hidden, latest: l.latest, image: l.image, preview: l.preview, active: l.active, rows: l.rows };
+      if (l.kind !== 'theme') return { id: l.key, kind: l.kind, type: l.type, lib, sagas: l.sagas ? { ...l.sagas } : null, groups: l.rows.map((r) => ({ ...r })) };
+      const theme = d.themes.find((x) => x.id === l.colId);
+      return { id: `theme:${l.colId}`, kind: 'theme', type: l.type, theme, lib, groups: themeGroups(theme, lib) };
+    });
+    for (const x of d.themes) if (!cards.some((c) => c.id === `theme:${x.id}`)) cards.push({ id: `theme:${x.id}`, kind: 'theme', type: x.type, theme: x, lib: null, groups: themeGroups(x, null) });
+    for (const c of cards) c.before = rowsJson(c.groups);
+    return cards;
+  };
+
+  const snapshot = () => JSON.stringify({ cards: work.cards.map((c) => [c.id, c.lib && [c.lib.name, c.lib.hidden, c.lib.latest], c.sagas?.enabled, rowsJson(c.groups)]), search: work.search.map((s) => s.enabled) });
   const reset = (d) => {
     data = d;
-    work = { libs: d.libraries.map((l) => ({ ...l, rows: l.rows.map((r) => ({ ...r })), sagas: l.sagas ? { ...l.sagas } : null })), search: d.search.map((s) => ({ ...s })) };
+    work = { cards: cardsOf(d), search: d.search.map((s) => ({ ...s })) };
+    work.order = work.cards.map((c) => c.id).join();
     original = snapshot();
-    if (!work.libs.some((l) => l.key === selected)) selected = work.libs[0]?.key;
+    if (!work.cards.some((c) => c.id === selected)) selected = work.cards[0]?.id;
   };
   reset(data);
   const dirty = () => snapshot() !== original;
-  const libOf = (key) => work.libs.find((l) => l.key === key);
-  const nameOf = (x) => x.name || x.defaultName;
-  const shownRows = (l) => l.rows.filter((r) => !r.hidden).length;
+  const cardOf = (id) => work.cards.find((c) => c.id === id);
+  const titleOf = (c) => (c.lib ? nameOf(c.lib) : c.theme.title);
+  const shownGroups = (c) => c.groups.filter((g) => !g.hidden).length;
 
-  const libItem = (l) => `<div class="item ${l.hidden ? 'off' : ''} ${l.key === selected ? 'selected' : ''}" data-key="${esc(l.key)}">
-      ${handleBtn(work.libs.length < 2)}
-      <button type="button" class="lib-thumb" data-pick="${esc(l.key)}" title="${esc(t('Rangées et nom'))}">${l.preview ? `<img src="${esc(l.preview)}" alt="" loading="lazy">` : icon('layers')}</button>
-      <div class="body" data-pick="${esc(l.key)}" style="cursor:pointer"><div class="title">${esc(nameOf(l))}</div>
-        <div class="meta">${l.kind === 'live'
-          ? `<span class="badge accent">IPTV</span>${l.image ? `<span class="badge accent">${t('image perso')}</span>` : ''}${l.active === false ? `<span class="badge warn">${l.type === 'replay' ? t('Aucune chaîne avec replay') : t('Aucune chaîne')}</span>` : ''}`
-          : `<span class="badge ${l.kind === 'main' ? 'accent' : ''}">${esc(l.kind === 'main' ? t('Principale') : l.collection || t('Collection'))}</span><span class="badge">${esc(typeLabel(l.type))}</span>
-          <span class="badge">${esc(t('{n} rangée(s)', { n: shownRows(l) }))}</span>${l.sagas?.enabled ? `<span class="badge">${t('Sagas')}</span>` : ''}${l.image ? `<span class="badge accent">${t('image perso')}</span>` : ''}${l.active === false ? `<span class="badge warn">${t('Aucune rangée')}</span>` : ''}`}</div></div>
-      <div class="actions">
-        <button class="btn ghost icon-only" data-img="${esc(l.key)}" title="${esc(t("Changer l'image"))}" aria-label="${esc(t("Changer l'image"))}">${icon('camera')}</button>
-        <label class="row small muted" style="gap:6px" title="${esc(t('Bibliothèque visible dans les apps'))}">${t('Apps')} ${toggle(`data-shown="${esc(l.key)}" aria-label="${esc(t('Visible dans les apps'))}"`, !l.hidden)}</label>
-        ${l.kind === 'live' ? '' : `<label class="row small muted" style="gap:6px" title="${esc(t("Rangée de la bibliothèque sur l'accueil des apps"))}">${t('Accueil')} ${toggle(`data-latest="${esc(l.key)}" aria-label="${esc(t("Rangée sur l'accueil"))}"`, l.latest)}</label>`}
-      </div></div>`;
-
-  const rowItem = (l, r) => `<div class="item ${r.hidden ? 'off' : ''}" data-key="${esc(r.id)}">
-      ${handleBtn(l.rows.length < 2)}
-      ${toggle(`data-row="${esc(r.id)}" aria-label="${esc(t('Afficher la rangée'))}"`, !r.hidden)}
-      <div class="body"><input class="inline-name" data-rowname="${esc(r.id)}" value="${esc(r.name)}" placeholder="${esc(r.defaultName)}" maxlength="60" aria-label="${esc(t('Nom affiché'))}">
-        <div class="meta">${r.source ? `<span class="badge ${r.source === 'TMDB' ? 'accent' : ''}">${esc(r.source)}</span>` : ''}</div></div>
-    </div>`;
-
-  const detail = (l) => {
-    if (!l) return `<div class="card empty">${icon('layers')}<p>${t('Aucune bibliothèque.')}</p></div>`;
-    if (l.kind === 'live') {
-      return `<div class="card" id="libDetail">
-        <div class="card-head"><div><h2>${esc(nameOf(l))}</h2><p>${esc(l.type === 'replay' ? t('Un dossier par chaîne qui a du replay (archive des programmes passés).') : t('Les chaînes des sources IPTV du profil, avec le guide des programmes.'))}</p></div></div>
-        <div class="field"><label>${t('Nom dans les apps')}</label><input id="libName" value="${esc(l.name)}" placeholder="${esc(l.defaultName)}" maxlength="60"></div>
-        <p class="small faint">${t('Image : bouton appareil photo dans la liste. Les chaînes et leurs groupes se règlent dans la page TV en direct.')}</p>
-      </div>`;
+  /** Relit le serveur (image ou contenu change) sans perdre ce qui n'est pas encore enregistre. */
+  const reload = async (pick = null) => {
+    const fresh = await api('GET', `/profiles/${profileId}/libraries`);
+    if (!fresh || !el.isConnected) return;
+    const old = dirty() ? work : null;
+    reset(fresh);
+    if (old) {
+      const at = (list, id) => {
+        const i = list.findIndex((x) => x.id === id);
+        return i < 0 ? list.length : i;
+      };
+      work.cards.sort((a, b) => at(old.cards, a.id) - at(old.cards, b.id));
+      for (const c of work.cards) {
+        const o = old.cards.find((x) => x.id === c.id);
+        if (!o) continue;
+        if (c.lib && o.lib) Object.assign(c.lib, { name: o.lib.name, hidden: o.lib.hidden, latest: o.lib.latest });
+        if (c.sagas && o.sagas) c.sagas.enabled = o.sagas.enabled;
+        c.groups.sort((a, b) => at(o.groups, a.id) - at(o.groups, b.id));
+        for (const g of c.groups) {
+          const x = o.groups.find((y) => y.id === g.id);
+          if (x) Object.assign(g, { name: x.name, hidden: x.hidden });
+        }
+      }
+      for (const s of work.search) s.enabled = old.search.find((x) => x.id === s.id)?.enabled ?? s.enabled;
     }
+    if (pick && cardOf(pick)) selected = pick;
+    draw();
+  };
+  const contentChanged = async (pick = null) => {
+    await reload(pick);
+    onContent?.();
+  };
+
+  // ---- Droits --------------------------------------------------------------------------------------
+
+  /** Contenu modifiable : l'admin partout, un utilisateur pour ses bibliotheques privees. */
+  const canEdit = (theme) => admin || theme.own;
+  const baseOf = (theme) => (admin ? '/collections' : `/profiles/${profileId}/collections`);
+  /** Theme d'un groupe fait de listes : celui de la carte, ou celui, reserve, de Films et Series. */
+  const themeFor = (c) => (c.kind === 'theme' ? c.theme : data.main);
+  const canEditCard = (c) => (c.kind === 'theme' ? canEdit(c.theme) : c.kind === 'main' && isDefault);
+  const lists = (c, only) => themeDialog({ theme: themeFor(c), only, type: c.type, base: baseOf(themeFor(c)), scope: profileId, tmdb: data.tmdb });
+
+  // ---- Affichage ------------------------------------------------------------------------------------
+
+  const thumbOf = (c) => (c.lib ? c.lib.preview : themeThumb(c.theme));
+  const badges = (c) => {
+    if (c.kind === 'live') {
+      const off = c.lib.active === false;
+      return `<span class="badge accent">IPTV</span>${off ? `<span class="badge warn">${c.type === 'replay' ? t('Aucune chaîne avec replay') : t('Aucune chaîne')}</span>` : ''}`;
+    }
+    const n = shownGroups(c);
+    return `<span class="badge">${esc(typeLabel(c.type))}</span><span class="badge ${n ? '' : 'warn'}">${esc(n ? t('{n} groupe(s)', { n }) : t('Aucun groupe'))}</span>
+      ${c.theme?.owner && !c.theme.own ? `<span class="badge accent">${esc(t('Privée · {name}', { name: c.theme.ownerName }))}</span>` : c.theme?.own ? `<span class="badge accent">${t('Privée')}</span>` : ''}
+      ${isDefault && c.theme && !c.theme.owner && !c.theme.profiles.length ? `<span class="badge warn">${t('Visible pour personne')}</span>` : ''}${c.sagas?.enabled ? `<span class="badge">${t('Sagas')}</span>` : ''}`;
+  };
+  const cardItem = (c) => {
+    const on = !!c.lib && !c.lib.hidden;
+    const img = thumbOf(c);
+    return `<div class="item ${c.lib && !on ? 'off' : ''} ${c.id === selected ? 'selected' : ''}" data-key="${esc(c.id)}">
+      ${handleBtn(work.cards.length < 2)}
+      <button type="button" class="lib-thumb" data-pick="${esc(c.id)}" aria-label="${esc(titleOf(c))}">${icon('layers')}${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</button>
+      <div class="body" data-pick="${esc(c.id)}" style="cursor:pointer"><div class="title">${esc(titleOf(c))}</div><div class="meta">${badges(c)}</div></div>
+      <div class="actions">${c.lib ? `<label class="row small muted" style="gap:6px" title="${esc(t('Bibliothèque visible dans les apps'))}">${t('Apps')} ${toggle(`data-shown="${esc(c.id)}" aria-label="${esc(t('Visible dans les apps'))}"`, on)}</label>` : ''}</div></div>`;
+  };
+
+  /** La bibliotheque telle que la voient les apps : image, nom, visible, rangee d'accueil. */
+  const appItem = (c) => `<div class="item lib-half ${c.lib.hidden ? 'off' : ''}">
+      <button type="button" class="col-mini" id="libImage" title="${esc(t("Changer l'image"))}" aria-label="${esc(t("Changer l'image"))}">${icon('camera')}${c.lib.preview ? `<img src="${esc(c.lib.preview)}" alt="" loading="lazy">` : ''}</button>
+      <div class="body"><input class="inline-name" id="libName" value="${esc(c.lib.name)}" placeholder="${esc(c.lib.defaultName)}" maxlength="60" aria-label="${esc(t('Nom dans les apps'))}"></div>
+      <div class="actions"><label class="row small muted" style="gap:6px" title="${esc(t('Bibliothèque visible dans les apps'))}">${t('Apps')} ${toggle(`id="libShown" aria-label="${esc(t('Visible dans les apps'))}"`, !c.lib.hidden)}</label>
+        ${c.kind === 'live' ? '' : `<label class="row small muted" style="gap:6px" title="${esc(t("Rangée de la bibliothèque sur l'accueil des apps"))}">${t('Accueil')} ${toggle(`id="libLatest" aria-label="${esc(t("Rangée sur l'accueil"))}"`, c.lib.latest)}</label>`}</div></div>`;
+
+  const iconBtn = (attr, id, ic, label) => `<button type="button" class="btn ghost icon-only sm" ${attr}="${esc(id)}" title="${esc(label)}" aria-label="${esc(label)}">${icon(ic)}</button>`;
+  const groupItem = (c, g) => {
+    const edit = canEditCard(c) && !!g.folderId;
+    // Image : choisie avec le theme pour un groupe fait de listes, dans l'organisation pour un catalogue.
+    const img = g.folderId ? themeThumb(themeFor(c), g.folderId) : g.preview;
+    const meta = c.kind === 'theme' ? (g.lists ? `<span class="small faint">${esc(t('{n} liste(s)', { n: g.lists }))}</span>` : `<span class="badge warn">${t('Aucune liste')}</span>`) : `<span class="badge ${g.source === 'TMDB' ? 'accent' : ''}">${esc(g.source || t('Groupe ajouté'))}</span>`;
+    return `<div class="item lib-group ${g.hidden ? 'off' : ''}" data-key="${esc(g.id)}">
+      ${handleBtn(c.groups.length < 2)}
+      ${toggle(`data-row="${esc(g.id)}" aria-label="${esc(t('Afficher le groupe'))}"`, !g.hidden)}
+      ${edit || !g.folderId ? `<button type="button" class="col-mini" data-gimg="${esc(g.id)}" title="${esc(t("Changer l'image"))}" aria-label="${esc(`${t("Changer l'image")} : ${nameOf(g)}`)}">${icon('camera')}${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</button>` : `<span class="col-mini">${icon('layers')}<img src="${esc(img)}" alt="" loading="lazy"></span>`}
+      <div class="body"><input class="inline-name" data-rowname="${esc(g.id)}" value="${esc(g.name)}" placeholder="${esc(g.defaultName)}" maxlength="60" aria-label="${esc(t('Nom du groupe'))}">
+        <div class="meta">${meta}${g.broken ? `<span class="badge warn">${t('Addon introuvable')}</span>` : ''}</div></div>
+      ${edit ? `<div class="actions">${iconBtn('data-glists', g.id, 'pencil', t('Listes du groupe'))}${iconBtn('data-gmove', g.id, 'copy', t('Copier ou déplacer'))}${iconBtn('data-grm', g.id, 'trash', t('Supprimer le groupe'))}</div>` : ''}</div>`;
+  };
+
+  const detail = (c) => {
+    if (!c) return `<div class="card empty">${icon('layers')}<p>${t('Aucune bibliothèque.')}</p></div>`;
+    const x = c.theme;
+    const edit = canEditCard(c);
+    const lead =
+      c.kind === 'live'
+        ? c.type === 'replay' ? t('Un dossier par chaîne qui a du replay (archive des programmes passés).') : t('Les chaînes des sources IPTV du profil, avec le guide des programmes.')
+        : c.kind === 'main'
+          ? t('Un groupe par catalogue. Masquer un catalogue le désactive aussi pour la recherche.')
+          : c.type === 'series' ? t('Bibliothèque de séries, faite de groupes de listes.') : t('Bibliothèque de films, faite de groupes de listes.');
+    const head = x && edit
+      ? `<div class="row">${x.restorable && admin ? `<button type="button" class="btn sm" id="thRestore">${icon('refresh')}${t('Version de Stremfin')}</button>` : ''}
+          <button type="button" class="btn sm danger" id="thDelete">${icon('trash')}${t('Supprimer')}</button></div>`
+      : '';
+    // Onglet d'un profil : le contenu d'une bibliotheque du serveur est commun a tous.
+    const shared = head && !isDefault && !x.owner ? `<p class="small lib-note" style="margin-top:12px">${t('Groupes, listes et images des groupes : communs à tous les profils. Noms, ordre, groupes masqués et image de la bibliothèque : ce profil seulement.')}</p>` : '';
+    const live = c.kind === 'live' ? `<p class="small faint" style="margin-top:12px">${t('Les chaînes et leurs groupes se règlent dans la page TV en direct.')}</p>` : '';
     return `<div class="card" id="libDetail">
-      <div class="card-head"><div><h2>${esc(nameOf(l))}</h2><p>${esc(l.kind === 'main' ? t('Une rangée par catalogue. Masquer une rangée désactive aussi ce catalogue pour la recherche.') : t('Une rangée et une collection par dossier de « {name} », limitées aux {type}.', { name: l.collection || '', type: typeLabel(l.type).toLowerCase() }))}</p></div></div>
-      <div class="field"><label>${t('Nom dans les apps')}</label><input id="libName" value="${esc(l.name)}" placeholder="${esc(l.defaultName)}" maxlength="60"></div>
-      ${l.sagas ? `<div class="setting"><div class="text"><b>${t('Sagas')}</b><span>${t('Les sagas TMDB (Star Wars, Dune…) dans les collections de cette bibliothèque, films dans l\u2019ordre.')}</span></div><div class="control">${toggle('id="libSagas"', l.sagas.enabled)}</div></div>` : ''}
-      <h3 style="margin:16px 0 8px">${t('Rangées')}</h3>
-      <p class="small faint" style="margin:-2px 0 10px">${t("Glisse les poignées pour changer l'ordre. Clique sur un nom pour le renommer.")}</p>
-      ${l.rows.length ? `<div class="list" id="rowList">${l.rows.map((r) => rowItem(l, r)).join('')}</div>` : `<div class="empty">${icon('layers')}<p>${t('Aucune rangée.')}</p></div>`}
+      <div class="card-head"><div><h2>${esc(titleOf(c))}</h2><p>${esc(lead)}</p></div></div>${head}${shared}
+      ${c.lib ? `<h3 class="lib-sub">${t('Dans les apps')}</h3><div class="list">${appItem(c)}</div>` : c.groups.length ? '' : `<p class="small muted">${t('Ajoute un premier groupe : la bibliothèque apparaîtra alors dans les apps.')}</p>`}
+      ${isDefault && x && !x.owner ? `<h3 class="lib-sub">${t('Visible pour')}</h3><div class="chips" id="thFor">${profileChips(profiles, (p) => x.profiles.includes(p.id))}</div>` : ''}
+      ${c.sagas ? `<div class="setting"><div class="text"><b>${t('Sagas')}</b><span>${t('Ajoute les sagas TMDB (Star Wars, Dune…) aux collections de cette bibliothèque, après ses groupes.')}</span></div><div class="control">${toggle('id="libSagas"', c.sagas.enabled)}</div></div>` : ''}
+      ${live || `<div class="row lib-sub-row"><h3 class="lib-sub">${t('Groupes')}</h3>${edit ? `<button type="button" class="btn sm" id="grNew">${icon('plus')}${t('Nouveau groupe')}</button>` : ''}</div>
+      <p class="small faint" style="margin:-2px 0 10px">${t('Une rangée dans Plex, une collection dans Plex, Emby et Jellyfin. Glisse les poignées pour changer l’ordre, clique sur un nom pour le changer.')}</p>
+      ${c.groups.length ? `<div class="list" id="rowList">${c.groups.map((g) => groupItem(c, g)).join('')}</div>` : `<div class="empty">${icon('layers')}<p>${t('Aucun groupe.')}</p></div>`}`}
     </div>`;
   };
 
@@ -91,174 +206,210 @@ async function librariesEditor(el, profileId) {
   const draw = () => {
     el.innerHTML = `${banner()}<div class="grid grid-2 libs-grid">
       <div class="card">
-        <div class="card-head"><div><h2>${t('Bibliothèques')}</h2><p>${t('Ce que voient les apps Jellyfin, Emby et Plex, dans cet ordre (TV en direct et Replay : apps Jellyfin et Emby). Clique sur une bibliothèque pour régler son nom et ses rangées.')}</p></div></div>
-        <div class="list" id="libsList">${work.libs.map(libItem).join('')}</div>
-        <p class="small faint" style="margin-top:10px">${t('« Apps » : bibliothèque visible dans les apps. « Accueil » : sa rangée sur l’accueil. Une collection ajoutée (page Collections) donne une ou deux bibliothèques à thème.')}</p>
+        <div class="card-head"><div><h2>${t('Bibliothèques')}</h2><p>${t('Ce que voient les apps, dans cet ordre. Clique sur une bibliothèque pour régler ses groupes.')}</p></div></div>
+        <div class="row" style="margin-bottom:12px"><button type="button" class="btn primary" id="libNew">${icon('plus')}${t('Nouvelle bibliothèque')}</button>
+          ${admin ? `<button type="button" class="btn" id="libBuiltin">${icon('layers')}${t('Bibliothèques de Stremfin')}</button>` : ''}</div>
+        <div class="list" id="libsList">${work.cards.map(cardItem).join('')}</div>
+        <p class="small faint" style="margin-top:10px">${t('« Apps » : bibliothèque visible dans les apps. TV en direct et Replay : apps Jellyfin et Emby.')}</p>
       </div>
-      <div>${detail(libOf(selected))}${searchCard()}</div>
+      <div>${detail(cardOf(selected))}${searchCard()}</div>
     </div>
-    <input type="file" id="libsImgFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
     <div class="savebar ${dirty() ? '' : 'hidden'}" id="libsSave"><span>${t('Modifications non enregistrées')}</span><div class="row"><button class="btn ghost" id="libsCancel">${t('Annuler')}</button><button class="btn primary" id="libsDo">${t('Enregistrer')}</button></div></div>`;
     bind();
   };
 
   const refreshBar = () => $('#libsSave').classList.toggle('hidden', !dirty());
 
+  // ---- Actions --------------------------------------------------------------------------------------
+
+  const bindList = () => {
+    const list = $('#libsList');
+    sortable(list, (keys) => {
+      work.cards.sort((a, b) => keys.indexOf(a.id) - keys.indexOf(b.id));
+      draw();
+    });
+    list.addEventListener('change', (e) => {
+      const c = cardOf(e.target.dataset.shown);
+      if (!c) return;
+      c.lib.hidden = !e.target.checked;
+      draw();
+    });
+    list.addEventListener('click', (e) => {
+      const pick = e.target.closest('[data-pick]');
+      if (!pick || pick.dataset.pick === selected) return;
+      selected = pick.dataset.pick;
+      draw();
+      // Sur un petit ecran, le detail est sous la liste.
+      if (window.innerWidth <= 1100) $('#libDetail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('#libNew').onclick = async () => {
+      const r = await themeDialog({ base: isDefault ? '/collections' : `/profiles/${profileId}/collections`, scope: profileId, tmdb: data.tmdb, profiles: isDefault ? profiles : null });
+      if (!r) return;
+      toast(t('Bibliothèque créée'));
+      const before = new Set(data.themes.map((x) => x.id));
+      await contentChanged();
+      const added = data.themes.find((x) => !before.has(x.id));
+      if (added) {
+        selected = `theme:${added.id}`;
+        draw();
+      }
+    };
+    if ($('#libBuiltin')) $('#libBuiltin').onclick = async (e) => {
+      if (await builtinDialog(isDefault ? profiles : [state.profile].filter(Boolean), e.currentTarget)) contentChanged();
+    };
+  };
+
+  const bindTheme = (c) => {
+    const x = c.theme;
+    const url = `${baseOf(x)}/${encodeURIComponent(x.id)}`;
+    bindChips($('#thFor'), async (chip) => {
+      const ok = await busy(null, () => api('PUT', `/collections/${encodeURIComponent(x.id)}/profiles`, { profiles: chosenChips($('#thFor')) }), t('Profils mis à jour'));
+      if (ok) contentChanged();
+      else chip.classList.toggle('on');
+    });
+    if (!$('#thDelete')) return;
+    $('#thDelete').onclick = async () => {
+      if (!(await confirmDialog(t('Supprimer « {name} » ?', { name: x.title }), t('Elle disparaît des apps de tous les profils qui l’ont, avec ses groupes et leurs images.'), t('Supprimer'), true))) return;
+      if (await busy(null, () => api('DELETE', url), t('Bibliothèque supprimée'))) contentChanged();
+    };
+    if ($('#thRestore')) $('#thRestore').onclick = async () => {
+      if (!(await confirmDialog(t('Revenir à la version de Stremfin ?'), t('Les groupes et les listes de « {name} » redeviennent ceux de Stremfin : tes changements de contenu sont perdus.', { name: x.title }), t('Revenir'), true))) return;
+      if (await busy(null, () => api('POST', '/collections/builtin', { ids: [x.rawId] }), t('Version de Stremfin rétablie'))) contentChanged();
+    };
+  };
+
+  /** Image d'une bibliotheque (une moitie) ou d'un catalogue : propre a cette organisation. */
+  const layoutPicture = async (key, name, { preview, custom, gen, note }) => {
+    const q = `key=${encodeURIComponent(key)}`;
+    const base = `/profiles/${profileId}/library-image`;
+    if (await pictureDialog({ name, lead: t(PICTURE_FORMAT), note, preview, custom, url: `${base}?${q}`, gen: gen ? `${base}/generate?${q}` : null, resetLabel: t("Revenir à l'image automatique") })) reload();
+  };
+
+  const bindDetail = (c) => {
+    const box = $('#libDetail');
+    const groupOf = (id) => c.groups.find((g) => g.id === id);
+    box.addEventListener('error', (e) => e.target.tagName === 'IMG' && e.target.remove(), true);
+    box.addEventListener('change', (e) => {
+      const { row } = e.target.dataset;
+      if (e.target.id === 'libShown') c.lib.hidden = !e.target.checked;
+      else if (e.target.id === 'libLatest') c.lib.latest = e.target.checked;
+      else if (row) groupOf(row).hidden = !e.target.checked;
+      else if (e.target.id === 'libSagas') c.sagas.enabled = e.target.checked;
+      else return;
+      draw();
+    });
+    box.addEventListener('input', (e) => {
+      const { rowname } = e.target.dataset;
+      const x = e.target.id === 'libName' ? c.lib : rowname ? groupOf(rowname) : null;
+      if (!x) return;
+      x.name = e.target.value.trim() === x.defaultName ? '' : e.target.value;
+      if (x === c.lib) {
+        $('h2', box).textContent = nameOf(x);
+        $(`#libsList .item[data-key="${CSS.escape(c.id)}"] .title`).textContent = nameOf(x);
+      }
+      refreshBar();
+    });
+    box.addEventListener('click', async (e) => {
+      const b = e.target.closest('#libImage, [data-gimg], [data-glists], [data-gmove], [data-grm]');
+      if (!b) return;
+      const { gimg, glists, gmove, grm } = b.dataset;
+      if (b.id === 'libImage') {
+        const h = c.lib;
+        const note = c.kind === 'live' ? t('Sans image choisie : celle de l’app.') : c.kind === 'theme' ? t('Sans image choisie, Stremfin la génère avec les jaquettes et le nom.') : t('Sans image choisie : celle du premier groupe.');
+        return layoutPicture(h.key, nameOf(h), { preview: h.preview, custom: h.image, gen: c.kind !== 'live' && h.active !== false && !h.hidden, note });
+      }
+      const g = groupOf(gimg || glists || gmove || grm);
+      const theme = themeFor(c);
+      const folder = theme.folders.find((f) => f.id === g.folderId);
+      if (gimg && !g.folderId) return layoutPicture(g.id, nameOf(g), { preview: g.preview, custom: g.image, gen: !g.hidden, note: t('Sans image choisie, Stremfin la génère avec les jaquettes et le nom.') });
+      if (gimg) return (await themePicture(theme, g.folderId)) && contentChanged();
+      if (glists) {
+        if (await lists(c, g.folderId)) {
+          toast(t('Groupe enregistré'));
+          contentChanged();
+        }
+        return;
+      }
+      if (gmove) {
+        const others = data.themes.filter((x) => x !== theme && x.type === c.type && canEdit(x)).map((x) => ({ id: x.id, title: x.title }));
+        const targets = [...(isDefault && c.kind === 'theme' ? [{ id: MAIN_THEME, title: typeLabel(c.type) }] : []), ...others];
+        if (!targets.length) return toast(t('Aucune autre bibliothèque où le mettre'), true);
+        if (await transferDialog(theme, folder, targets)) contentChanged();
+        return;
+      }
+      if (!(await confirmDialog(t('Supprimer le groupe « {name} » ?', { name: nameOf(g) }), t('Il disparaît des apps, avec son image et ses listes.'), t('Supprimer'), true))) return;
+      const body = themeBody(theme, theme.folders.filter((f) => f !== folder));
+      if (await busy(null, () => api('PUT', `${baseOf(theme)}/${encodeURIComponent(theme.id)}`, body), t('Groupe supprimé'))) contentChanged();
+    });
+    if ($('#rowList')) sortable($('#rowList'), (keys) => {
+      c.groups.sort((a, b) => keys.indexOf(a.id) - keys.indexOf(b.id));
+      draw();
+    });
+    if ($('#grNew')) $('#grNew').onclick = async () => {
+      if (!(await lists(c, 'new'))) return;
+      toast(t('Groupe ajouté'));
+      contentChanged();
+    };
+    if (c.kind === 'theme') bindTheme(c);
+  };
+
+  const save = async (button) => {
+    const libraries = {};
+    for (const c of work.cards) {
+      // Groupes envoyes seulement s'ils ont change.
+      const changed = rowsJson(c.groups) !== c.before;
+      if (!c.lib) continue;
+      const mine = new Set(c.lib.rows.map((r) => r.id));
+      libraries[c.lib.key] = {
+        name: c.lib.name,
+        hidden: c.lib.hidden,
+        latest: c.lib.latest,
+        sagas: c.sagas ? c.sagas.enabled : undefined,
+        rows: changed ? c.groups.filter((g) => mine.has(g.id)).map((g) => ({ id: g.id, name: g.name, hidden: g.hidden })) : undefined
+      };
+    }
+    const moved = work.cards.map((c) => c.id).join() !== work.order;
+    const body = { order: moved ? work.cards.flatMap((c) => (c.lib ? [c.lib.key] : [])) : undefined, libraries, search: Object.fromEntries(work.search.map((s) => [s.id, s.enabled])) };
+    const r = await busy(button, () => api('PUT', `/profiles/${profileId}/libraries`, body), t('Bibliothèques enregistrées'));
+    if (!r) return;
+    reset(r);
+    draw();
+  };
+
   const bind = () => {
     if ($('#libsReset')) $('#libsReset').onclick = async (e) => {
-      if (!(await confirmDialog(t("Revenir à l'organisation par défaut ?"), t('Les bibliothèques de ce profil reprennent l’ordre, les noms, les images et les rangées par défaut. Ses propres réglages sont gardés mais ne servent plus.'), t('Revenir au défaut')))) return;
+      if (!(await confirmDialog(t("Revenir à l'organisation par défaut ?"), t('Les bibliothèques de ce profil reprennent l’ordre, les noms, les images et les groupes par défaut. Ses propres réglages sont gardés mais ne servent plus.'), t('Revenir au défaut')))) return;
       const r = await busy(e.currentTarget, () => api('POST', `/profiles/${profileId}/libraries/reset`), t('Organisation par défaut'));
       if (r) {
         reset(r);
         draw();
       }
     };
-    const list = $('#libsList');
-    sortable(list, (keys) => {
-      work.libs.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
-      draw();
-    });
-    list.addEventListener('change', (e) => {
-      const shown = e.target.dataset.shown;
-      const latest = e.target.dataset.latest;
-      if (shown) libOf(shown).hidden = !e.target.checked;
-      else if (latest) libOf(latest).latest = e.target.checked;
-      else return;
-      draw();
-    });
-    list.addEventListener('click', (e) => {
-      const img = e.target.closest('[data-img]');
-      if (img) return imageDialog(libOf(img.dataset.img));
-      const pick = e.target.closest('[data-pick]');
-      if (pick && pick.dataset.pick !== selected) {
-        selected = pick.dataset.pick;
-        draw();
-      }
-    });
-    const l = libOf(selected);
-    if (!l) return;
-    $('#libName').addEventListener('input', (e) => {
-      l.name = e.target.value.trim() === l.defaultName ? '' : e.target.value;
-      $('#libDetail h2').textContent = nameOf(l);
-      $(`#libsList .item[data-key="${CSS.escape(l.key)}"] .title`).textContent = nameOf(l);
-      refreshBar();
-    });
-    if ($('#libSagas')) $('#libSagas').onchange = (e) => {
-      l.sagas.enabled = e.target.checked;
-      draw();
-    };
-    const rows = $('#rowList');
-    if (rows) {
-      sortable(rows, (keys) => {
-        l.rows.sort((a, b) => keys.indexOf(a.id) - keys.indexOf(b.id));
-        draw();
-      });
-      rows.addEventListener('change', (e) => {
-        const id = e.target.dataset.row;
-        if (!id) return;
-        l.rows.find((r) => r.id === id).hidden = !e.target.checked;
-        draw();
-      });
-      rows.addEventListener('input', (e) => {
-        const id = e.target.dataset.rowname;
-        if (!id) return;
-        const r = l.rows.find((x) => x.id === id);
-        r.name = e.target.value.trim() === r.defaultName ? '' : e.target.value;
-        refreshBar();
-      });
-    }
+    bindList();
+    $('#libsList').addEventListener('error', (e) => e.target.tagName === 'IMG' && e.target.remove(), true);
+    if (cardOf(selected)) bindDetail(cardOf(selected));
     $('#libsCancel').onclick = () => {
       reset(data);
       draw();
     };
-    $('#libsDo').onclick = async (e) => {
-      const body = {
-        order: work.libs.map((x) => x.key),
-        libraries: Object.fromEntries(work.libs.map((x) => [x.key, { name: x.name, hidden: x.hidden, latest: x.latest, sagas: x.sagas ? x.sagas.enabled : undefined, rows: x.rows.map((r) => ({ id: r.id, name: r.name, hidden: r.hidden })) }])),
-        search: Object.fromEntries(work.search.map((s) => [s.id, s.enabled]))
-      };
-      const r = await busy(e.currentTarget, () => api('PUT', `/profiles/${profileId}/libraries`, body), t('Bibliothèques enregistrées'));
-      if (r) {
-        reset(r);
-        draw();
-      }
-    };
+    $('#libsDo').onclick = (e) => save(e.currentTarget);
   };
 
-  function onSearch(e) {
+  el.addEventListener('change', (e) => {
     const id = e.target.dataset?.search;
     if (!id) return;
     work.search.find((s) => s.id === id).enabled = e.target.checked;
     e.target.closest('.item').classList.toggle('off', !e.target.checked);
     refreshBar();
-  }
-
-  /** Les images s'enregistrent tout de suite : on relit les bibliotheques en gardant le reste. */
-  const afterImage = async () => {
-    const fresh = await api('GET', `/profiles/${profileId}/libraries`);
-    if (!fresh) return;
-    const pending = dirty() ? JSON.parse(snapshot()) : null;
-    reset(fresh);
-    if (pending) {
-      // Modifications pas encore enregistrees : gardees, avec la nouvelle image.
-      const imgs = new Map(fresh.libraries.map((l) => [l.key, { image: l.image, preview: l.preview }]));
-      work.libs = pending.libs.map((l) => ({ ...l, ...(imgs.get(l.key) || {}) }));
-      work.search = pending.search;
-    }
-    draw();
-  };
-
-  /** Image d'une bibliotheque : generee, fichier, adresse, ou retour a l'image automatique. */
-  const imageDialog = async (lib) => {
-    const enc = encodeURIComponent(lib.key);
-    const done = modal({
-      title: t('Image de « {name} »', { name: nameOf(lib) }),
-      lead: t('Format conseillé : paysage 16:9 (par exemple 1280 × 720). PNG, JPEG, WebP ou GIF, 3 Mo max.'),
-      okLabel: t("Enregistrer l'adresse"),
-      body: `<div class="stack">
-        ${lib.preview ? `<img src="${esc(lib.preview)}" alt="" style="width:100%;aspect-ratio:16/9;border-radius:10px;object-fit:cover;background:var(--input)">` : ''}
-        <p class="small muted" style="margin:0">${lib.kind === 'live' ? t('Sans image choisie : celle de l’app.') : t('Sans image choisie : celle de la collection, sinon celle de la première rangée.')}</p>
-        <div class="row">${lib.active !== false && !lib.hidden && lib.kind !== 'live' ? `<button type="button" class="btn primary" id="imgGen">${icon('refresh')}${t("Générer l'image")}</button>` : ''}
-          <button type="button" class="btn" id="imgUpload">${icon('camera')}${t('Envoyer une image')}</button>
-          ${lib.image ? `<button type="button" class="btn ghost" id="imgAuto">${t("Revenir à l'image automatique")}</button>` : ''}</div>
-        <div class="field"><label>${t("Ou adresse d'une image")}</label><input name="url" type="url" placeholder="https://…/image.jpg" value="${esc(lib.image && /^https?:/.test(lib.image) ? lib.image : '')}"></div>
-      </div>`,
-      onOk: async (f) => {
-        if (!f.url.value.trim()) throw new Error(t('Indique une adresse, ou envoie une image'));
-        return api('PUT', `/profiles/${profileId}/library-image?key=${enc}`, { url: f.url.value.trim() });
-      }
-    });
-    const close = () => $('.backdrop [data-close]')?.click();
-    const after = async (r) => {
-      if (!r) return;
-      close();
-      await afterImage();
-    };
-    if ($('#imgGen')) $('#imgGen').onclick = async (e) => after(await busy(e.currentTarget, () => api('POST', `/profiles/${profileId}/library-image/generate?key=${enc}`), t('Image générée')));
-    $('#imgUpload').onclick = () => $('#libsImgFile').click();
-    $('#libsImgFile').onchange = async (ev) => {
-      const file = ev.target.files[0];
-      ev.target.value = '';
-      if (!file) return;
-      if (file.size > 3 * 1024 * 1024) return toast(t('Image trop lourde (3 Mo max.)'), true);
-      after(await busy($('#imgUpload'), () => api('PUT', `/profiles/${profileId}/library-image?key=${enc}`, file), t('Image enregistrée')));
-    };
-    if ($('#imgAuto')) $('#imgAuto').onclick = async () => after(await busy($('#imgAuto'), () => api('DELETE', `/profiles/${profileId}/library-image?key=${enc}`), t('Image automatique')));
-    const r = await done;
-    if (r && r !== true) {
-      toast(t('Image enregistrée'));
-      await afterImage();
-    }
-  };
-
-  el.addEventListener('change', onSearch);
+  });
   draw();
+  return { reload };
 }
 
 // Page "Bibliotheques" (admin) : organisation par defaut, suivie par tous les profils qui ne l'ont
 // pas personnalisee, puis la liste des profils qui ont la leur.
 PAGES.libraries = async (main) => {
-  main.innerHTML = `${head(t('Bibliothèques'), t('Organisation par défaut des bibliothèques, pour tous les profils. Chaque profil peut la personnaliser depuis son espace.'))}
+  main.innerHTML = `${head(t('Bibliothèques'), t('Les bibliothèques, leurs groupes et leurs listes, pour toutes les apps. Chaque profil suit cette organisation, ou la personnalise depuis son espace.'))}
     <div id="libsEditor"></div><div id="libsProfiles"></div>`;
   const drawProfiles = async () => {
     const r = await api('GET', '/library-layout');
@@ -272,7 +423,7 @@ PAGES.libraries = async (main) => {
         ${p.custom ? `<button class="btn ghost sm" data-reset="${esc(p.id)}" data-name="${esc(p.name)}">${icon('refresh')}${t('Revenir au défaut')}</button>` : ''}</div></div>`).join('')}</div></div>`;
     box.querySelectorAll('[data-reset]').forEach((b) => {
       b.onclick = async () => {
-        if (!(await confirmDialog(t('« {name} » revient à l’organisation par défaut ?', { name: b.dataset.name }), t('Les bibliothèques de ce profil reprennent l’ordre, les noms, les images et les rangées par défaut. Ses propres réglages sont gardés mais ne servent plus.'), t('Revenir au défaut')))) return;
+        if (!(await confirmDialog(t('« {name} » revient à l’organisation par défaut ?', { name: b.dataset.name }), t('Les bibliothèques de ce profil reprennent l’ordre, les noms, les images et les groupes par défaut. Ses propres réglages sont gardés mais ne servent plus.'), t('Revenir au défaut')))) return;
         if (await busy(b, () => api('POST', `/profiles/${b.dataset.reset}/libraries/reset`), t('Organisation par défaut'))) drawProfiles();
       };
     });

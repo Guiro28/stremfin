@@ -319,7 +319,16 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--input); pa
 .item input.inline-name { background: transparent; border-color: transparent; box-shadow: none; padding: 4px 8px; margin-left: -8px; font-weight: 640; }
 .item.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 60%, var(--panel-2)); }
 .item .lib-thumb { width: 96px; height: 54px; border-radius: 6px; overflow: hidden; flex: none; background: var(--input); display: grid; place-items: center; border: 0; padding: 0; cursor: pointer; color: var(--faint); }
-.item .lib-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.item .lib-thumb { position: relative; }
+.item .lib-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.item input.inline-name::placeholder { color: var(--text); opacity: 1; }
+.lib-sub { margin: 20px 0 10px; font-size: 14px; }
+.lib-sub-row { justify-content: space-between; margin-top: 20px; margin-bottom: 8px; }
+.lib-sub-row .lib-sub { margin: 0; }
+.lib-note { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--accent-soft); margin: 0 0 10px; }
+.lib-group, .lib-half { flex-wrap: wrap; }
+.lib-group .body, .lib-half .body { flex: 1 1 130px; min-width: 0; }
+.lib-group .actions, .lib-half .actions { margin-left: auto; }
 .libs-grid { align-items: start; }
 @media (max-width: 1100px) { .libs-grid { grid-template-columns: 1fr; } }
 .item input.inline-name:hover { border-color: var(--line-2); }
@@ -374,24 +383,17 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--input); pa
 .auth-tools { display: flex; justify-content: center; gap: 8px; margin-top: 4px; }
 .auth-tools select { width: auto; padding: 5px 10px; font-size: 13px; }
 
-/* Collections */
-.col-item { align-items: flex-start; }
+/* Bibliotheques a theme */
 .col-thumb { width: 112px; aspect-ratio: 16 / 9; border-radius: 9px; background: var(--input); flex: none; display: grid; place-items: center; overflow: hidden; color: var(--faint); position: relative; }
 .col-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.col-for { margin-top: 10px; gap: 8px; flex-wrap: wrap; }
-.col-detail { margin-top: 10px; }
-.col-detail summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
-.col-detail summary:hover { color: var(--text); }
 .col-folder { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--input); }
-.col-folder ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-.col-folder li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-/* Miniature d'un dossier : l'image vue dans les apps. */
+/* Miniature d'un groupe : l'image vue dans les apps. */
 .col-mini { position: relative; width: 96px; aspect-ratio: 16 / 9; flex: none; padding: 0; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel-2); color: var(--faint); display: grid; place-items: center; overflow: hidden; }
 .col-mini .icon { width: 16px; height: 16px; }
 .col-mini img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 button.col-mini { cursor: pointer; }
 button.col-mini:hover, button.col-mini:focus-visible { border-color: var(--accent); }
-/* Creation d'une collection */
+/* Contenu d'une bibliotheque : groupes et listes */
 .col-edit { border: 1px solid var(--line); }
 .col-edit .grow { flex: 1; min-width: 160px; width: auto; }
 .col-edit .col-lists { margin-top: 8px; gap: 6px; }
@@ -405,10 +407,6 @@ button.col-mini:hover, button.col-mini:focus-visible { border-color: var(--accen
 .pair-code.big { font-size: 30px; letter-spacing: .18em; color: var(--accent-ink); background: var(--accent-soft); padding: 12px 22px; }
 .pair-code { margin-top: 4px; font: 600 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; word-break: break-all; padding: 8px 12px; border-radius: 10px; background: var(--input); color: var(--muted); user-select: all; }
 @media (max-width: 520px) {
-  .col-item { flex-wrap: wrap; }
-  .col-item .col-thumb { display: none; }
-  .col-item .body { flex-basis: 100%; }
-  .col-item .actions { margin-left: auto; }
   .col-edit .grow { min-width: 90px; }
   .col-edit .row { gap: 4px; }
   .col-list > .small { order: 1; flex-basis: 100%; padding-left: 34px; }

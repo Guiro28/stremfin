@@ -1,5 +1,5 @@
 // Configuration guidee d'un profil (juste apres sa creation, par l'admin ou par un lien
-// d'invitation) : addons, collections et sources IPTV a choisir. L'admin choisit parmi tout ce qui
+// d'invitation) : addons, bibliotheques a theme et sources IPTV a choisir. L'admin choisit parmi tout ce qui
 // est sur le serveur ; un invite, parmi ce que l'admin lui propose dans l'invitation (profile.setup),
 // et seulement tant que sa configuration n'est pas terminee. Ce qu'il ajoute lui-meme est a lui.
 const config = require('./config');
@@ -11,16 +11,19 @@ const tmdb = require('./tmdb');
 const DAY = 86400000;
 const TTL = 7 * DAY; // au-dela, les propositions de l'invitation ne sont plus valables
 const KINDS = ['addons', 'collections', 'iptv'];
-const MAX_OWN = 20; // collections creees par un utilisateur
+const MAX_OWN = 40; // bibliotheques creees par un utilisateur
 
 const error = (message, status) => Object.assign(new Error(message), { status });
+
+/** Themes du serveur, sans celui, reserve, des groupes de Films et Series. */
+const themes = () => config.get().collections.filter((x) => x.id !== collections.MAIN_ID);
 
 /** Propositions d'une invitation : { addons: [id], collections: [id], iptv: [id] }, seulement ce qui existe. */
 function cleanOffers(input) {
   const c = config.get();
   const known = {
     addons: new Set(c.addons.map((a) => a.id)),
-    collections: new Set(c.collections.filter((x) => !x.owner).map((x) => x.id)),
+    collections: new Set(themes().filter((x) => !x.owner).map((x) => x.id)),
     iptv: new Set(c.iptv.filter((s) => !s.owner).map((s) => s.id))
   };
   return Object.fromEntries(KINDS.map((k) => [k, [...new Set(Array.isArray(input?.[k]) ? input[k].map(String) : [])].filter((id) => known[k].has(id))]));
@@ -82,9 +85,9 @@ function view(p, admin) {
       // Un addon du profil se retire toujours (onglet Addons).
       return { ...x, can: x.can || x.on, name: a.name === a.url ? 'Addon' : a.name, logo: a.logo, description: a.description, ok: a.ok, resources: a.resources };
     }),
-    collections: pick('collections', c.collections).sort(order('collections')).map((x) => {
+    collections: pick('collections', themes()).sort(order('collections')).map((x) => {
       const d = cols.get(x.id);
-      return { ...x, title: d.title, kind: d.origin.kind, rev: d.rev, folders: d.folders.map((f) => ({ id: f.id, title: f.title, sources: f.sources.map((s) => ({ index: s.index, title: s.title, label: s.label, type: s.type })) })) };
+      return { ...x, title: d.title, type: d.type, kind: d.kind, rev: d.rev, folders: d.folders.map((f) => ({ id: f.id, title: f.title, sources: f.sources })) };
     }),
     iptv: pick('iptv', c.iptv).sort(order('iptv')).map((x) => {
       const s = srcs.get(x.id);
@@ -97,7 +100,7 @@ function view(p, admin) {
 function choose(p, admin, { kind, id, on } = {}) {
   const c = config.get();
   if (!KINDS.includes(kind)) throw error('Choix invalide', 400);
-  const item = c[kind].find((x) => x.id === String(id || ''));
+  const item = (kind === 'collections' ? themes() : c[kind]).find((x) => x.id === String(id || ''));
   // Ce qui appartient a l'utilisateur se supprime, il ne se decoche pas.
   if (item?.owner) throw error('Choix invalide', 400);
   const has = !!item && onProfile[kind](p).includes(item.id);
@@ -117,16 +120,16 @@ function choose(p, admin, { kind, id, on } = {}) {
 }
 
 /**
- * Collection creee ou modifiee depuis un profil : par l'admin, elle rejoint la bibliotheque du
+ * Bibliotheque a theme creee ou modifiee depuis un profil : par l'admin, elle rejoint celles du
  * serveur ; par l'utilisateur, elle est a lui (seul son profil l'a).
  */
 function saveCollection(p, admin, id, body) {
   if (id) {
     const c = collections.byId(id);
-    if (!c || !(c.owner ? c.owner === p.id : admin)) throw error('Accès refusé', 403);
+    if (!c || c.id === collections.MAIN_ID || !(c.owner ? c.owner === p.id : admin)) throw error('Accès refusé', 403);
     return collections.saveManual(id, body);
   }
-  if (!admin && config.get().collections.filter((c) => c.owner === p.id).length >= MAX_OWN) throw error(`${MAX_OWN} collections au plus`, 400);
+  if (!admin && config.get().collections.filter((c) => c.owner === p.id).length >= MAX_OWN) throw error(`${MAX_OWN} bibliothèques au plus`, 400);
   const created = collections.saveManual(null, body, admin ? null : p.id);
   p.collections = [...(p.collections || []), created];
   config.save();
@@ -139,7 +142,7 @@ function removeCollection(p, id) {
   collections.remove(id);
 }
 
-/** Miniature d'une collection : pour l'admin, son proprietaire, ou un profil qui l'a ou a qui elle est proposee. */
-const canSeeCollection = (p, c) => !!p && visible(p, false, 'collections', c.id, c.owner);
+/** Miniature d'un theme : pour l'admin, son proprietaire, ou un profil qui l'a ou a qui il est propose. */
+const canSeeCollection = (p, c) => !!p && (c.id === collections.MAIN_ID || visible(p, false, 'collections', c.id, c.owner));
 
 module.exports = { cleanOffers, open, done, active, view, choose, saveCollection, removeCollection, canSeeCollection };

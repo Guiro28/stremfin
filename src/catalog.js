@@ -492,4 +492,4 @@ async function search(profile, query, types = ['movie', 'series']) {
   return out;
 }
 
-module.exports = { allCatalogs, isEnabled, views, positionOf, slice, warm, search, catalogKey, label, invalidate, mergeViews, knownCount };
+module.exports = { extrasOf, allCatalogs, isEnabled, views, positionOf, slice, warm, search, catalogKey, label, invalidate, mergeViews, knownCount };

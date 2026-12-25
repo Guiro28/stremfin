@@ -176,3 +176,5 @@
   .nm-lib .library-addon .actions { flex: 1 1 100%; justify-content: flex-start; }
 }
 
+
+#libDetail { scroll-margin-top: 124px; }

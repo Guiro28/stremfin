@@ -447,7 +447,7 @@ function catalogDefs() {
     );
     defs.push({ type, id: 'tmdb-search', name: L.search, extra: [{ name: 'search', isRequired: true }] });
   }
-  defs.push({ type: 'collection', id: 'tmdb-sagas', name: L.sagas, plainName: true, extra: [{ name: 'skip' }] });
+  defs.push({ type: 'collection', id: 'tmdb-sagas', name: L.sagas, plainName: true, defaultEnabled: false, extra: [{ name: 'skip' }] });
   return defs;
 }
 
@@ -554,7 +554,7 @@ function filterValue(v) {
 
 /**
  * Une page (20 titres) d'une source TMDB de collection Nuvio : decouverte (tri, genres, annee,
- * autres filtres) ou liste, saga, societe, chaine ou personne designee par tmdbId.
+ * autres filtres) ou liste, saga, societe, chaine, personne ou realisateur designe par tmdbId.
  */
 async function collectionSource(src, skip = 0) {
   if (!enabled()) return { metas: [] };
@@ -579,6 +579,16 @@ async function collectionSource(src, skip = 0) {
     const r = await get(`/list/${id}`, { page }, opts);
     const items = (r.items || []).filter((x) => ['movie', 'tv'].includes(x.media_type || mediaType));
     return { metas: items.map((x) => previewOf(x, (x.media_type || mediaType) === 'tv' ? 'series' : 'movie')) };
+  }
+  // Films realises par quelqu'un (/discover melange tout ce qu'il a fait : production, scenario...).
+  if (kind === 'DIRECTOR' && id) {
+    const r = await get(`/person/${id}/movie_credits`, {}, opts);
+    const seen = new Set();
+    const all = (r.crew || [])
+      .filter((x) => x.job === 'Director' && x.vote_count >= 20 && !(x.genre_ids || []).some((g) => g === 99 || g === 10402) && !seen.has(x.id) && seen.add(x.id))
+      .sort((a, b) => b.vote_count - a.vote_count);
+    const from = Number(skip) || 0;
+    return { metas: all.slice(from, from + 20).map((x) => previewOf(x, 'movie')), total: all.length };
   }
   if (kind === 'COLLECTION' && id) return { metas: page > 1 ? [] : (await collection(id)).parts };
   const f = src.filters || {};
