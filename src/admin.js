@@ -261,7 +261,7 @@ const mask = (v) => (v ? '••••••••' + v.slice(-4) : '');
 
 /** Cle TMDB et secret Trakt ne repartent jamais en clair vers le navigateur. */
 function publicSettings(s) {
-  return { ...s, uiLogo: require('./branding').logo()?.url || '', tmdbApiKey: mask(s.tmdbApiKey), traktClientSecret: mask(s.traktClientSecret) };
+  return { ...s, uiLogo: require('./branding').logo()?.url || '', tmdbApiKey: mask(s.tmdbApiKey), traktClientSecret: mask(s.traktClientSecret), alkoKey: mask(s.alkoKey), alkoDebridKey: mask(s.alkoDebridKey) };
 }
 
 // ---- Tableau de bord -----------------------------------------------------------------
@@ -683,6 +683,8 @@ router.get('/api/settings', adminOnly, (req, res) => res.json(publicSettings(con
 
 router.put('/api/settings', adminOnly, async (req, res) => {
   const patch = { ...(req.body || {}) };
+  // Alkodiques a ses propres routes (cles verifiees, synchronisation relancee).
+  for (const k of Object.keys(patch)) if (k.startsWith('alko')) delete patch[k];
   const before = config.get().settings;
   // Valeur masquee renvoyee telle quelle : la cle ne change pas.
   for (const k of ['tmdbApiKey', 'traktClientSecret']) if (typeof patch[k] === 'string' && patch[k].startsWith('•')) delete patch[k];
@@ -716,6 +718,25 @@ router.delete('/api/branding/logo', adminOnly, (req, res) => {
   require('./branding').removeLogo();
   res.json(publicSettings(config.get().settings));
 });
+
+// ---- Alkodiques (src/alko.js) : connexion a StreamFusion et AllDebrid ---------------------------------
+
+const alkoRoute = (fn) => async (req, res) => {
+  try {
+    res.json(await fn(req.body || {}));
+  } catch (e) {
+    fail(res, e.status || 500, e.message);
+  }
+};
+router.get('/api/alko', adminOnly, alkoRoute(() => require('./alko').view()));
+router.put('/api/alko', adminOnly, alkoRoute((body) => require('./alko').save(body)));
+router.delete('/api/alko', adminOnly, alkoRoute(() => require('./alko').reset()));
+router.post('/api/alko/test', adminOnly, alkoRoute((body) => require('./alko').test(body)));
+router.post('/api/alko/sync', adminOnly, alkoRoute(() => {
+  const alko = require('./alko');
+  alko.sync();
+  return { ok: true };
+}));
 
 // ---- Conversion video : etat de FFmpeg et de l'encodeur, conversions en cours ----------------------
 

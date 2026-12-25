@@ -126,6 +126,20 @@ sa propre vidéo (MP4, WebM ou MKV, 50 Mo max.) ou en **créer une depuis une im
 navigateur fabrique la vidéo (image, message, durée) et l'envoie au serveur, sans ffmpeg. Ce
 clip ne compte jamais comme une lecture (statistiques, suivi Trakt / Simkl, titres vus).
 
+### Alkodiques (option)
+
+Désactivée par défaut : les addons restent la base de Stremfin. L'onglet *Alkodiques* de l'admin relie le
+serveur au catalogue Alkodiques d'un StreamFusion Reborn, en lecture seule.
+
+- **Priorité** : Alkodiques est utilisé en premier, pour tous les profils. Les addons prennent le relais
+  quand le titre manque, qu'aucune version n'est dans une langue du profil ou qu'un fichier échoue.
+- **Fiches** : versions et pistes viennent de la copie locale du catalogue, sans attendre les addons.
+- **Lecture** : le lien AllDebrid est demandé au lancement. *Chemin de la vidéo* : automatique (proxy
+  externe s'il est réglé, sinon le mode de connexion par défaut), ou choisi à la main. Avec le proxy
+  externe, la demande de lien et la vidéo passent toutes les deux par lui.
+- **Copie locale** : `data/alko.db`, environ 500 Mo pour 580 000 fichiers, lue en une minute puis mise à
+  jour toutes les 10 minutes. Elle ne contient aucun lien et n'est pas dans les sauvegardes.
+
 ### Pistes audio et sous-titres
 
 Au lancement, Stremfin lit l'en-tête du fichier (MKV, quelques centaines de Ko, sans le

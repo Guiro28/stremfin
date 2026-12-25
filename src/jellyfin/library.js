@@ -1,4 +1,5 @@
 // Logique "bibliotheque" : traduit les objets Stremio en elements Jellyfin et inversement.
+const background = require('../background');
 const ids = require('../ids');
 const stremio = require('../stremio');
 const catalog = require('../catalog');
@@ -68,13 +69,14 @@ function translateLater(entries) {
       pendingTranslation.add(e.uuid);
     }
   }
-  if (!translating && pendingTranslation.size) drainTranslations();
+  if (!translating && pendingTranslation.size) background.run(drainTranslations);
 }
 
 async function drainTranslations() {
   translating = true;
   try {
     while (pendingTranslation.size) {
+      await background.breathe();
       const batch = [...pendingTranslation].slice(0, 8);
       batch.forEach((u) => pendingTranslation.delete(u));
       await Promise.all(
@@ -337,7 +339,7 @@ function saveAired(series, seasons, now = Date.now()) {
   }
 }
 
-// Lecture des fiches pour compter les episodes : 8 a la fois au plus, une seule lecture par serie
+// Lecture des fiches pour compter les episodes : 8 a la fois au plus (4 en arriere-plan), une seule lecture par serie
 // en cours, une nouvelle tentative par heure au plus apres un echec. Deux files : les series d'une
 // reponse attendue passent avant celles du prechauffage et des recomptages quotidiens.
 const counting = new Map(); // uuid -> promesse
@@ -349,7 +351,7 @@ let countActive = 0;
 
 function countNext() {
   while (countActive < 8) {
-    const run = countUrgent.shift() || countLow.shift();
+    const run = countUrgent.shift() || (countActive < 4 && countLow.shift());
     if (!run) return;
     run();
   }
@@ -376,13 +378,13 @@ function countAired(profile, uuid, low = false) {
   if (countTried.size > 20000) countTried.delete(countTried.keys().next().value);
   const p = new Promise((resolve) => {
     const run = () => {
-      lowRuns.delete(uuid);
+      const behind = lowRuns.delete(uuid);
       countActive++;
-      Promise.resolve()
-        .then(() => {
-          const e = ids.get(uuid);
-          return e?.kind === 'series' ? countFromMeta(profile, e) : null;
-        })
+      const read = () => {
+        const e = ids.get(uuid);
+        return e?.kind === 'series' ? countFromMeta(profile, e) : null;
+      };
+      (behind ? background.run(() => background.breathe().then(read)) : Promise.resolve().then(read))
         .catch(() => {})
         .finally(() => {
           countActive--;
@@ -470,8 +472,25 @@ const episodeSeriesKey = (data) => String(data?.vid || '').replace(/:\d+:\d+$/, 
 // Episodes vus de chaque profil, par serie : "saison:episode". Relus apres chaque changement.
 const playedCache = new Map();
 
+// Episodes touches (vus, en cours ou lances) de chaque profil, pour "A suivre" : relire et decoder
+// tout l'historique prenait plus de 100 ms a chaque fiche de serie. Relus apres chaque changement.
+const touchedCache = new Map();
+const TOUCHED_TTL = 10 * 60e3;
+
+function touchedEpisodes(profileId) {
+  const hit = touchedCache.get(profileId);
+  if (hit && hit.exp > Date.now()) return hit.rows;
+  const rows = st.udEpisodesSince.all(profileId, 0).map((r) => {
+    const d = JSON.parse(r.data);
+    return { key: episodeSeriesKey(d) || d.seriesUuid, seriesUuid: d.seriesUuid, season: Number(d.season), episode: Number(d.episode), played: !!r.played, position: r.position || 0, at: r.last_played || 0 };
+  });
+  touchedCache.set(profileId, { rows, exp: Date.now() + TOUCHED_TTL });
+  return rows;
+}
+
 function forgetPlayed(profileId) {
   playedCache.delete(profileId);
+  touchedCache.delete(profileId);
   nextUpMemo.delete(profileId);
 }
 
@@ -552,7 +571,7 @@ async function itemDto(profile, id) {
   }
 
   if (entry.kind === 'movie' || entry.kind === 'series') {
-    const meta = await metaFor(profile, entry.data.type || entry.kind, entry.data.sid);
+    const meta = await background.hold(metaFor(profile, entry.data.type || entry.kind, entry.data.sid));
     if (meta) ids.register(entry.key, entry.kind, dto.preview({ ...meta, type: entry.data.type || entry.kind }));
     const fresh = ids.get(entry.uuid);
     const d = dto.mediaItem(entry.uuid, entry.kind, { ...fresh.data, ...(meta || {}) }, udRow(profile, entry.uuid), { full: true });
@@ -761,21 +780,20 @@ async function nextUp(profile, { start = 0, limit = 20, seriesId, cutoff = 0, re
     wanted = seriesKeyOf(ids.get(s.uuid).data);
     groups.set(wanted, { last: 0, recent: { at: 0, seriesUuid: s.uuid }, eps: new Map() });
   }
-  for (const r of st.udEpisodesSince.all(profile.id, seriesId ? 0 : cutoff || 0)) {
-    const d = JSON.parse(r.data);
-    const k = episodeSeriesKey(d) || d.seriesUuid;
-    if (!k || (wanted && k !== wanted)) continue;
+  const since = seriesId ? 0 : cutoff || 0;
+  for (const r of touchedEpisodes(profile.id)) {
+    const k = r.key;
+    if (!k || r.at < since || (wanted && k !== wanted)) continue;
     let g = groups.get(k);
     if (!g) groups.set(k, (g = { last: 0, recent: { at: -1, seriesUuid: null }, eps: new Map() }));
-    const at = r.last_played || 0;
+    const { at } = r;
     g.last = Math.max(g.last, at);
     // Version de la serie regardee en dernier : "A suivre" continue dans celle-la.
-    if (!wanted && at > g.recent.at && d.seriesUuid) g.recent = { at, seriesUuid: d.seriesUuid };
-    const n = Number(d.season);
-    if (!n) continue;
-    const se = `${n}:${Number(d.episode)}`;
+    if (!wanted && at > g.recent.at && r.seriesUuid) g.recent = { at, seriesUuid: r.seriesUuid };
+    if (!r.season) continue;
+    const se = `${r.season}:${r.episode}`;
     const cur = g.eps.get(se) || { played: false, position: 0, at: 0 };
-    g.eps.set(se, { played: cur.played || !!r.played, position: Math.max(cur.position, r.position || 0), at: Math.max(cur.at, at) });
+    g.eps.set(se, { played: cur.played || r.played, position: Math.max(cur.position, r.position), at: Math.max(cur.at, at) });
   }
   const order = [...groups.values()].filter((g) => g.recent.seriesUuid).sort((a, b) => b.last - a.last);
   const out = [];
@@ -921,6 +939,8 @@ async function warmLibraries() {
     const k = `${view.key}|${filter?.key || ''}|${sort || ''}`;
     if (done.has(k)) return;
     done.add(k);
+    // Listes deja en cache : sans cette pause, elles s'enchainent et le serveur ne repond plus.
+    await background.breathe();
     try {
       // Jusqu'au nombre de titres du reglage, gardes en base.
       const metas = await catalog.warm(view, filter, sort);
@@ -961,7 +981,8 @@ async function warmLibraries() {
 function startWarming() {
   clearTimeout(warmTimer);
   const run = () => {
-    warmLibraries()
+    background
+      .run(warmLibraries)
       .catch((e) => log(`[warm] ${e.message}`))
       .finally(() => {
         warmTimer = setTimeout(run, WARM_EVERY);

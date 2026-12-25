@@ -15,8 +15,13 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - **Films et Séries** ne montrent plus, dans leurs collections, les groupes de toutes les autres
   bibliothèques : seulement leurs propres catalogues (Populaires, Tendances…).
 - **Sagas TMDB** : désormais désactivées par défaut dans Films, à réactiver dans la page *Bibliothèques*.
+- **« À suivre »** : l'historique n'est plus relu en entier à chaque fiche de série.
 
 ### Ajouts
+- **Alkodiques** (option, désactivée par défaut) : un onglet *Alkodiques* relie Stremfin au catalogue d'un
+  StreamFusion Reborn. Activé, ses fichiers AllDebrid passent devant les addons, qui prennent le relais
+  quand un titre manque ou qu'un fichier échoue. Les versions et les pistes s'affichent sans attendre les
+  addons. Si un proxy externe est réglé, la demande de lien et la vidéo passent par lui.
 - **14 nouvelles bibliothèques de Stremfin**, à ajouter depuis « Bibliothèques de Stremfin » : Sagas, Studios,
   Chaînes TV, Décennies, Plateformes françaises, Tour du monde, Thèmes, Fêtes, Réalisateurs et acteurs.
   227 groupes remplis par TMDB, chacun avec son image. Plus rien n'est coché d'avance dans la fenêtre.
@@ -25,6 +30,16 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - Les **bibliothèques fournies** (Streaming, Kids, Genres) se modifient, avec retour possible à la
   version de Stremfin.
 - **Image au choix** pour chaque groupe et chaque catalogue de Films et Séries.
+
+### Corrections
+- **Bibliothèques Jellyfin et Emby** : afficher une longue liste ne lance plus une recherche de sources par film,
+  ce qui saturait les addons et retardait les fiches ouvertes juste après.
+- **Préchauffage des bibliothèques** (toutes les 2 heures et au démarrage) : il ne fige plus le serveur, et ce
+  qu'une app demande passe devant.
+- **Lien mort au lancement** : si le lien du fichier est refusé (404 ou panne de l'addon), Stremfin lit un autre
+  fichier de la même qualité, chez un autre addon d'abord. Avant, l'app recevait le lien en erreur.
+- **Pistes manquantes** : un fichier illisible une seule fois n'était plus jamais relu. Il l'est à nouveau après
+  une minute.
 
 ### Retraits
 - **Collections Nuvio / Xperience (fichiers `.json`)** : plus d'import ni de mise à jour automatique. Celles

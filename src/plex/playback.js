@@ -66,8 +66,11 @@ const analysed = memo(3000, 6 * 3600e3);
 // Analyses en cours (une seule par version, partagee entre la fiche et la lecture).
 const analysing = new Map();
 
+// Alkodiques active, coupe ou regle autrement : les versions sont analysees a nouveau.
+const analysedKey = (profile, msid) => `${profile.id}|${msid}|${require('../alko').stamp()}`;
+
 function analysedSource(profile, uuid, msid, wait = 6000) {
-  const k = `${profile.id}|${msid}`;
+  const k = analysedKey(profile, msid);
   const hit = analysed.get(k);
   if (hit) return Promise.resolve(hit);
   let job = analysing.get(k);
@@ -76,7 +79,8 @@ function analysedSource(profile, uuid, msid, wait = 6000) {
       .playbackInfo(profile, '', uuid, msid, {}, { analyse: true })
       .then((info) => {
         const src = info?.MediaSources?.[0];
-        if (src?.MediaStreams?.length) analysed.set(k, src);
+        // Pistes devinees (fichier illisible) : pas gardees, la prochaine fiche relit le fichier.
+        if (src?.MediaStreams?.length && info.tracked) analysed.set(k, src);
         return src || null;
       })
       .catch(() => null)
@@ -286,14 +290,14 @@ async function preparePlay(req, uuid, q) {
   const pick = partN0 ? picks.get(`${p.id}|${partN0}`) : null;
   if (pick && Number.isInteger(pick.audio)) request.AudioStreamIndex = pick.audio;
   // Analyse de cette version deja lancee par la fiche : on l'attend plutot que de la refaire.
-  const pending = wanted && analysing.get(`${p.id}|${wanted}`);
+  const pending = wanted && analysing.get(analysedKey(p, wanted));
   if (pending) await pending;
   const info = await jplay.playbackInfo(p, '', d.Id, wanted || undefined, request);
   const src = info.MediaSources?.[0];
   if (!src) return { uuid: d.Id, d, src: null };
   const partN = keys.keyOf(src.Id);
   if (partN !== partN0 && pick) picks.set(`${p.id}|${partN}`, pick);
-  if (src.MediaStreams?.length) analysed.set(`${p.id}|${src.Id}`, src);
+  if (src.MediaStreams?.length && info.tracked) analysed.set(analysedKey(p, src.Id), src);
   const hlsId = src.TranscodingUrl ? (src.TranscodingUrl.match(/\/hls\/([0-9a-f]{32})\//) || [])[1] : null;
   return { uuid: d.Id, d, src, partN, msid: src.Id, direct: !hlsId, hlsId, pick: picks.get(`${p.id}|${partN}`) || {} };
 }

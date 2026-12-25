@@ -4,6 +4,7 @@
 const config = require('./config');
 const cache = require('./cache');
 const { getJson } = require('./http');
+const background = require('./background');
 
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/';
@@ -69,18 +70,55 @@ function img(path, size) {
 
 // ---- Requetes ----------------------------------------------------------------
 
-// Limite de requetes simultanees vers TMDB.
+// Limite de requetes simultanees vers TMDB. Celles qu'une app attend passent devant celles du
+// travail de fond, qui n'occupe jamais toutes les places.
+const SLOTS = 12;
+const LOW_SLOTS = 6;
 let active = 0;
-const waiting = [];
-async function slot(fn) {
-  if (active >= 12) await new Promise((r) => waiting.push(r));
-  active++;
-  try {
-    return await fn();
-  } finally {
-    active--;
-    waiting.shift()?.();
+let lowActive = 0;
+const urgent = [];
+const low = new Map(); // cle -> requete du travail de fond en attente
+
+function nextSlot() {
+  while (active < SLOTS) {
+    let job = urgent.shift();
+    if (!job && lowActive < LOW_SLOTS && low.size) {
+      const [key] = low.keys();
+      job = low.get(key);
+      low.delete(key);
+    }
+    if (!job) return;
+    job();
   }
+}
+
+/** key : pour faire passer devant une requete de fond qu'une app attend maintenant (voir promote). */
+function slot(fn, key = Symbol('tmdb')) {
+  return new Promise((resolve, reject) => {
+    const start = (isLow) => () => {
+      active++;
+      if (isLow) lowActive++;
+      Promise.resolve()
+        .then(fn)
+        .then(resolve, reject)
+        .finally(() => {
+          active--;
+          if (isLow) lowActive--;
+          nextSlot();
+        });
+    };
+    if (background.active() && !low.has(key)) low.set(key, Object.assign(start(true), { urgent: start(false) }));
+    else urgent.push(start(false));
+    nextSlot();
+  });
+}
+
+function promote(key) {
+  const job = low.get(key);
+  if (!job) return;
+  low.delete(key);
+  urgent.push(job.urgent);
+  nextSlot();
 }
 
 /**
@@ -122,10 +160,10 @@ async function searchId(type, title, year, norm, out = {}) {
 }
 
 /** Requete TMDB, refaite un peu plus tard si TMDB demande de ralentir (HTTP 429). */
-async function fetchTmdb(url) {
+async function fetchTmdb(url, key) {
   for (let n = 1; ; n++) {
     try {
-      return await slot(() => getJson(url, { timeout: 15000 }));
+      return await slot(() => getJson(url, { timeout: 15000 }), key);
     } catch (e) {
       if (n >= 4 || e.message !== 'HTTP 429') throw e;
       await new Promise((r) => setTimeout(r, 1000 * n));
@@ -137,11 +175,12 @@ async function fetchTmdb(url) {
 function get(path, params = {}, { ttl = DAY, stale = 7 * DAY, language = lang(), shrink } = {}) {
   const q = new URLSearchParams({ language, ...params });
   const ck = `tmdb|${path}|${q}`;
+  if (!background.active()) promote(ck);
   return cache.cached(
     ck,
     ttl,
     // shrink : ne garde en cache que ce qui sert (reponses volumineuses).
-    () => fetchTmdb(`${API}${path}?${q}&api_key=${apiKey()}`).then((j) => (shrink && j ? shrink(j) : j)),
+    () => fetchTmdb(`${API}${path}?${q}&api_key=${apiKey()}`, ck).then((j) => (shrink && j ? shrink(j) : j)),
     { stale }
   );
 }

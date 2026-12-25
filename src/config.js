@@ -42,6 +42,14 @@ function defaultSettings() {
       mode: ['direct', 'socks', 'http'].includes(process.env.UPSTREAM_MODE) ? process.env.UPSTREAM_MODE : 'direct',
       url: process.env.UPSTREAM_URL || ''
     },
+    // Alkodiques (src/alko.js) : fichiers AllDebrid verifies, lus par l'API de StreamFusion Reborn.
+    // Option desactivee par defaut ; activee, ses versions passent devant celles des addons.
+    // alkoMode : chemin de la video (none, direct, proxy) ; vide = le proxy externe s'il est regle.
+    alkoEnabled: false,
+    alkoUrl: '',
+    alkoKey: '',
+    alkoDebridKey: '',
+    alkoMode: '',
     // Serveur de streaming Stremio (ex: http://stremio-server:11470) pour lire les torrents.
     torrentServer: process.env.TORRENT_SERVER || '',
     // Masque les episodes pas encore sortis.

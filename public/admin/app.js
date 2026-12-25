@@ -270,7 +270,7 @@ const state = { authed: false, setup: false, role: null, username: '', profileId
 const NAV_ADMIN = [
   { group: null, items: [{ id: 'dashboard', label: 'Tableau de bord', icon: 'dashboard' }, { id: 'stats', label: 'Statistiques', icon: 'chart' }] },
   { group: 'Utilisateurs', items: [{ id: 'profiles', label: 'Profils', icon: 'users' }, { id: 'devices', label: 'Appareils', icon: 'devices' }, { id: 'downloads', label: 'Téléchargements', icon: 'download' }] },
-  { group: 'Bibliothèque', items: [{ id: 'libraries', label: 'Bibliothèques', icon: 'layers' }, { id: 'home', label: 'Accueil', icon: 'dashboard' }, { id: 'library', label: 'Addons', icon: 'puzzle' }, { id: 'iptv', label: 'TV en direct', icon: 'tv' }, { id: 'recordings', label: 'Enregistrements', icon: 'film' }] },
+  { group: 'Bibliothèque', items: [{ id: 'libraries', label: 'Bibliothèques', icon: 'layers' }, { id: 'home', label: 'Accueil', icon: 'dashboard' }, { id: 'library', label: 'Addons', icon: 'puzzle' }, { id: 'alkodiques', label: 'Alkodiques', icon: 'archive' }, { id: 'iptv', label: 'TV en direct', icon: 'tv' }, { id: 'recordings', label: 'Enregistrements', icon: 'film' }] },
   {
     group: 'Réglages',
     items: [

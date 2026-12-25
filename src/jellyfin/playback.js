@@ -14,6 +14,7 @@ const languages = require('../languages');
 const noSourceClip = require('../noSource');
 const transcode = require('../transcode/decide');
 const hls = require('../transcode/hls');
+const alko = require('../alko');
 
 const SRC_TTL = 24 * 3600e3;
 
@@ -204,7 +205,7 @@ const searches = new Map();
 function searchKey(profile, uuid) {
   const addons = stremio.enabledAddons(profile).map((a) => `${a.lib || a.url}:${a.mode || ''}`).join(',');
   // Tailles maximales aussi : un reglage change s'applique a la recherche suivante.
-  return `${profile.id}|${uuid}|${hash(addons + JSON.stringify(profile.maxSizes || {}))}`;
+  return `${profile.id}|${uuid}|${hash(addons + alko.stamp() + JSON.stringify(profile.maxSizes || {}))}`;
 }
 const fresh = (r) => r.pending || Date.now() - r.at < (r.count ? SOURCES_MEMO : EMPTY_MEMO);
 
@@ -216,7 +217,8 @@ function sourcesFor(profile, uuid) {
   const key = searchKey(profile, uuid);
   const known = searches.get(key);
   if (known && fresh(known)) return known.promise;
-  const rec = { pending: true, at: 0, count: null, promise: findSources(profile, uuid) };
+  const rec = { pending: true, at: 0, count: null };
+  rec.promise = findSources(profile, uuid, rec);
   searches.set(key, rec);
   rec.promise.then(
     (list) => Object.assign(rec, { pending: false, at: Date.now(), count: list.length, list }),
@@ -224,6 +226,13 @@ function sourcesFor(profile, uuid) {
   );
   for (const [k, r] of searches) if (!fresh(r)) searches.delete(k);
   return rec.promise;
+}
+
+/** Toutes les sources, addons compris : Alkodiques repond avant eux (voir findSources). */
+async function allSourcesFor(profile, uuid) {
+  const list = await sourcesFor(profile, uuid);
+  const more = searches.get(searchKey(profile, uuid))?.more;
+  return more ? more.catch(() => list) : list;
 }
 
 /** Sources de la derniere recherche si elle est terminee et encore fraiche, sinon null. */
@@ -238,13 +247,93 @@ function knownEmpty(profile, uuid) {
   return !!r && !r.pending && r.count === 0 && fresh(r);
 }
 
-async function findSources(profile, uuid) {
+// Alkodiques a la version voulue : les addons deja en cache ont ce delai pour completer la liste.
+const ADDONS_CACHED = 150;
+
+/**
+ * Option Alkodiques activee : ses versions passent devant celles des addons. Quand l'une d'elles est
+ * dans la langue du profil avec ses pistes connues, la fiche n'attend pas les addons : leurs versions
+ * s'ajoutent derriere des qu'ils ont repondu (rec : recherche gardee, mise a jour a ce moment-la).
+ */
+async function findSources(profile, uuid, rec = {}) {
   const entry = ids.get(uuid);
   const tg = await target(entry);
   if (!tg) return [];
+  const first = await alkoSources(profile, entry, tg);
+  if (!first.length) return addonSources(profile, entry, tg);
+  const merged = addonSources(profile, entry, tg, first);
+  if (!first.some((s) => s.score === 0 && s.tracks)) return merged;
+  const alone = withinSize(profile, first).sort(bySource);
+  rec.more = merged;
+  const list = await Promise.race([merged.catch(() => alone), new Promise((r) => setTimeout(() => r(null), ADDONS_CACHED))]);
+  if (list) return list;
+  merged.then((all) => Object.assign(rec, { pending: false, at: Date.now(), count: all.length, list: all, promise: Promise.resolve(all) })).catch(() => {});
+  return alone;
+}
+
+const bySource = (a, b) => a.score - b.score || a.order - b.order;
+
+/** Id TMDB (et numeros de l'episode) d'un element, pour Alkodiques. */
+async function alkoTitle(entry, tg) {
+  const vid = tg.ids.map((x) => /^tmdb:(\d+)(?::(\d+):(\d+))?$/.exec(String(x || ''))).find((m) => m && !!m[2] === (entry.kind === 'episode'));
+  if (vid) return vid.slice(1).filter((n) => n !== undefined).map(Number);
+  const series = entry.kind === 'episode' ? ids.get(entry.data.seriesUuid)?.data || {} : null;
+  const d = series || entry.data;
+  const sid = [d.imdb, d.sid, entry.data.seriesSid].find((x) => /^tt\d+$/.test(String(x || '')));
+  const known = Number(d.tmdb) || Number((/^tmdb:(\d+)$/.exec(d.sid || '') || [])[1]) || null;
+  const id = known || (sid && tmdb.enabled() ? (await tmdb.resolve(series ? 'series' : 'movie', sid))?.id : null);
+  return id ? [id, ...(series ? [Number(entry.data.season), Number(entry.data.episode)] : [])] : null;
+}
+
+/** Versions Alkodiques d'un film ou d'un episode (copie locale du catalogue : aucun appel reseau). */
+async function alkoSources(profile, entry, tg) {
+  if (!alko.active() || String(tg.ids[0]).startsWith('iptv:')) return [];
+  const title = await alkoTitle(entry, tg).catch(() => null);
+  if (!title) return [];
+  const mode = alko.mode();
+  const langs = profile.preferredLanguages || [];
+  return alko.files(entry.kind, ...title).map((f, i) => {
+    const audio = (f.tracks || []).filter((t) => t.type === 'audio' && t.language !== 'und').map((t) => t.language.toLowerCase());
+    // Langue des pistes si elle est connue ; sinon celle du nom, et a defaut le francais : les
+    // fichiers d'Alkodiques sont des versions francaises.
+    const speaks = (l) => (audio.length ? audio.some((a) => languages.variants(l).includes(a)) : l === 'fr' || !!LANG[l]?.test(f.name));
+    const rank = langs.findIndex(speaks);
+    const url = `alko:${f.id}`;
+    const height = f.tracks?.find((t) => t.type === 'video');
+    const named = bucketOf(f.name);
+    const src = {
+      id: hash(`${entry.uuid}|${url}`),
+      uuid: entry.uuid,
+      url,
+      alko: f.id,
+      headers: null,
+      name: f.name || 'Alkodiques',
+      addon: 'Alkodiques',
+      addonLogo: null,
+      mode,
+      relay: false,
+      container: containerOf({ behaviorHints: { filename: f.name } }, url),
+      size: f.size,
+      release: releaseName({ behaviorHints: { filename: f.name } }),
+      text: f.name,
+      order: i - 1e6,
+      score: rank === -1 ? langs.length : rank,
+      bucket: named === 'unknown' && height ? bucketOfSize(height) : named,
+      iptv: false,
+      serverProxy: false,
+      tracks: f.tracks
+    };
+    cache.put('src|' + src.id, src, SRC_TTL);
+    return src;
+  });
+}
+
+/** Versions des addons du profil, derriere celles deja connues (first). */
+async function addonSources(profile, entry, tg, first = []) {
+  const uuid = entry.uuid;
   let raw = await stremio.streams(profile, tg.type, tg.ids);
   // Aucune source des addons : recherche dans les films et series des sources IPTV du profil.
-  if (!raw.some(({ stream }) => playable(stream) && !isNotice(stream))) {
+  if (!first.length && !raw.some(({ stream }) => playable(stream) && !isNotice(stream))) {
     const more = await require('../iptv/vod').fallback(profile, entry).catch(() => []);
     if (more.length) raw = more;
   }
@@ -253,7 +342,7 @@ async function findSources(profile, uuid) {
     const i = langs.findIndex((re) => re.test(text));
     return i === -1 ? langs.length : i;
   };
-  const list = [];
+  const list = [...first];
   const seen = new Set();
   raw.forEach(({ addon, addonLogo, mode, stream, iptv, serverProxy }, order) => {
     const p = !isNotice(stream) && playable(stream);
@@ -288,7 +377,7 @@ async function findSources(profile, uuid) {
     cache.put('src|' + id, src, SRC_TTL);
     list.push(src);
   });
-  return withinSize(profile, list).sort((a, b) => a.score - b.score || a.order - b.order);
+  return withinSize(profile, list).sort(bySource);
 }
 
 /**
@@ -339,6 +428,9 @@ const FALLBACK = {
   720: ['720', '1080', '480', '2160', 'unknown'],
   480: ['480', '720', '1080', '2160', 'unknown']
 };
+
+/** Qualite d'apres la taille de l'image (film large : 1920x800 reste du 1080p). */
+const bucketOfSize = ({ width = 0, height = 0 }) => (width > 2000 || height > 1200 ? '2160' : width > 1300 || height > 800 ? '1080' : width > 900 || height > 600 ? '720' : width || height ? '480' : 'unknown');
 
 function bucketOf(text) {
   const h = guessStreams(text)[0].Height;
@@ -548,10 +640,13 @@ function langName(code) {
 
 /** Pistes du fichier d'une source (en cache 24 h, avec ses chapitres), ou null si illisibles. */
 async function tracksOf(src) {
+  // Alkodiques : pistes du catalogue, sans ouvrir le fichier. Absentes : lues dans le fichier.
+  if (src.tracks) return src.tracks;
   if (!['mkv', 'webm'].includes(src.container) || src.relay) return null;
   const key = 'probe|' + hash(src.url);
+  // Des pistes lues restent valables ; un echec, seulement jusqu'a son expiration (peek l'ignore).
   const hit = cache.peek(key);
-  if (hit) return hit.v.tracks;
+  if (hit && (hit.v.tracks || hit.exp > Date.now())) return hit.v.tracks;
   const settings = config.get().settings;
   const mode = src.mode || settings.addonMode;
   let tracks = null;
@@ -561,7 +656,8 @@ async function tracksOf(src) {
   // Un lien de debrideur peut repondre 404 / 5xx le temps de preparer le fichier : 2e essai 2 s apres.
   for (let attempt = 1; attempt <= 2 && !tracks; attempt++) {
     try {
-      ({ tracks, chapters } = await require('../probe').mkvInfo(src.url, opts));
+      ({ tracks, chapters } = await require('../probe').mkvInfo(await realUrl(src), opts));
+      linkOk(src.url);
     } catch (e) {
       const retry = attempt === 1 && /reponse (404|5\d\d)/.test(e.message);
       log(`[probe] ${hostOf(src.url)} : ${e.message}${retry ? ', nouvel essai' : ''}`);
@@ -576,6 +672,91 @@ async function tracksOf(src) {
   return tracks;
 }
 
+// Au lancement : liens qui refusent leur fichier (404, 5xx : addon ou debrideur en panne) et liens
+// verifies recemment. Avec "lu a la source", l'app est redirigee vers le lien : Stremfin ne verrait
+// pas l'echec.
+const deadLinks = new Map();
+const goodLinks = new Map();
+const DEAD_TTL = 5 * 60e3;
+const GOOD_TTL = 10 * 60e3;
+const LINK_TRIES = 4;
+const isDead = (src) => (src.alko && alko.down()) || Date.now() - (deadLinks.get(src.url) || 0) < DEAD_TTL;
+
+/** Adresse a ouvrir : celle de la source, ou le lien AllDebrid d'un fichier Alkodiques. */
+const realUrl = async (src) => (src.alko ? alko.link(src.alko) : src.url);
+
+function linkOk(url) {
+  deadLinks.delete(url);
+  goodLinks.delete(url);
+  goodLinks.set(url, Date.now());
+  for (const m of [goodLinks, deadLinks]) if (m.size > 2000) m.delete(m.keys().next().value);
+}
+
+/** Le lien donne-t-il toujours son fichier ? (un octet demande ; faux seulement s'il est refuse) */
+async function linkAlive(src) {
+  if (src.relay || src.iptv || src.iptvKey || Date.now() - (goodLinks.get(src.url) || 0) < GOOD_TTL) return true;
+  const settings = config.get().settings;
+  const mode = src.mode || settings.addonMode;
+  let url;
+  try {
+    url = await realUrl(src);
+  } catch {
+    // Alkodiques : pas de lien (fichier retire, AllDebrid ou StreamFusion en panne).
+    deadLinks.set(src.url, Date.now());
+    return false;
+  }
+  try {
+    const { res } = await request(url, {
+      upstream: mode === 'proxy' || src.serverProxy ? settings.upstream : undefined,
+      timeout: 8000,
+      headers: { ...(src.headers || {}), range: 'bytes=0-0', 'user-agent': src.headers?.['user-agent'] || 'Mozilla/5.0', accept: '*/*' }
+    });
+    res.on('error', () => {});
+    res.destroy();
+    if (res.statusCode === 404 || res.statusCode === 410 || res.statusCode >= 500) {
+      if (src.alko) alko.forget(src.alko);
+      deadLinks.set(src.url, Date.now());
+      log(`[play] ${hostOf(src.url)} : lien refusé (réponse ${res.statusCode})`);
+      return false;
+    }
+    linkOk(src.url);
+  } catch {
+    // Pas de reponse claire : l'app essaiera elle-meme.
+  }
+  return true;
+}
+
+/**
+ * Lancement : la source choisie ou, si son lien est refuse, la suivante de la meme qualite (un autre
+ * addon d'abord : c'est souvent tout l'addon qui est en panne). prefer : ce que l'appareil lit tel
+ * quel d'abord. IPTV : jamais d'autre fichier (une seule connexion permise en general).
+ * Alkodiques en panne : les addons prennent le relais, meme s'ils n'avaient pas encore repondu (more).
+ */
+async function aliveOf(src, sources, prefer, more) {
+  if (src.iptv) return src;
+  const spares = sources.filter((s) => s !== src && !s.iptv && s.bucket === src.bucket && s.score <= src.score);
+  const left = [src, ...(prefer ? [...spares.filter(prefer), ...spares.filter((s) => !prefer(s))] : spares)];
+  let failed = null;
+  for (let i = 0; i < LINK_TRIES; i++) {
+    const next = left.find((s) => !isDead(s) && s.addon !== failed) || left.find((s) => !isDead(s));
+    if (!next) break;
+    if (await linkAlive(next)) {
+      if (next !== src) log(`[play] ${srcLabel(src)} ne répond pas : ${srcLabel(next)} à la place`);
+      return next;
+    }
+    failed = next.addon;
+  }
+  if (src.alko && more) {
+    const others = (await more().catch(() => [])).filter((s) => !s.alko && !s.iptv && !isDead(s));
+    const next = pickSource(others, src.bucket, prefer);
+    if (next) {
+      log(`[play] ${srcLabel(src)} ne répond pas : ${srcLabel(next)} à la place`);
+      return aliveOf(next, others, prefer);
+    }
+  }
+  return src;
+}
+
 // ---- Chapitres du fichier ------------------------------------------------------
 // Lus avec les pistes (en-tete Matroska). Ils dependent du fichier : un film ou un episode garde
 // ceux de la derniere version lue (7 jours), sinon ceux de la version par defaut si son fichier a
@@ -586,6 +767,17 @@ const CHAP_TTL = 7 * 864e5;
 
 function chaptersOfSource(src) {
   return src ? cache.peek('probe|' + hash(src.url))?.v.chapters || null : null;
+}
+
+/**
+ * Alkodiques : pistes connues par le catalogue, mais pas les chapitres. Lus dans l'en-tete du fichier
+ * une fois la lecture lancee, sans la faire attendre.
+ */
+function readChapters(uuid, src) {
+  if (!src.alko || !src.tracks || !['mkv', 'webm'].includes(src.container) || cache.peek('probe|' + hash(src.url))) return;
+  tracksOf({ ...src, tracks: null })
+    .then(() => keepChapters(uuid, src))
+    .catch(() => {});
 }
 
 /** Retient les chapitres du fichier lu pour l'element (apres tracksOf). */
@@ -603,8 +795,8 @@ async function fileChapters(profile, itemId, maxWait = 300) {
   const hit = cache.peek('chap|' + uuid);
   if (hit) return hit.v;
   if (!profile) return [];
-  const timeout = new Promise((r) => setTimeout(() => r(null), maxWait));
-  const sources = await Promise.race([sourcesFor(profile, uuid).catch(() => null), timeout]);
+  const timeout = maxWait && new Promise((r) => setTimeout(() => r(null), maxWait));
+  const sources = maxWait ? await Promise.race([sourcesFor(profile, uuid).catch(() => null), timeout]) : knownSources(profile, uuid);
   const src = sources && pickSource(sources.filter((s) => !s.iptv), defaultQuality(profile));
   return chaptersOfSource(src) || [];
 }
@@ -616,8 +808,8 @@ function chapterName(c, i) {
 }
 
 /** Chapitres au format Jellyfin (ChapterInfo, sans image). */
-async function jellyfinChapters(profile, itemId) {
-  const ch = await fileChapters(profile, itemId);
+async function jellyfinChapters(profile, itemId, maxWait) {
+  const ch = await fileChapters(profile, itemId, maxWait);
   return ch.map((c, i) => ({ StartPositionTicks: Math.round(c.start * 1e7), Name: chapterName(c, i), ImageDateModified: '0001-01-01T00:00:00.0000000Z' }));
 }
 
@@ -676,7 +868,8 @@ async function withIptvProbe(itemUuid, src, msid, token, opts) {
 /** Pistes du fichier au format Jellyfin (Index = ordre dans le fichier, comme ffprobe). */
 function fileStreams(tracks, text) {
   const guess = guessStreams(text);
-  return tracks.map((t, index) => {
+  return tracks.map((t, i) => {
+    const index = t.index ?? i;
     const codec = codecOf(t.codecId);
     const lang = t.language && t.language !== 'und' ? t.language : undefined;
     const name = langName(t.languageIetf || t.language);
@@ -800,7 +993,7 @@ function mediaSource(itemUuid, src, token, subs, opts = {}) {
   const streams = opts.streams ? opts.streams.map((s) => ({ ...s })) : opts.tracks?.length ? fileStreams(opts.tracks, src.text) : guessStreams(src.text);
   const msid = opts.id || src.id;
   const audio = defaultAudio(streams, opts.profile);
-  const first = streams.length;
+  const first = streams.reduce((n, s) => Math.max(n, s.Index + 1), 0);
   subs.forEach(({ addon, sub }, i) => {
     const index = first + i;
     cache.put(`sub|${msid}|${index}`, { url: sub.url }, SRC_TTL);
@@ -919,7 +1112,9 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
   };
   // Chapitres de la version lue (pas d'une simple analyse des versions d'une fiche Plex).
   const keep = (u, src) => {
-    if (!opts.analyse) keepChapters(u, src);
+    if (opts.analyse) return;
+    keepChapters(u, src);
+    readChapters(u, src);
   };
   const { entry, q: fromItem } = unwrap(itemId);
   if (!entry) {
@@ -928,27 +1123,40 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
   }
   if (fromItem && !mediaSourceId) mediaSourceId = qualityId(entry.uuid, fromItem);
   const t0 = Date.now();
-  const [sources, subs] = await Promise.all([
+  const more = () => allSourcesFor(profile, entry.uuid);
+  let [sources, subs] = await Promise.all([
     sourcesFor(profile, entry.uuid),
     subtitlesFor(profile, entry.uuid).catch(() => [])
   ]);
   const res = { MediaSources: [], PlaySessionId: crypto.randomBytes(16).toString('hex') };
+  // Pistes lues dans le fichier (false : devinees d'apres son nom). Non envoye aux apps.
+  let tracked = false;
+  Object.defineProperty(res, 'tracked', { get: () => tracked, enumerable: false });
+  const read = async (s) => {
+    const tracks = await tracksOf(s);
+    tracked = !!tracks;
+    return tracks;
+  };
 
   // Une source precise (deja connue) : on la rejoue telle quelle.
+  const wanted = releaseOf(entry.uuid, mediaSourceId);
+  // Version d'un addon affichee sur la fiche, alors que seul Alkodiques a repondu pour l'instant.
+  const asked = qualityOf(entry.uuid, mediaSourceId);
+  if (wanted ? !sources.some((s) => s.id === wanted) : asked && !sources.some((s) => s.bucket === asked)) sources = await more().catch(() => sources);
   const exact = sources.find((s) => s.id === ids.norm(mediaSourceId));
   // Une release choisie dans la liste (mode "releases"), si l'addon la propose toujours.
-  const wanted = releaseOf(entry.uuid, mediaSourceId);
-  const release = wanted && sources.find((s) => s.id === wanted);
+  const chosen = wanted && sources.find((s) => s.id === wanted);
   if (exact) {
     remember(profile, entry.uuid, exact);
-    const x = await withIptvProbe(entry.uuid, exact, exact.id, token, { profile, request, tracks: await tracksOf(exact) });
+    const x = await withIptvProbe(entry.uuid, exact, exact.id, token, { profile, request, tracks: await read(exact) });
     keep(entry.uuid, exact);
     res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
-  } else if (release) {
+  } else if (chosen) {
+    const release = opts.analyse ? chosen : await aliveOf(chosen, sources, null, more);
     remember(profile, entry.uuid, release);
     const id = ids.norm(mediaSourceId);
     cache.put('src|' + id, release, SRC_TTL);
-    const x = await withIptvProbe(entry.uuid, release, id, token, { id, name: versionLabel(QUALITY_NAME[release.bucket], release), profile, request, tracks: await tracksOf(release) });
+    const x = await withIptvProbe(entry.uuid, release, id, token, { id, name: versionLabel(QUALITY_NAME[release.bucket], release), profile, request, tracks: await read(release) });
     keep(entry.uuid, release);
     res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
     log(`[play] ${titleOf(entry)} : release choisie, ${srcLabel(release)} (${Date.now() - t0} ms)`);
@@ -957,14 +1165,15 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
     const q = qualityOf(entry.uuid, mediaSourceId) || defaultQuality(profile);
     // App qui dit ce qu'elle lit (client web...) : une release qu'elle lit telle quelle d'abord.
     const prefer = request.DeviceProfile ? (s) => transcode.playsDirect(guessStreams(s.text), s.container, request) : null;
-    const src = pickSource(sources, q, prefer);
-    if (src) {
+    const best = pickSource(sources, q, prefer);
+    if (best) {
+      const src = opts.analyse ? best : await aliveOf(best, sources, prefer, more);
       remember(profile, entry.uuid, src);
       const id = qualityId(entry.uuid, q);
       cache.put('src|' + id, src, SRC_TTL);
       // Qualite inconnue (nom sans resolution, VOD IPTV) : pas de "4K -> ?" trompeur.
       const label = src.bucket === q ? QUALITY_NAME[q] : src.bucket === 'unknown' ? 'Auto' : `${QUALITY_NAME[q]} → ${QUALITY_NAME[src.bucket]}`;
-      const x = await withIptvProbe(entry.uuid, src, id, token, { id, name: versionLabel(label, src), profile, request, tracks: await tracksOf(src) });
+      const x = await withIptvProbe(entry.uuid, src, id, token, { id, name: versionLabel(label, src), profile, request, tracks: await read(src) });
       keep(entry.uuid, src);
       res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
       log(`[play] ${titleOf(entry)} : ${sources.length} source(s) trouvée(s), version ${label} choisie${src.addon ? ` chez ${src.addon}` : ''} (${Date.now() - t0} ms)`);
@@ -1020,9 +1229,9 @@ async function mediaSegments(itemId, types) {
  * Apps Emby : pas de media segments, mais des marqueurs dans les chapitres de l'element
  * (IntroStart / IntroEnd / CreditsStart). On ne fait pas attendre la fiche plus de 2 s.
  */
-async function embyChapters(itemId, maxWait = 2000, profile = null) {
+async function embyChapters(itemId, maxWait = 2000, profile = null, fileWait) {
   const timeout = new Promise((r) => setTimeout(() => r([]), maxWait));
-  const [segs, file] = await Promise.all([Promise.race([mediaSegments(itemId).catch(() => []), timeout]), fileChapters(profile, itemId).catch(() => [])]);
+  const [segs, file] = await Promise.all([Promise.race([mediaSegments(itemId).catch(() => []), timeout]), fileChapters(profile, itemId, fileWait).catch(() => [])]);
   // Vrais chapitres du fichier, puis les marqueurs d'intro et de generique.
   const marks = file.map((c, i) => ({ StartPositionTicks: Math.round(c.start * 1e7), Name: chapterName(c, i), MarkerType: 'Chapter' }));
   for (const s of segs) {
@@ -1118,7 +1327,15 @@ async function pipe(req, res, src) {
     return res.sendFile(src.file, { headers: { 'Cache-Control': 'no-store' } });
   }
   const settings = config.get().settings;
-  const mode = src.mode || settings.addonMode;
+  // Alkodiques : reglage actuel du chemin de la video (proxy externe compris), et lien du moment.
+  const mode = src.alko ? alko.mode() : src.mode || settings.addonMode;
+  if (src.alko) {
+    try {
+      src = { ...src, url: await alko.link(src.alko) };
+    } catch (e) {
+      return res.status(502).send(e.message);
+    }
+  }
   // Lecture par FFmpeg / ffprobe du serveur (adresse locale marquee relay=1) d'une source qui refuse
   // l'IP du serveur : relayee par le proxy au lieu d'etre redirigee vers le fournisseur.
   const internal = isInternal(req);
@@ -1138,7 +1355,18 @@ async function pipe(req, res, src) {
 
   const opts = { upstream: mode === 'proxy' || src.serverProxy ? settings.upstream : undefined, headers, method: req.method === 'HEAD' ? 'HEAD' : 'GET', timeout: 30000, keepAlive: true };
   const iptvSource = src.iptvKey && require('../iptvSources').byId(src.iptvSource);
-  const origin = iptvSource ? await openReplay(req, src, iptvSource, opts) : (await request(src.url, opts)).res;
+  let origin = iptvSource ? await openReplay(req, src, iptvSource, opts) : (await request(src.url, opts)).res;
+  // Lien AllDebrid expire en cours de lecture : redemande une fois.
+  if (src.alko && [401, 403, 404, 410].includes(origin.statusCode)) {
+    origin.on('error', () => {});
+    origin.destroy();
+    alko.forget(src.alko);
+    try {
+      origin = (await request(await alko.link(src.alko), opts)).res;
+    } catch (e) {
+      return res.status(502).send(e.alldebrid ? e.message : '');
+    }
+  }
   log(`[play] ${req.method} ${hostOf(src.url)} range=${req.headers.range || '-'} -> ${origin.statusCode}`);
 
   res.status(origin.statusCode || 502);

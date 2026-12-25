@@ -124,15 +124,17 @@ function decorate(items, q, profile, always = false) {
  * liste de lecture. Apps Emby : vrais chapitres du fichier et marqueurs d'intro / generique (dans
  * une liste on n'attend pas TheIntroDB : seuls les marqueurs deja en cache sont ajoutes, les autres
  * sont recherches en arriere-plan). Apps Jellyfin : vrais chapitres du fichier.
+ * Longue liste (bibliotheque) : chapitres deja connus seulement, sans chercher de sources.
  */
 async function addChapters(req, q, items) {
   if (!list(q.fields).some((f) => f.toLowerCase() === 'chapters')) return;
   const emby = isEmby(req);
+  const wait = items.length > 2 ? 0 : undefined;
   await Promise.all(
     items
       .filter((i) => i && (i.Type === 'Movie' || i.Type === 'Episode'))
       .map(async (i) => {
-        const ch = emby ? await playback.embyChapters(i.Id, 150, req.profile) : await playback.jellyfinChapters(req.profile, i.Id).catch(() => []);
+        const ch = emby ? await playback.embyChapters(i.Id, 150, req.profile, wait) : await playback.jellyfinChapters(req.profile, i.Id, wait).catch(() => []);
         if (ch.length) i.Chapters = ch;
       })
   );

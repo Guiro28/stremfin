@@ -239,12 +239,14 @@ function scheduleSave(p) {
   }
 }
 
-function flushSaves() {
+async function flushSaves() {
   saveTimer = null;
   const list = [...dirty.values()];
   dirty.clear();
   const dto = require('./jellyfin/dto');
   for (const p of list) {
+    // Une liste a la fois : beaucoup de listes d'un coup (prechauffage) figeaient le serveur.
+    await new Promise((r) => setImmediate(r));
     // Liste remplacee entre-temps par une version plus recente : rien a ecrire.
     if (pagers.get(p.key) !== p) continue;
     try {
