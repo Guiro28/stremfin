@@ -106,10 +106,27 @@ async function fillStreams(profile, d, media, sources, wait = 6000) {
       if (!src?.MediaStreams?.length) return;
       const partN = keys.keyOf(msid);
       const full = L.mediaOf(d, [{ ...sources[i], ...src, Id: msid, Name: sources[i].Name }])[0];
-      const part = { ...m.Part[0], Stream: streamsOf(partN, src, picks.get(`${profile.id}|${partN}`) || {}) };
+      const part = { ...m.Part[0], Stream: streamsOf(partN, src, picks.get(`${profile.id}|${partN}`) || {}, full.bitrate) };
       Object.assign(m, { ...full, selected: m.selected, title: m.title, Part: [part] });
     })
   );
+}
+
+/**
+ * Versions de l'element lu, pour la file de lecture : les apps Plex remplacent alors la fiche par
+ * celle de la file, et y prennent le debit et la taille d'image de leur menu de qualite. null si la
+ * fiche n'a pas ete ouverte, ou si les versions ont change depuis (mediaIndex ne correspondrait plus).
+ */
+async function queueMedia(profile, d, played) {
+  const known = versions.get(`${profile.id}|${d.Id}`);
+  if (!known?.length) return null;
+  const sources = await jplay.versionSources(profile, d.Id, 2000);
+  if (sources?.length !== known.length || sources.some((s, i) => s.Id !== known[i])) return null;
+  const media = lib().mediaOf(d, sources);
+  await fillStreams(profile, d, media, sources, 1500);
+  // Version en cours de lecture, et non la premiere : c'est elle que l'app garde ensuite.
+  if (known.includes(played)) media.forEach((m, i) => (m.selected = known[i] === played ? true : undefined));
+  return media;
 }
 
 function rememberVersions(profile, uuid, sources) {
@@ -199,7 +216,7 @@ function langCodes(l) {
 }
 
 /** Pistes Plex d'une source Jellyfin (MediaStreams). selected : index audio et sous-titre choisis. */
-function streamsOf(partN, src, selected = {}) {
+function streamsOf(partN, src, selected = {}, bitrate = undefined) {
   const out = [];
   const audioIdx = Number.isInteger(selected.audio) ? selected.audio : src.DefaultAudioStreamIndex;
   const subIdx = Number.isInteger(selected.sub) ? selected.sub : src.DefaultSubtitleStreamIndex;
@@ -214,7 +231,7 @@ function streamsOf(partN, src, selected = {}) {
         selected: true,
         codec: s.Codec,
         index: s.Index,
-        bitrate: s.BitRate ? Math.round(s.BitRate / 1000) : undefined,
+        bitrate: s.BitRate ? Math.round(s.BitRate / 1000) : bitrate,
         height: s.Height,
         width: s.Width,
         bitDepth: s.BitDepth,
@@ -276,6 +293,17 @@ function versionOf(profile, uuid, q) {
 }
 
 /**
+ * Version que l'appareil est en train de lire, quand il demande une conversion (palier de qualite)
+ * sans autre version precise : Plex redemande parfois la premiere de la fiche au lieu de celle en cours.
+ */
+function playedVersion(req, uuid, q) {
+  if (String(q.directPlay ?? '1') !== '0' || q.mediaID || (parseInt(q.mediaIndex, 10) || 0) > 0) return null;
+  if (!playing.get(`${req.profile.id}|${req.plex.clientId}|${uuid}`)) return null;
+  const msid = sessionOf(req, uuid)?.msid;
+  return msid && (versions.get(`${req.profile.id}|${uuid}`) || []).includes(msid) ? msid : null;
+}
+
+/**
  * Prepare la lecture d'un element pour une app : source (PlaybackInfo de Stremfin) et decision.
  * Renvoie { uuid, d (fiche), src (MediaSource), partN, direct, hlsId, msid } ou null.
  */
@@ -284,11 +312,14 @@ async function preparePlay(req, uuid, q) {
   let d = await jlib.itemDto(p, uuid);
   if (!d || !(d.Type === 'Movie' || d.Type === 'Episode')) return null;
   if (!versions.get(`${p.id}|${d.Id}`)) rememberVersions(p, d.Id, await jplay.versionSources(p, d.Id));
-  const wanted = versionOf(p, d.Id, q);
+  const wanted = playedVersion(req, d.Id, q) || versionOf(p, d.Id, q);
   const request = deviceRequest(req, q);
   const partN0 = wanted ? keys.keyOf(wanted) : null;
   const pick = partN0 ? picks.get(`${p.id}|${partN0}`) : null;
   if (pick && Number.isInteger(pick.audio)) request.AudioStreamIndex = pick.audio;
+  if (pick && Number.isInteger(pick.sub)) request.SubtitleStreamIndex = pick.sub;
+  // Les sous-titres du fichier sont envoyes pendant une conversion : une version plus legere doit les avoir.
+  request.KeepSubtitle = true;
   // Analyse de cette version deja lancee par la fiche : on l'attend plutot que de la refaire.
   const pending = wanted && analysing.get(analysedKey(p, wanted));
   if (pending) await pending;
@@ -299,7 +330,22 @@ async function preparePlay(req, uuid, q) {
   if (partN !== partN0 && pick) picks.set(`${p.id}|${partN}`, pick);
   if (src.MediaStreams?.length && info.tracked) analysed.set(analysedKey(p, src.Id), src);
   const hlsId = src.TranscodingUrl ? (src.TranscodingUrl.match(/\/hls\/([0-9a-f]{32})\//) || [])[1] : null;
+  const sub = hlsId && chosenSubtitle(src, picks.get(`${p.id}|${partN}`));
+  if (sub && !sub.IsExternal && isTextSub(sub)) hls.withSubtitle(hlsId, sub.Index);
   return { uuid: d.Id, d, src, partN, msid: src.Id, direct: !hlsId, hlsId, pick: picks.get(`${p.id}|${partN}`) || {} };
+}
+
+/** Sous-titre choisi pour une source (piste MediaStream), ou null. */
+function chosenSubtitle(src, pick) {
+  const i = Number.isInteger(pick?.sub) ? pick.sub : src?.DefaultSubtitleStreamIndex;
+  return (src?.MediaStreams || []).find((s) => s.Type === 'Subtitle' && s.Index === i) || null;
+}
+
+const isTextSub = (s) => ['srt', 'ass', 'ssa', 'vtt', 'mov_text', 'text'].includes(SUB_CODEC[String(s.Codec || '').toLowerCase()] || String(s.Codec || '').toLowerCase());
+
+/** Derniere session de lecture d'un titre sur l'appareil de la requete (version vraiment lue), ou undefined. */
+function sessionOf(req, uuid) {
+  return sessions.values().filter((s) => s.uuid === uuid && s.profileId === req.profile.id && s.viewer?.device === req.plex.clientId).at(-1);
 }
 
 function sessionKey(req, q) {
@@ -312,17 +358,46 @@ function playMeta(req, play) {
   const m = L.toMeta(play.d, { full: false });
   const media = L.mediaOf(play.d, [play.src])[0];
   const part = media.Part[0];
-  part.Stream = streamsOf(play.partN, play.src, play.pick);
+  part.Stream = streamsOf(play.partN, play.src, play.pick, media.bitrate);
   if (play.direct) {
     part.decision = 'directplay';
     media.selected = true;
   } else {
+    // Comme PMS : la reponse decrit le flux envoye (codecs, taille, debit), pas le fichier d'origine.
+    const out = hls.output(play.hlsId);
     media.protocol = 'hls';
+    media.selected = true;
     part.decision = 'transcode';
     part.protocol = 'hls';
+    if (out) {
+      const h = out.height || 0;
+      Object.assign(media, {
+        container: out.container,
+        videoCodec: out.videoCodec,
+        audioCodec: out.audioCodec,
+        audioChannels: out.audioChannels,
+        width: out.width,
+        height: out.height,
+        videoResolution: h ? (h > 1100 ? '4k' : h > 760 ? '1080' : h > 500 ? '720' : 'sd') : media.videoResolution,
+        bitrate: out.bitrate ? Math.round(out.bitrate / 1000) : media.bitrate,
+        optimizedForStreaming: true
+      });
+      if (!out.copyVideo || out.lighter) media.videoProfile = undefined;
+      part.container = out.container;
+      part.optimizedForStreaming = true;
+    }
     for (const s of part.Stream) {
-      if (s.streamType === 3 && !s.key) continue;
-      s.decision = s.streamType === 3 ? 'copy' : 'transcode';
+      if (s.streamType === 3 && !s.key) {
+        // Sous-titre du fichier : texte envoye a part (universal/subtitles), image impossible a envoyer.
+        if (!s.selected) continue;
+        if (isTextSub({ Codec: s.codec })) Object.assign(s, { decision: 'transcode', location: 'segments-subs', codec: 'srt', format: 'srt' });
+        else s.decision = 'ignore';
+        continue;
+      }
+      const copied = s.streamType === 1 ? out?.copyVideo : s.streamType === 2 ? out?.copyAudio : true;
+      s.decision = copied ? 'copy' : 'transcode';
+      if (out && s.streamType === 1 && (!copied || out.lighter)) Object.assign(s, { codec: out.videoCodec, width: out.width, height: out.height, bitrate: media.bitrate, bitDepth: copied ? undefined : 8, profile: undefined, colorTrc: undefined, DOVIPresent: undefined });
+      if (out && s.streamType === 2 && s.selected && (!copied || out.lighter)) Object.assign(s, { codec: out.audioCodec, channels: out.audioChannels, audioChannelLayout: undefined });
       s.location = s.streamType === 3 ? 'sidecar' : 'segments-' + (s.streamType === 1 ? 'video' : 'audio');
     }
   }
@@ -446,7 +521,7 @@ function routes(app) {
       // Pas de decision avant (ou lecture directe refusee par l'app) : conversion forcee.
       const play = await preparePlay(req, uuid, { ...q, directPlay: '0' });
       if (!play?.hlsId) return res.status(play?.src ? 500 : 404).end();
-      sess = { uuid: play.uuid, msid: play.msid, hlsId: play.hlsId, partN: play.partN, profileId: req.profile.id };
+      sess = { uuid: play.uuid, msid: play.msid, hlsId: play.hlsId, partN: play.partN, profileId: req.profile.id, viewer: activity.viewer() };
       sessions.set(sessionKey(req, q), sess);
       s = hls.get(play.hlsId);
     }
@@ -454,6 +529,22 @@ function routes(app) {
     const master = await hls.master(s);
     res.type('application/vnd.apple.mpegurl').setHeader('Cache-Control', 'no-store');
     res.send(master.replace('main.m3u8', `session/${s.id}/base/index.m3u8`));
+  }));
+  // Sous-titre choisi pendant une conversion (l'app le demande a part). Sans sous-titre a envoyer :
+  // reponse vide, une erreur arreterait la lecture.
+  app.get('/video/:/transcode/universal/subtitles', wrap(async (req, res) => {
+    const q = qOf(req);
+    const uuid = itemFromPath(q.path || q.key);
+    const sess = sessions.get(sessionKey(req, q)) || sessionOf(req, uuid);
+    const s = sess?.profileId === req.profile.id && sess.hlsId ? hls.get(sess.hlsId) : null;
+    if (s && Number.isInteger(s.subtitle)) return hls.sendSubtitle(s, res);
+    const src = sess?.msid && analysed.get(analysedKey(req.profile, sess.msid));
+    const sub = src && chosenSubtitle(src, picks.get(`${req.profile.id}|${sess.partN}`));
+    if (sub?.IsExternal) {
+      req.params = { msid: sess.msid, index: String(sub.Index), ext: 'srt' };
+      return jplay.subtitle(req, res);
+    }
+    res.type('application/x-subrip; charset=utf-8').send('');
   }));
   // DASH (app web Plex) : pas pris en charge, l'app se rabat sur la lecture directe ou HLS.
   app.get('/video/:/transcode/universal/start.mpd', (req, res) => res.status(400).end());
@@ -464,7 +555,7 @@ function routes(app) {
   });
   app.all('/video/:/transcode/universal/stop', (req, res) => {
     const sess = sessions.get(sessionKey(req, qOf(req)));
-    if (sess) hls.stopFor({ itemUuid: sess.uuid, profileId: sess.profileId });
+    if (sess) hls.stopFor({ itemUuid: sess.uuid, profileId: sess.profileId, device: activity.viewer()?.device });
     res.status(200).end();
   });
   app.get('/transcode/sessions', (req, res) => send(req, res, { TranscodeSession: [] }));
@@ -555,9 +646,11 @@ async function sendQueue(req, res, queue, items) {
     Promise.all(items.map((d, i) => (near(d, i) ? markersOf(d.Id).catch(() => []) : []))),
     Promise.all(items.map((d, i) => (near(d, i) ? chaptersOf(req.profile, d.Id, Math.round((d.RunTimeTicks || 0) / TICKS_PER_MS)) : [])))
   ]);
+  const media = items[from] && near(items[from], from) ? await queueMedia(req.profile, items[from], sessionOf(req, items[from].Id)?.msid).catch(() => null) : null;
   const metas = items.map((d, i) => {
     const m = L.toMetas(req.profile, [d])[0];
     if (m) {
+      if (i === from && media) m.Media = media;
       m.playQueueItemID = queue.items[i].itemId;
       if (markers[i].length) m.Marker = markers[i];
       if (chapters[i].length) m.Chapter = chapters[i];
@@ -586,7 +679,7 @@ function timeline(req, uuid, q) {
   const p = req.profile;
   const state = String(q.state || 'playing');
   const key = `${p.id}|${req.plex.clientId}|${uuid}`;
-  const sess = sessions.values().find((s) => s.uuid === uuid && s.profileId === p.id);
+  const sess = sessionOf(req, uuid);
   const body = { ItemId: uuid, PositionTicks: Number(q.time) * TICKS_PER_MS, IsPaused: state === 'paused', MediaSourceId: sess?.msid };
   if (!Number.isFinite(body.PositionTicks)) delete body.PositionTicks;
   const fakeReq = { app: 'Plex', tok: { client: req.plex.product || 'Plex', device: req.plex.deviceName || req.plex.device || 'Plex', device_id: req.plex.clientId }, authInfo: {} };

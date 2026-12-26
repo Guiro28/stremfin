@@ -582,6 +582,9 @@ span.stats-lead-image {
 .np-release {margin-bottom:7px;overflow:hidden;color:#9fb0c6;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.66rem;text-overflow:ellipsis;white-space:nowrap;}
 .np-badges {display:flex;flex-wrap:wrap;gap:3px;margin-bottom:10px;}
 .np-badges span {padding:1px 4px;border:1px solid rgba(255,255,255,.15);border-radius:4px;background:rgba(255,255,255,.09);color:#dbe4f0;font-size:.62rem;font-weight:650;}
+.np-badges .np-method.is-direct {background:rgba(16,185,129,.18);border-color:rgba(110,231,183,.3);color:#6ee7b7;}
+.np-badges .np-method.is-audio {background:rgba(245,158,11,.18);border-color:rgba(252,211,77,.3);color:#fcd34d;}
+.np-badges .np-method.is-video {background:rgba(239,68,68,.18);border-color:rgba(252,165,165,.35);color:#fca5a5;}
 .np-bar {height:7px;overflow:hidden;border-radius:10px;background:rgba(255,255,255,.16);}
 .np-bar i {display:block;height:100%;width:0;border-radius:10px;background:#38bdf8;transition:width .9s linear;}
 .stats-now-playing-times {display:flex;justify-content:space-between;margin-top:5px;color:#c4cbd5;font-size:.66rem;font-variant-numeric:tabular-nums;}
@@ -594,6 +597,9 @@ span.stats-lead-image {
 :root[data-theme="light"] .stats-now-playing-profile,:root[data-theme="light"] .np-sub,:root[data-theme="light"] .stats-now-playing-times,:root[data-theme="light"] .np-bw,:root[data-theme="light"] .np-release {color:var(--text-muted);}
 :root[data-theme="light"] .np-bw b {color:var(--ink);}
 :root[data-theme="light"] .np-badges span {background:rgba(37,34,52,.06);border-color:rgba(37,34,52,.14);color:var(--ink);}
+:root[data-theme="light"] .np-badges .np-method.is-direct {color:#047857;}
+:root[data-theme="light"] .np-badges .np-method.is-audio {color:#92400e;}
+:root[data-theme="light"] .np-badges .np-method.is-video {color:#b91c1c;}
 :root[data-theme="light"] .np-bar {background:rgba(37,34,52,.12);}
 :root[data-theme="light"] .np-playing {color:#047857;}
 :root[data-theme="light"] .np-paused {color:#92400e;}

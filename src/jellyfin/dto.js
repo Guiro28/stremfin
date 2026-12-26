@@ -406,6 +406,12 @@ function personItem(uuid, data) {
 
 // ---- Utilisateur / session --------------------------------------------------
 
+/** Conversion possible : 'audio' (son au moins) ou 'full' (image aussi), d'apres le reglage et FFmpeg. */
+function canConvert(what) {
+  const mode = config.get().settings.transcodeMode;
+  return require('../transcode/ffmpeg').status().ok && (mode === 'full' || (what === 'audio' && mode === 'audio'));
+}
+
 function userDto(profile, { autoLogin = false } = {}) {
   // Accueil : ordre des bibliotheques et celles sans rangee "ajouts recents" (reglees dans l'admin).
   // Bibliotheques "a la Ether" (src/libraries.js), avec leur cle de reglage "lib:<id>".
@@ -467,8 +473,9 @@ function userDto(profile, { autoLogin = false } = {}) {
       // TV en direct : profil qui a des chaines IPTV.
       EnableLiveTvAccess: require('./livetv').hasChannels(profile),
       EnableMediaPlayback: true,
-      EnableAudioPlaybackTranscoding: false,
-      EnableVideoPlaybackTranscoding: false,
+      // Sans ces droits, des apps (client web Jellyfin) cachent leur menu Qualite.
+      EnableAudioPlaybackTranscoding: canConvert('audio'),
+      EnableVideoPlaybackTranscoding: canConvert('full'),
       EnablePlaybackRemuxing: false,
       ForceRemoteSourceTranscoding: false,
       EnableContentDeletion: false,

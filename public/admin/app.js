@@ -1650,7 +1650,8 @@ PAGES['settings/playback'] = async (main) => {
       streamTimeout: secs * 1000
     });
   };
-  main.insertAdjacentHTML('beforeend', '<div class="card" id="noSourceCard" style="margin-top:16px"></div><div class="card" id="transcodeCard" style="margin-top:16px"></div>');
+  main.insertAdjacentHTML('beforeend', '<div class="card" id="orderCard" style="margin-top:16px"></div><div class="card" id="noSourceCard" style="margin-top:16px"></div><div class="card" id="transcodeCard" style="margin-top:16px"></div>');
+  orderCard($('#orderCard'));
   noSourceCard($('#noSourceCard'));
   transcodeCard($('#transcodeCard'));
 };
@@ -1718,6 +1719,35 @@ async function transcodeCard(el) {
   };
 }
 
+// ---- Ordre de recherche des films et series --------------------------------------------------------
+
+const ORIGINS = {
+  alko: ['Alkodiques', 'film', 'Fichiers AllDebrid vérifiés de ton StreamFusion.', '#/alkodiques'],
+  addons: ['Addons', 'layers', 'Addons Stremio de chaque profil.', '#/library'],
+  iptv: ['IPTV', 'tv', 'Films et séries des abonnements utilisés comme source de recherche.', '#/iptv']
+};
+
+/** Carte de l'ordre des origines (Alkodiques, addons, IPTV) : enregistre des qu'il change. */
+async function orderCard(el) {
+  const [alko, iptv] = await Promise.all([api('GET', '/alko').catch(() => null), api('GET', '/iptv').catch(() => null)]);
+  const list = Array.isArray(iptv) ? iptv : iptv?.sources || [];
+  const on = { alko: !!alko?.enabled, addons: true, iptv: list.some((x) => x.kind !== 'stalker' && x.options?.search !== false) };
+  const draw = () => {
+    el.innerHTML = `<div class="card-head"><div><h2>${t('Ordre de recherche')}</h2><p>${t('Où Stremfin cherche d’abord un film ou un épisode (glisse pour réordonner). La langue du profil et la qualité choisie passent avant ; ensuite, la première source qui a le titre l’emporte. Si elle ne répond pas au lancement, la suivante prend le relais.')}</p></div></div>
+      <div class="list" id="orderList">${state.settings.sourceOrder.map((k, i) => `<div class="item" data-key="${k}">
+        ${handleBtn()}
+        <div class="logo">${icon(ORIGINS[k][1])}</div>
+        <div class="body"><div class="title">${i + 1}. ${esc(t(ORIGINS[k][0]))} ${on[k] ? '' : `<span class="badge neutral">${t('Désactivé')}</span>`}</div><div class="meta"><span class="small muted">${t(ORIGINS[k][2])}</span></div></div>
+        <div class="actions"><a class="btn sm ghost" href="${ORIGINS[k][3]}">${t('Régler')}</a></div></div>`).join('')}</div>`;
+    sortable($('#orderList', el), async (keys) => {
+      const r = await busy(null, () => api('PUT', '/settings', { sourceOrder: keys }), t('Ordre enregistré'));
+      if (r) state.settings = r;
+      draw();
+    });
+  };
+  draw();
+}
+
 // ---- Clip "aucune source disponible" -------------------------------------------------------------
 
 /** Carte du clip lance quand aucun addon ne fournit la video : apercu, envoi, creation. */
@@ -1726,8 +1756,6 @@ async function noSourceCard(el) {
   const secs = Math.round((info.durationMs || 0) / 1000);
   el.innerHTML = `<div class="card-head"><div><h2>${t('Quand aucune source n’est disponible')}</h2><p>${t('Au lieu d’une erreur, la lecture lance ce clip. Il ne compte jamais comme une lecture (statistiques, suivi, vus).')}</p></div>
       <div class="control">${toggle('id="nsOn" aria-label="' + esc(t('Lancer le clip')) + '"', info.enabled)}</div></div>
-    <div class="setting"><div class="text"><b>${t('Chercher dans l’IPTV quand les addons ne trouvent rien')}</b><span>${t('Un film ou un épisode sans source dans les addons est cherché dans les films et séries des sources IPTV du profil (TV en direct). Le clip n’est lancé que si l’IPTV ne trouve rien non plus.')}</span></div>
-      <div class="control">${toggle('id="iptvFb"', state.settings.iptvFallback !== false)}</div></div>
     <div class="ns-body">
       <video class="ns-preview" src="/stremfin/api/no-source/video?v=${info.updatedAt || 0}" controls muted loop playsinline preload="metadata"></video>
       <div class="stack">
@@ -1742,11 +1770,6 @@ async function noSourceCard(el) {
       <input type="file" id="nsFile" accept="video/mp4,video/webm,video/x-matroska,.mkv" hidden>
     </div>`;
   const reload = () => noSourceCard(el);
-  $('#iptvFb', el).onchange = async (e) => {
-    const r = await busy(null, () => api('PUT', '/settings', { iptvFallback: e.target.checked }), t('Enregistré'));
-    if (r) state.settings = r;
-    else e.target.checked = !e.target.checked;
-  };
   $('#nsOn', el).onchange = async (e) => {
     const r = await busy(null, () => api('PUT', '/settings', { noSourceVideo: e.target.checked }), e.target.checked ? t('Clip activé') : t('Clip désactivé'));
     if (r) state.settings = r;

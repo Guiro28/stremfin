@@ -53,7 +53,7 @@ const ENCODERS = [
   { id: 'software', name: 'libx264', label: 'Processeur (libx264)', input: () => [], upload: '', options: (b) => ['-preset', 'veryfast', '-crf', '21', '-maxrate', b, '-bufsize', b * 2, '-profile:v', 'high', '-level', '4.1'] }
 ];
 
-let state = { ready: false, ok: false, path: null, probe: null, version: '', encoder: null, tried: [], zscale: false, checkedAt: 0, error: '' };
+let state = { ready: false, ok: false, path: null, probe: null, version: '', encoder: null, tried: [], zscale: false, cuda: false, checkedAt: 0, error: '' };
 let pending = null;
 
 // FFmpeg range dans le dossier de Stremfin (ffmpeg/bin, hors de Git : trop lourd pour GitHub).
@@ -104,6 +104,7 @@ async function detect() {
   }
   next.probe = probeOf(next.path);
   const [encoders, filters] = await Promise.all([run(next.path, ['-hide_banner', '-encoders']), run(next.path, ['-hide_banner', '-filters'])]);
+  next.cuda = /\bscale_cuda\b/.test(filters.out);
   next.zscale = /\bzscale\b/.test(filters.out) && /\btonemap\b/.test(filters.out);
   const wanted = s.transcodeHw && s.transcodeHw !== 'auto' ? ENCODERS.filter((e) => e.id === s.transcodeHw || e.id === 'software') : ENCODERS;
   for (const enc of wanted) {
@@ -141,12 +142,20 @@ function encoder() {
   return ENCODERS.find((e) => e.id === state.encoder) || null;
 }
 
-/** Duree (s) d'une source d'apres ffprobe, ou 0. */
-async function duration(url) {
-  if (!state.probe) return 0;
-  const r = await run(state.probe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', url], 20000);
-  const d = parseFloat(r.out);
-  return Number.isFinite(d) && d > 0 ? d : 0;
+/** Duree (s) et images par seconde d'une video, 0 si inconnues. */
+async function measure(url) {
+  const none = { duration: 0, fps: 0 };
+  if (!state.probe) return none;
+  const r = await run(state.probe, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'format=duration:stream=r_frame_rate', '-of', 'json', url], 20000);
+  try {
+    const j = JSON.parse(r.out);
+    const d = parseFloat(j.format?.duration);
+    const [num, den] = String(j.streams?.[0]?.r_frame_rate || '').split('/').map(Number);
+    const fps = num / (den || 1);
+    return { duration: d > 0 ? d : 0, fps: fps >= 10 && fps <= 121 ? fps : 0 };
+  } catch {
+    return none;
+  }
 }
 
-module.exports = { refresh, status, encoder, duration, ENCODERS };
+module.exports = { refresh, status, encoder, measure, ENCODERS };

@@ -112,8 +112,9 @@ function defaultSettings() {
     backupRetention: 7,
     // IPTV : listes et guides telecharges a nouveau toutes les N heures (1 a 168).
     iptvRefreshHours: 12,
-    // IPTV : film ou episode sans source dans les addons cherche dans la VOD des sources du profil.
-    iptvFallback: true,
+    // Films et episodes : ou chercher d'abord (alko, addons, iptv). A langue et qualite egales, la
+    // premiere origine qui a le titre passe devant.
+    sourceOrder: ['alko', 'addons', 'iptv'],
     // Enregistrements (TV en direct) : dossier (vide = <data>/recordings), marges avant / apres
     // (minutes) et enregistrements simultanes au plus.
     recordingsPath: '',
@@ -254,6 +255,10 @@ function load() {
     if (!state.invites.length) state.invites = state.plex.invites;
     delete state.plex.invites;
   }
+  // Ancien reglage « chercher dans l'IPTV quand les addons ne trouvent rien » : devenu une option de chaque source.
+  if (state.settings.iptvFallback === false) for (const s of state.iptv) s.options = { ...s.options, search: s.options?.search ?? false };
+  delete state.settings.iptvFallback;
+  state.settings.sourceOrder = cleanOrder(state.settings.sourceOrder);
   state.settings.upstream = { ...defaultSettings().upstream, ...(state.settings.upstream || {}) };
   migratePlatforms();
   // Index des catalogues (essai sur la branche dev, retire) : ses reglages sont supprimes.
@@ -421,6 +426,10 @@ function cleanSizes(v) {
   return out;
 }
 
+const ORIGINS = ['alko', 'addons', 'iptv'];
+/** Ordre de recherche complet : origines connues, les manquantes a la fin. */
+const cleanOrder = (v) => [...new Set([...[].concat(v || []).filter((x) => ORIGINS.includes(x)), ...ORIGINS])];
+
 function updateSettings(patch) {
   const s = state.settings;
   for (const k of Object.keys(defaultSettings())) {
@@ -436,6 +445,8 @@ function updateSettings(patch) {
       s.maxStreams = cleanStreams(patch.maxStreams) ?? 0;
     } else if (k === 'maxSizes') {
       s.maxSizes = cleanSizes(patch.maxSizes);
+    } else if (k === 'sourceOrder') {
+      s.sourceOrder = cleanOrder(patch.sourceOrder);
     } else if (k === 'uiName') {
       // Insere dans les pages et leurs textes : pas de caractere de balise ni d'accolade.
       s.uiName = String(patch.uiName || '').replace(/[<>&"`{}]/g, '').replace(/'/g, '’').replace(/\s+/g, ' ').trim().slice(0, 40);

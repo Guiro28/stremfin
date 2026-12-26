@@ -50,7 +50,8 @@ function byId(id) {
 function defaultOptions() {
   // lineup : 'provider' (liste du fournisseur) ou 'merged' (chaines regroupees, src/iptv/merge.js) ;
   // qualityOrder (chaines regroupees) : 'fhd' (FHD d'abord) ou 'best' (toujours la meilleure).
-  return { live: true, movies: false, series: false, newEnabled: true, excluded: [], lineup: 'provider', qualityOrder: 'fhd' };
+  // search : films et series cherches a cote des addons et d'Alkodiques (reglage sourceOrder).
+  return { live: true, movies: false, series: false, search: true, newEnabled: true, excluded: [], lineup: 'provider', qualityOrder: 'fhd' };
 }
 
 // Etat des telechargements (en memoire) : en cours, derniere erreur, compte Xtream.
@@ -334,6 +335,7 @@ function describe(s, viewer) {
     merged: s.options?.lineup === 'merged' ? require('./iptv/merge').counts(s.id) : null,
     guides: epg.describe(s),
     vod: vod.counts(s.id),
+    vodProgress: vod.portalProgress(s),
     hasBackups: accounts.hasBackups(s),
     backups: !viewer || s.owner === viewer ? describeBackups(s) : undefined,
     users
@@ -425,7 +427,8 @@ setInterval(() => {
   for (const [k, v] of previews) if (Date.now() - v.at > 5 * 60e3) previews.delete(k);
 }, 60e3).unref();
 
-function groupsPreview(entries, vodRows) {
+/** portal : films et series d'un portail Stalker (totaux, categories sans leur nombre de titres). */
+function groupsPreview(entries, vodRows, portal) {
   const groups = new Map();
   for (const e of entries) {
     if (e.kind !== 'live') continue;
@@ -433,6 +436,7 @@ function groupsPreview(entries, vodRows) {
     if (!groups.has(k)) groups.set(k, { key: k, name: e.group || '', channels: 0 });
     groups.get(k).channels++;
   }
+  if (portal) return { groups: [...groups.values()], movies: portal.movie.total, series: portal.series.total, movieGroups: portal.movie.groups, seriesGroups: portal.series.groups };
   const movieGroups = vod.categoryCounts(vodRows, 'movie');
   const seriesGroups = vod.categoryCounts(vodRows, 'series');
   const total = (list) => list.reduce((n, g) => n + g.count, 0);
@@ -445,11 +449,12 @@ async function preview(input, { local }) {
   const src = { ...acc, id: 'preview' };
   const data = await download(src, { force: true });
   // Films et series aussi (categories a choisir), gardes pour l'ajout.
-  data.vodRows = await vod.rowsOf(src, data.entries).catch(() => []);
+  if (src.kind === 'stalker') data.portalVod = await vod.portalPreview(src).catch(() => null);
+  else data.vodRows = await vod.rowsOf(src, data.entries).catch(() => []);
   const token = crypto.randomBytes(12).toString('hex');
   previews.set(token, { at: Date.now(), acc, data });
   const live = data.entries.filter((e) => e.kind === 'live');
-  return { token, kind: src.kind, account: accountOut(src, data.account), channels: live.length, ...groupsPreview(data.entries, data.vodRows) };
+  return { token, kind: src.kind, account: accountOut(src, data.account), channels: live.length, ...groupsPreview(data.entries, data.vodRows || [], data.portalVod) };
 }
 
 /** Ajoute une source (apres l'apercu, ou directement). owner = id du profil pour une source privee. */
@@ -481,7 +486,7 @@ async function add(input, { local, owner = null } = {}) {
 
 function cleanOptions(o) {
   const out = {};
-  for (const k of ['live', 'movies', 'series', 'newEnabled']) if (typeof o[k] === 'boolean') out[k] = o[k];
+  for (const k of ['live', 'movies', 'series', 'search', 'newEnabled']) if (typeof o[k] === 'boolean') out[k] = o[k];
   for (const k of ['excluded', 'excludedMovies', 'excludedSeries']) if (Array.isArray(o[k])) out[k] = [...new Set(o[k].map(String))].slice(0, 20000);
   if (['provider', 'merged'].includes(o.lineup)) out.lineup = o.lineup;
   if (['fhd', 'best'].includes(o.qualityOrder)) out.qualityOrder = o.qualityOrder;
@@ -507,7 +512,7 @@ function apply(s, data) {
   // Guides : association tout de suite (guides deja connus), puis guides telecharges a nouveau.
   epg.mapSource(s);
   refreshGuides(s.id).catch(() => {});
-  // Films et series (bibliotheques et recherche de secours), en arriere-plan.
+  // Films et series (bibliotheques et source de recherche), en arriere-plan.
   vod.refreshSource(s, data.entries || [], data.vodRows || null).catch((e) => log(`${s.name} : VOD illisible (${e.message})`));
   return r;
 }
@@ -584,6 +589,11 @@ async function update(id, input, { local }) {
     if (changed && s.kind === 'stalker') {
       require('./iptv/relay').closeSource(s.id);
       if (identity.some((k) => (acc[k] || '') !== (s[k] || ''))) stalker.forget(s);
+      // Autre portail : ses films et series n'ont pas les memes numeros.
+      if (acc.server !== s.server) {
+        vod.drop(s.id);
+        delete s.vodSync;
+      }
     }
     Object.assign(s, acc);
   }
@@ -596,6 +606,8 @@ async function update(id, input, { local }) {
     if (before.lineup !== s.options.lineup) require('./iptv/relay').closeSource(s.id);
     log(`source ${s.name} : ${s.options.lineup === 'merged' ? `chaînes regroupées (${s.options.qualityOrder === 'best' ? 'toujours la meilleure qualité' : 'FHD d’abord'})` : 'liste du fournisseur'}`);
   }
+  // Portail Stalker : films et series lus des qu'une option en a besoin.
+  if (s.kind === 'stalker' && ['movies', 'series', 'search'].some((k) => input.options?.[k] === true)) vod.syncPortal(s);
   // Categories de films ou de series : bibliotheques relues a la prochaine ouverture.
   if (input.options && (input.options.excludedMovies || input.options.excludedSeries)) require('./catalog').invalidate(`${vod.PREFIX}${s.id}|`);
   // Guides changes : association et telechargement.
@@ -603,7 +615,7 @@ async function update(id, input, { local }) {
     epg.mapSource(s);
     refreshGuides(s.id).catch(() => {});
   }
-  if (identity.some((k) => input[k]) || (input.options && Object.keys(input.options).some((k) => !['live', 'movies', 'series', 'excludedMovies', 'excludedSeries', 'lineup', 'qualityOrder'].includes(k)))) refresh(s.id).catch(() => {});
+  if (identity.some((k) => input[k]) || (input.options && Object.keys(input.options).some((k) => !['live', 'movies', 'series', 'search', 'excludedMovies', 'excludedSeries', 'lineup', 'qualityOrder'].includes(k)))) refresh(s.id).catch(() => {});
   return s;
 }
 
@@ -725,7 +737,10 @@ function startRefreshing() {
   setTimeout(tick, 90e3).unref();
   // Ids TMDB des films et series sans id : recherche en arriere-plan (reprend ou elle en etait).
   setTimeout(() => {
-    for (const s of all()) vod.resolveSource(s).catch(() => {});
+    for (const s of all()) {
+      vod.resumePortal(s);
+      vod.resolveSource(s).catch(() => {});
+    }
   }, 120e3).unref();
   timer = setInterval(tick, 10 * 60e3);
   timer.unref();

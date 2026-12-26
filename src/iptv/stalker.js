@@ -3,6 +3,8 @@
 //               identifiant demande, stb/do_auth) ; ensuite "Authorization: Bearer" + cookie mac
 //   chaines     itv/get_genres, itv/get_all_channels (sinon itv/get_ordered_list page par page)
 //   lecture     itv/create_link -> adresse valable quelques secondes, demandee a chaque lecture
+//   films       vod/ et series/get_ordered_list page par page ; saisons : meme appel avec movie_id ;
+//               lecture par vod/create_link (series = numero de l'episode)
 //   guide       itv/get_epg_info (tout le guide a venir)
 //   replay      epg/get_simple_data_table -> id du programme, puis tv_archive/create_link
 // Un refus arrive en HTTP 200 avec un petit texte ("Authorization failed."), jamais en 401.
@@ -257,9 +259,20 @@ function profileParams(src, second) {
   };
 }
 
+const saidOf = (js) => [plain(js?.msg), plain(js?.block_msg)].filter(Boolean).join(' ');
+
+/**
+ * Certains panneaux renvoient status 1 pour un compte valable, sans explication : le portail tranche
+ * lui-meme, une seule question. Un compte refuse n'a aucun groupe (ou seulement « * », tous).
+ */
+async function serves(src, s) {
+  const r = await send(src, s.endpoint, s.token, { type: 'itv', action: 'get_genres' }).catch(() => ({}));
+  return rowsIn(r.js).some((g) => g?.id !== undefined && String(g.id) !== '*');
+}
+
 /** Message clair pour un refus de get_profile. */
 function refusal(js) {
-  const said = [plain(js?.msg), plain(js?.block_msg)].filter(Boolean).join(' ');
+  const said = saidOf(js);
   if (/device.?conflict|mismatch|damaged/i.test(said)) {
     return new RefusedError("Cette adresse MAC est déjà liée à un autre appareil. Recopie le numéro de série et les Device ID de ta box ou de ton app dans les options avancées");
   }
@@ -292,8 +305,16 @@ async function doLogin(src, s) {
     if (!truthy(r.js)) throw new RefusedError('Identifiant ou mot de passe refusés par le portail');
     js = await profile(true);
   }
-  if (Number(js.status) >= 1) throw refusal(js);
   if (js.token) s.token = String(js.token);
+  if (Number(js.status) >= 1) {
+    const error = refusal(js);
+    if (saidOf(js) || !(await serves(src, s))) {
+      // Noms des champs remplis seulement : jamais leurs valeurs (identite de la box).
+      log(`${fetchIptv.redact(src.server)} : profil refusé, status ${Number(js.status)}, blocked ${Number(js.blocked) || 0}, champs remplis : ${Object.keys(js).filter((k) => js[k] && js[k] !== '0').slice(0, 40).join(' ') || 'aucun'}`);
+      throw error;
+    }
+    log(`${fetchIptv.redact(src.server)} : profil annoncé refusé (status ${Number(js.status)}) mais les chaînes sont données, connexion gardée`);
+  }
   s.watchdog = Math.min(600, Math.max(30, Number(js.watchdog_timeout) || 120));
   s.profile = { expires: js.expire_billing_date || js.expirydate || js.end_date || null };
   // Premier signe de vie : certains portails ne servent les flux qu'apres lui.
@@ -533,6 +554,62 @@ function learnFormat(source, id, hls) {
   require('./merge').invalidate(sourceId);
 }
 
+// ---- Films et series --------------------------------------------------------------------------------
+
+/** cmd lisible d'un film ou d'une saison : JSON en base64 (panneaux de type Xtream), sinon {}. */
+function cmdInfo(cmd) {
+  try {
+    const o = JSON.parse(Buffer.from(String(cmd), 'base64').toString('utf8'));
+    return o && typeof o === 'object' ? o : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Categories de films (vod) ou de series du portail : [{ id, name }]. */
+async function vodCategories(src, type) {
+  const r = await call(src, { type, action: 'get_categories' }, { urgent: false });
+  return rowsIn(r.js).filter((c) => c && c.id !== undefined && String(c.id) !== '*').map((c) => ({ id: String(c.id), name: plain(c.title) }));
+}
+
+/** Une page de films (vod) ou de series, les plus recents d'abord : { rows, total, size }. */
+async function vodPage(src, type, p, extra = {}, urgent = false) {
+  const r = await call(src, { type, action: 'get_ordered_list', category: '*', genre: '*', p, sortby: 'added', ...extra }, { urgent, timeout: 30000 });
+  const rows = rowsIn(r.js?.data).filter((x) => x && x.id !== undefined);
+  return { rows, total: Number(r.js?.total_items) || 0, size: Number(r.js?.max_page_items) || rows.length };
+}
+
+/** Ids du portail ("95:95") sans ":" : il separe les parties des identifiants de Stremfin. */
+const vodId = (id) => String(id).replace(/:/g, '_');
+const portalId = (id) => String(id).replace(/_/g, ':');
+
+/** Adresse interne d'un film : le vrai lien est demande au portail a la lecture. */
+const vodUrl = (id, cmd) => `stalker://vod/${encodeURIComponent(vodId(id))}?c=${b64(cmd)}`;
+
+/** Extension du fichier annoncee par le portail (mkv, mp4...), ou null. */
+function vodExt(cmd) {
+  const m = JSON.stringify(cmdInfo(cmd).target_container || '').match(/\b(mkv|mp4|avi|m4v|mov|ts|webm|mpg|flv|wmv)\b/i);
+  return m ? m[1].toLowerCase() : null;
+}
+
+/** Episodes d'une serie : une ligne par saison chez le portail, avec ses numeros d'episodes. */
+async function vodEpisodes(src, id) {
+  const out = new Map();
+  for (let p = 1; p <= 10; p++) {
+    const r = await vodPage(src, 'series', p, { movie_id: portalId(id), season_id: 0, episode_id: 0 }, true);
+    const before = out.size;
+    for (const x of r.rows) {
+      const season = Number(cmdInfo(x.cmd).season_num ?? String(x.id).split(':')[1] ?? (String(x.name).match(/\d+/) || [])[0]);
+      if (!x.cmd || !Number.isFinite(season)) continue;
+      for (const n of rowsIn(x.series).map(Number).filter((n) => n > 0)) {
+        out.set(`${season}:${n}`, { season, episode: n, title: null, ext: 'mkv', url: `stalker://episode/${encodeURIComponent(vodId(x.id))}?c=${b64(x.cmd)}&n=${n}` });
+      }
+    }
+    if (!r.rows.length || out.size === before || p * r.size >= r.total) break;
+  }
+  return [...out.values()].sort((a, b) => a.season - b.season || a.episode - b.episode);
+}
+
 // ---- Liens de lecture --------------------------------------------------------------------------------
 
 const LINK_ERRORS = {
@@ -542,9 +619,9 @@ const LINK_ERRORS = {
   access_denied: 'chaîne absente de ton abonnement'
 };
 
-/** Demande un lien de lecture. type : itv ou tv_archive. */
-async function createLink(src, type, cmd, id, upstream) {
-  const r = await call(src, { type, action: 'create_link', cmd, series: '', forced_storage: 0, disable_ad: 0, download: 0 }, { upstream, timeout: 10000 });
+/** Demande un lien de lecture. type : itv, tv_archive ou vod (series : numero de l'episode). */
+async function createLink(src, type, cmd, id, upstream, series = '') {
+  const r = await call(src, { type, action: 'create_link', cmd, series, forced_storage: 0, disable_ad: 0, download: 0 }, { upstream, timeout: 10000 });
   const error = r.js?.error || r.body?.error;
   let url = bare(r.js?.cmd || r.js?.url || (typeof r.js === 'string' ? r.js : ''));
   if (error && !/^(0|false)$/i.test(String(error))) throw new Error(LINK_ERRORS[error] || `le portail répond « ${plain(error)} »`);
@@ -571,6 +648,7 @@ function parse(url) {
     id: decodeURIComponent(u.pathname.slice(1)).replace(/\.m3u8$/, ''),
     cmd: p.get('c') ? Buffer.from(p.get('c'), 'base64url').toString('utf8') : '',
     link: p.get('l') === '1',
+    episode: Number(p.get('n')) || 0,
     start: Number(p.get('s')) || 0,
     stop: Number(p.get('e')) || 0
   };
@@ -583,6 +661,7 @@ async function resolve(src, t, { fresh, upstream }) {
     const prog = await programmeId(src, t.id, t.start, t.stop);
     return createLink(src, 'tv_archive', `auto /media/${prog}.mpg`, t.id, upstream);
   }
+  if (t.kind === 'vod' || t.kind === 'episode') return createLink(src, 'vod', t.cmd, t.id, upstream, t.episode || '');
   const direct = directUrl(t.cmd, s.endpoint);
   // Abonnement de secours : un lien fixe est celui du compte principal, on redemande la chaine.
   if (direct && src.parent) return createLink(src, 'itv', `ffmpeg http://localhost/ch/${t.id}_`, t.id, upstream);
@@ -824,4 +903,4 @@ async function readGuide(src, onChannels, onProgram) {
   return { channels: ids.length, programs };
 }
 
-module.exports = { checkArchive, loadPast, normalizePortal, normalizeMac, maskMac, endpointsOf, login, account, liveEntries, open, streamHeaders, appLink, dropLink, forget, readGuide, guideChannel, RefusedError };
+module.exports = { vodCategories, vodPage, vodId, vodUrl, vodExt, vodEpisodes, checkArchive, loadPast, normalizePortal, normalizeMac, maskMac, endpointsOf, login, account, liveEntries, open, streamHeaders, appLink, dropLink, forget, readGuide, guideChannel, RefusedError };

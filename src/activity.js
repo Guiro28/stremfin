@@ -240,6 +240,7 @@ function liveItem(e, now) {
     metadata: { title, poster: logo ? `/Items/${logo}/Images/Primary` : null, backdrop: null },
     release: null,
     size: 0,
+    transcode: require('./transcode/hls').methodOf(e.viewer.profileId, e.viewer.device, e.uuid),
     addonName: source?.name || null,
     addonLogo: null,
     position,
@@ -267,4 +268,4 @@ function iptvNow(refs = null) {
     .filter(Boolean);
 }
 
-module.exports = { viewerOf, plexViewer, viewer: clientContext.viewer, limitOf, ask, refused, touch, enter, stop, iptvNow };
+module.exports = { viewerOf, plexViewer, viewer: clientContext.viewer, limitOf, ask, refused, same, touch, enter, stop, iptvNow };

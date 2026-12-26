@@ -568,4 +568,4 @@ async function test(body) {
   return { streamfusion, debrid };
 }
 
-module.exports = { start, sync, active, stamp, mode, upstream, files, link, forget, down, view, save, reset, test, _test: { tracksFrom, cleanUrl, cycle, open, meta } };
+module.exports = { tracksOf: tracksFrom, start, sync, active, stamp, mode, upstream, files, link, forget, down, view, save, reset, test, _test: { tracksFrom, cleanUrl, cycle, open, meta } };

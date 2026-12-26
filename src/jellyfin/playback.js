@@ -65,8 +65,10 @@ function runtimeOf(entry) {
   return dto.runtimeTicks(entry.data.runtime);
 }
 
-function playable(s) {
+function playable(s, iptv) {
   const settings = config.get().settings;
+  // Film ou episode d'un portail Stalker : adresse interne, le lien est demande a la lecture.
+  if (iptv && /^stalker:\/\//.test(s.url || '')) return { url: s.url, headers: null };
   if (s.url && /^https?:\/\//i.test(s.url)) {
     return { url: s.url, headers: s.behaviorHints?.proxyHeaders?.request || null };
   }
@@ -205,7 +207,7 @@ const searches = new Map();
 function searchKey(profile, uuid) {
   const addons = stremio.enabledAddons(profile).map((a) => `${a.lib || a.url}:${a.mode || ''}`).join(',');
   // Tailles maximales aussi : un reglage change s'applique a la recherche suivante.
-  return `${profile.id}|${uuid}|${hash(addons + alko.stamp() + JSON.stringify(profile.maxSizes || {}))}`;
+  return `${profile.id}|${uuid}|${hash(addons + alko.stamp() + config.get().settings.sourceOrder + require('../iptv/vod').searchStamp(profile) + JSON.stringify(profile.maxSizes || {}))}`;
 }
 const fresh = (r) => r.pending || Date.now() - r.at < (r.count ? SOURCES_MEMO : EMPTY_MEMO);
 
@@ -228,7 +230,7 @@ function sourcesFor(profile, uuid) {
   return rec.promise;
 }
 
-/** Toutes les sources, addons compris : Alkodiques repond avant eux (voir findSources). */
+/** Toutes les sources, y compris celles qui repondent apres les premieres (voir findSources). */
 async function allSourcesFor(profile, uuid) {
   const list = await sourcesFor(profile, uuid);
   const more = searches.get(searchKey(profile, uuid))?.more;
@@ -247,31 +249,49 @@ function knownEmpty(profile, uuid) {
   return !!r && !r.pending && r.count === 0 && fresh(r);
 }
 
-// Alkodiques a la version voulue : les addons deja en cache ont ce delai pour completer la liste.
-const ADDONS_CACHED = 150;
+// Une origine a la version voulue : les suivantes deja en cache ont ce delai pour completer la liste.
+const OTHERS_CACHED = 150;
+// La fiche d'une serie IPTV est demandee au fournisseur : jamais plus longtemps que ca.
+const IPTV_WAIT = 6000;
 
 /**
- * Option Alkodiques activee : ses versions passent devant celles des addons. Quand l'une d'elles est
- * dans la langue du profil avec ses pistes connues, la fiche n'attend pas les addons : leurs versions
- * s'ajoutent derriere des qu'ils ont repondu (rec : recherche gardee, mise a jour a ce moment-la).
+ * Sources d'un titre : Alkodiques, addons et IPTV, cherches en meme temps et classes dans l'ordre du
+ * reglage sourceOrder (a langue egale). Des qu'une origine a une version dans la langue du profil, la
+ * fiche n'attend pas celles qui la suivent : leurs versions s'ajoutent quand elles ont repondu (rec :
+ * recherche gardee, mise a jour a ce moment-la).
  */
 async function findSources(profile, uuid, rec = {}) {
   const entry = ids.get(uuid);
   const tg = await target(entry);
   if (!tg) return [];
-  const first = await alkoSources(profile, entry, tg);
-  if (!first.length) return addonSources(profile, entry, tg);
-  const merged = addonSources(profile, entry, tg, first);
-  if (!first.some((s) => s.score === 0 && s.tracks)) return merged;
-  const alone = withinSize(profile, first).sort(bySource);
-  rec.more = merged;
-  const list = await Promise.race([merged.catch(() => alone), new Promise((r) => setTimeout(() => r(null), ADDONS_CACHED))]);
-  if (list) return list;
-  merged.then((all) => Object.assign(rec, { pending: false, at: Date.now(), count: all.length, list: all, promise: Promise.resolve(all) })).catch(() => {});
-  return alone;
+  // Titre d'une bibliotheque IPTV : sa version vient de sa source, rien d'autre a chercher.
+  if (String(tg.ids[0]).startsWith('iptv:')) return addonSources(profile, entry, tg);
+  const order = config.get().settings.sourceOrder;
+  const jobs = {
+    alko: alkoSources(profile, entry, tg).catch(() => []),
+    addons: addonSources(profile, entry, tg),
+    iptv: within(iptvSources(profile, entry, tg), IPTV_WAIT, [])
+  };
+  const got = {};
+  const done = order.map((o, rank) => jobs[o].then((list) => (got[o] = list.map((s) => Object.assign(s, { rank })))));
+  const sorted = () => withinSize(profile, order.flatMap((o) => got[o] || [])).sort(bySource);
+  const merged = Promise.all(done).then(sorted);
+  merged.catch(() => {});
+  for (let i = 0; i < done.length - 1; i++) {
+    await done[i];
+    const good = order.slice(0, i + 1).flatMap((o) => got[o]).filter((s) => s.score === 0);
+    // Pistes inconnues chez Alkodiques : les addons encore attendus peuvent faire mieux, pas l'IPTV.
+    if (!good.some((s) => !s.alko || s.tracks || !order.includes('addons', i + 1))) continue;
+    const all = await within(merged, OTHERS_CACHED, null);
+    if (all) return all;
+    rec.more = merged;
+    merged.then((x) => Object.assign(rec, { pending: false, at: Date.now(), count: x.length, list: x, promise: Promise.resolve(x) })).catch(() => {});
+    return sorted();
+  }
+  return merged;
 }
 
-const bySource = (a, b) => a.score - b.score || a.order - b.order;
+const bySource = (a, b) => a.score - b.score || a.rank - b.rank || a.order - b.order;
 
 /** Id TMDB (et numeros de l'episode) d'un element, pour Alkodiques. */
 async function alkoTitle(entry, tg) {
@@ -328,28 +348,39 @@ async function alkoSources(profile, entry, tg) {
   });
 }
 
-/** Versions des addons du profil, derriere celles deja connues (first). */
-async function addonSources(profile, entry, tg, first = []) {
+/** Versions des addons du profil. */
+async function addonSources(profile, entry, tg) {
+  return toSources(profile, entry, await stremio.streams(profile, tg.type, tg.ids));
+}
+
+/** Versions des sources IPTV du profil. Dans d'autres langues : seulement s'il n'y a rien de mieux. */
+async function iptvSources(profile, entry, tg) {
+  const vod = require('../iptv/vod');
+  const title = await alkoTitle(entry, tg).catch(() => null);
+  const list = toSources(profile, entry, await vod.search(profile, entry, title?.[0]));
+  const best = Math.min(...list.map((s) => s.score));
+  return list.filter((s) => s.score === best);
+}
+
+/** Versions au format de stremio.streams -> sources de Stremfin, memorisees pour la route /stream. */
+function toSources(profile, entry, raw) {
   const uuid = entry.uuid;
-  let raw = await stremio.streams(profile, tg.type, tg.ids);
-  // Aucune source des addons : recherche dans les films et series des sources IPTV du profil.
-  if (!first.length && !raw.some(({ stream }) => playable(stream) && !isNotice(stream))) {
-    const more = await require('../iptv/vod').fallback(profile, entry).catch(() => []);
-    if (more.length) raw = more;
-  }
   const langs = (profile.preferredLanguages || []).map((l) => LANG[l]).filter(Boolean);
   const score = (text) => {
     const i = langs.findIndex((re) => re.test(text));
     return i === -1 ? langs.length : i;
   };
-  const list = [...first];
+  const list = [];
   const seen = new Set();
-  raw.forEach(({ addon, addonLogo, mode, stream, iptv, serverProxy }, order) => {
-    const p = !isNotice(stream) && playable(stream);
+  raw.forEach(({ addon, addonLogo, mode, stream, iptv, vodSource, serverProxy }, order) => {
+    const p = !isNotice(stream) && playable(stream, iptv);
     if (!p || seen.has(p.url)) return;
     seen.add(p.url);
-    const id = hash(`${uuid}|${p.url}`);
+    // IPTV : une source par profil, chacun tient sa propre connexion chez le fournisseur.
+    const id = hash(`${uuid}|${p.url}${iptv ? `|${profile.id}` : ''}`);
     const text = textOf(stream);
+    // Fichier IPTV deja lu : sa vraie taille d'image (les noms la donnent rarement).
+    const read = iptv ? cache.peek(iptvProbeKey(p.url))?.v?.streams.find((s) => s.Type === 'Video') : null;
     const src = {
       id,
       uuid: entry.uuid,
@@ -368,16 +399,18 @@ async function addonSources(profile, entry, tg, first = []) {
       text,
       order,
       score: score(text),
-      bucket: bucketOf(text),
-      // Film ou episode d'une source IPTV (bibliotheque VOD ou recherche de secours).
+      bucket: read ? bucketOfSize({ width: read.Width, height: read.Height }) : bucketOf(text),
+      // Film ou episode d'une source IPTV (bibliotheque VOD ou recherche).
       iptv: !!iptv,
+      vodSource: vodSource || undefined,
+      vodProfile: iptv ? profile.id : undefined,
       // Source IPTV qui refuse l'IP du serveur : ce que le serveur lit passe par le proxy.
       serverProxy: !!serverProxy
     };
     cache.put('src|' + id, src, SRC_TTL);
     list.push(src);
   });
-  return withinSize(profile, list).sort(bySource);
+  return list;
 }
 
 /**
@@ -484,6 +517,10 @@ function pickSource(sources, q, prefer) {
   if (!sources.length) return null;
   const best = Math.min(...sources.map((s) => s.score));
   const pool = sources.filter((s) => s.score === best);
+  // Version IPTV sans qualite dans son nom (de la HD d'habitude, la 4K est toujours indiquee) : prise
+  // quand l'IPTV passe avant toutes les autres origines, sauf si une vraie 4K est demandee et existe.
+  const top = pool.find((s) => s.iptv && s.bucket === 'unknown' && (q !== '2160' || !pool.some((o) => o.bucket === '2160')) && !pool.some((o) => !o.iptv && o.rank <= s.rank));
+  if (top && !pool.some((s) => s.iptv && s.bucket === String(q))) return top;
   for (const b of FALLBACK[q] || FALLBACK[1080]) {
     const inBucket = pool.filter((s) => s.bucket === b);
     const hit = (prefer && inBucket.find(prefer)) || inBucket[0];
@@ -543,6 +580,8 @@ function foundQualities(profile, sources) {
   if (!sources) return all;
   const buckets = new Set(sources.map((s) => s.bucket));
   const found = all.filter((q) => buckets.has(q.key));
+  // Seulement de la 4K, et une version IPTV sans qualite connue : proposee aussi.
+  if (found.length === 1 && found[0].key === '2160' && sources.some((s) => s.iptv && s.bucket === 'unknown')) found.push({ key: '1080', name: 'Auto' });
   return found.length ? found : [{ key: defaultQuality(profile), name: 'Auto' }];
 }
 
@@ -570,9 +609,15 @@ function topReleases(profile, sources) {
     seen.add(key);
     return true;
   });
-  return orderedQualities(profile).flatMap((q) =>
-    unique.filter((s) => s.bucket === q.key).slice(0, RELEASES_PER_QUALITY).map((src) => ({ q: q.key, src }))
-  );
+  // Versions IPTV sans qualite connue : avec la qualite par defaut (hors 4K, toujours indiquee).
+  const def = defaultQuality(profile);
+  const usual = def === '2160' ? '1080' : def;
+  return orderedQualities(profile).flatMap((q) => {
+    const list = unique.filter((s) => s.bucket === q.key || (s.iptv && s.bucket === 'unknown' && q.key === usual));
+    // Deux versions IPTV au moins gardent leur place, meme quand l'IPTV est cherchee en dernier.
+    const kept = new Set(list.slice(0, RELEASES_PER_QUALITY).concat(list.filter((s) => s.iptv).slice(0, 2)));
+    return list.filter((s) => kept.has(s)).map((src) => ({ q: q.key, src }));
+  });
 }
 
 /**
@@ -587,13 +632,18 @@ async function versionSources(profile, itemUuid, maxWait = Infinity) {
   const timeout = new Promise((r) => setTimeout(() => r(null), wait));
   const sources = await Promise.race([sourcesFor(profile, itemUuid).catch(() => null), timeout]);
   if (sources && !sources.length) return noSource(itemUuid, profile);
-  // Seulement des versions IPTV (bibliotheque VOD, ou secours sans addon) : elles-memes, sans
-  // les qualites (leur qualite est rarement connue).
+  // Seulement des versions IPTV : elles-memes, sans palier de qualite (rarement annoncee), dans
+  // l'ordre de qualite du profil. Qualite inconnue : HD d'habitude, la 4K est toujours indiquee.
   // Ids : l'element lui-meme pour une seule version, sinon une "release" enregistree (le client
   // web ouvre chaque version comme un element : un id inconnu = 404 et lecture impossible).
   if (sources && sources.every((s) => s.iptv)) {
     if (sources.length === 1) return [{ ...iptvSource(itemUuid, sources[0]), Id: itemUuid }];
-    return sources.map((s) => ({ ...iptvSource(itemUuid, s), Id: releaseId(itemUuid, s.bucket, s) }));
+    const order = orderedQualities(profile).map((q) => q.key);
+    const place = (s) => order.indexOf(s.bucket === 'unknown' ? '1080' : s.bucket) + 1 || 9;
+    const name = (s) => versionLabel(s.bucket === 'unknown' ? null : QUALITY_NAME[s.bucket], s);
+    return [...sources]
+      .sort((a, b) => a.score - b.score || place(a) - place(b))
+      .map((s) => ({ ...iptvSource(itemUuid, s), Id: releaseId(itemUuid, s.bucket, s), Name: name(s) }));
   }
   if (!releases) return qualitySources(profile, itemUuid, sources);
   const top = sources ? topReleases(profile, sources) : [];
@@ -601,7 +651,7 @@ async function versionSources(profile, itemUuid, maxWait = Infinity) {
   return top.map(({ q, src }) => ({
     ...placeholderSource(itemUuid),
     Id: releaseId(itemUuid, q, src),
-    Name: versionLabel(QUALITY_NAME[q], src),
+    Name: versionLabel(src.iptv && src.bucket === 'unknown' ? null : QUALITY_NAME[q], src),
     Container: src.container,
     Size: src.size
   }));
@@ -642,6 +692,8 @@ function langName(code) {
 async function tracksOf(src) {
   // Alkodiques : pistes du catalogue, sans ouvrir le fichier. Absentes : lues dans le fichier.
   if (src.tracks) return src.tracks;
+  // IPTV : lues par iptvProbe, au lancement seulement (les connexions du compte sont comptees).
+  if (src.iptv) return null;
   if (!['mkv', 'webm'].includes(src.container) || src.relay) return null;
   const key = 'probe|' + hash(src.url);
   // Des pistes lues restent valables ; un echec, seulement jusqu'a son expiration (peek l'ignore).
@@ -746,12 +798,17 @@ async function aliveOf(src, sources, prefer, more) {
     }
     failed = next.addon;
   }
-  if (src.alko && more) {
-    const others = (await more().catch(() => [])).filter((s) => !s.alko && !s.iptv && !isDead(s));
+  if (more) {
+    const others = (await more().catch(() => [])).filter((s) => !(src.alko && s.alko) && !s.iptv && !isDead(s));
     const next = pickSource(others, src.bucket, prefer);
     if (next) {
       log(`[play] ${srcLabel(src)} ne répond pas : ${srcLabel(next)} à la place`);
       return aliveOf(next, others, prefer);
+    }
+    const tv = (await more().catch(() => [])).find((s) => s.iptv && s.score <= src.score);
+    if (tv) {
+      log(`[play] ${srcLabel(src)} ne répond pas : ${srcLabel(tv)} à la place`);
+      return tv;
     }
   }
   return src;
@@ -826,12 +883,16 @@ const FORMAT_CONTAINER = [
   [/flv/, 'flv']
 ];
 
-async function iptvProbe(itemUuid, src, msid, token) {
-  const key = 'iptvprobe|' + hash(src.url);
+const iptvProbeKey = (url) => 'iptvprobe2|' + hash(url);
+
+/** known : seulement si le fichier a deja ete lu. undefined : pas lu ; null : illisible. */
+async function iptvProbe(itemUuid, src, msid, token, known) {
+  const key = iptvProbeKey(src.url);
   const hit = cache.peek(key);
-  if (hit) return hit.v;
+  if (hit && (hit.v || hit.exp > Date.now())) return hit.v;
+  if (known) return undefined;
   const st = require('../transcode/ffmpeg').status();
-  if (!st.probe) return null;
+  if (!st.probe) return undefined;
   const livetv = require('./livetv');
   const input = `http://127.0.0.1:${Number(process.env.PORT) || 8096}/Videos/${itemUuid}/stream?static=true&mediaSourceId=${encodeURIComponent(msid)}&api_key=${encodeURIComponent(token)}&relay=1`;
   const t0 = Date.now();
@@ -840,10 +901,10 @@ async function iptvProbe(itemUuid, src, msid, token) {
   try {
     parsed = out && JSON.parse(out);
   } catch {}
-  const streams = livetv.streamsOf(parsed);
+  const streams = src.iptvKey ? livetv.streamsOf(parsed) : vodStreams(parsed, src);
   if (!streams.length) {
     log(`[probe] IPTV ${hostOf(src.url)} : analyse impossible (${Date.now() - t0} ms)`);
-    cache.put(key, null, 5 * 60e3);
+    cache.put(key, null, 60e3);
     return null;
   }
   const format = String(parsed.format?.format_name || '');
@@ -857,11 +918,20 @@ async function iptvProbe(itemUuid, src, msid, token) {
   return v;
 }
 
+/** Pistes d'un film ou episode IPTV : comme celles des autres fichiers (langues, sous-titres), avec le HDR reel. */
+function vodStreams(parsed, src) {
+  const tracks = alko.tracksOf(parsed);
+  if (!tracks) return require('./livetv').streamsOf(parsed);
+  const real = (parsed.streams || []).find((s) => s.codec_type === 'video' && s.color_transfer);
+  const range = real?.color_transfer === 'smpte2084' ? 'HDR10' : real?.color_transfer === 'arib-std-b67' ? 'HLG' : null;
+  return fileStreams(tracks, src.text).map((s) => (s.Type === 'Video' && range && s.VideoRange === 'SDR' ? { ...s, VideoRange: 'HDR', VideoRangeType: range } : s));
+}
+
 /** Source IPTV avec son vrai conteneur et ses vraies pistes (opts de mediaSource). */
 async function withIptvProbe(itemUuid, src, msid, token, opts) {
   if (!src.iptv && !src.iptvKey) return { src, opts };
-  const p = await iptvProbe(itemUuid, src, msid, token).catch(() => null);
-  if (!p) return { src, opts };
+  const p = await iptvProbe(itemUuid, src, msid, token, opts.known).catch(() => undefined);
+  if (!p) return { src, opts, dead: p === null };
   return { src: { ...src, container: p.container }, opts: { ...opts, streams: p.streams, duration: p.duration } };
 }
 
@@ -952,6 +1022,114 @@ function defaultSubtitle(streams, profile, audio) {
   }
 }
 
+// ---- Version plus legere plutot qu'un transcodage ----------------------------------------------
+// Un palier de qualite (ou un codec que l'app ne lit pas) demanderait de convertir l'image : une autre
+// version du titre qui tient dans la limite la remplace. Elle passe par le canal HLS des conversions,
+// image copiee : pour l'app rien ne change (meme version, memes pistes), et « Original » y revient.
+
+const CUTS = /\b(extended|version[ ._-]?longue|director'?s?[ ._-]?cut|uncut|unrated|theatrical|remastered[ ._-]?cut|final[ ._-]?cut)\b/gi;
+const cutOf = (text) => [...new Set((String(text || '').match(CUTS) || []).map((x) => x.toLowerCase().replace(/[^a-z]/g, '')))].sort().join();
+const QUEBEC = /\bvfq\b|qu[eé]b|canad/i;
+const COMMENTARY = /comment|descri|malvoyant|\bad\b/i;
+// Lien pas encore pret chez le debrideur : l'ouvrir lancerait un telechargement.
+const NOT_READY = /⏳|⬇|uncached|download/i;
+const LIGHTER_WAIT = 5000;
+const REFUSED_TTL = 10 * 60e3;
+const offered = new Map();
+
+/** Pistes deja connues d'une source (catalogue Alkodiques ou fichier deja lu), sans rien ouvrir. */
+const knownTracks = (src) => src.tracks || cache.peek('probe|' + hash(src.url))?.v.tracks || null;
+
+const within = (p, ms, fallback) => Promise.race([p.catch(() => fallback), new Promise((r) => setTimeout(() => r(fallback), ms))]);
+
+/** L'app redemande tout de suite la version qu'elle vient de recevoir : elle ne la lit pas. */
+function refusedBy(key) {
+  const now = Date.now();
+  for (const [k, o] of offered) if (now - Math.max(o.at, o.refused || 0) > REFUSED_TTL) offered.delete(k);
+  const o = offered.get(key);
+  if (!o) return false;
+  if (!o.refused && now - o.at > 3000 && now - o.at < 20e3) o.refused = now;
+  return !!o.refused;
+}
+
+/** Piste de meme langue que ref dans une autre version (forced : sous-titre force ou non). */
+function sameTrack(streams, ref, text) {
+  const list = streams.filter((s) => s.Type === ref.Type && !s.IsExternal && ref.Language && sameLang(s, String(ref.Language).toLowerCase()));
+  if (ref.Type === 'Subtitle') return list.find((s) => s.IsTextSubtitleStream && !!s.IsForced === !!ref.IsForced) || null;
+  const quebec = (s, t) => QUEBEC.test(s.Title || '') || (/\bvfq\b/i.test(t || '') && !/\bvff\b/i.test(t || ''));
+  return list.find((s) => !COMMENTARY.test(s.Title || '') && quebec(s, text) === quebec(ref, ref.text)) || null;
+}
+
+/**
+ * Autre version du titre a lire au lieu de convertir l'image de src : la plus grosse qui tient dans
+ * le debit demande, meme langue audio, meme montage, sous-titre du fichier garde s'il est affiche.
+ * null : rien a remplacer, ou rien qui convienne (la conversion a alors lieu).
+ */
+async function lighter({ profile, entry, src, tracks, sources, more, request }) {
+  if (!request?.DeviceProfile || src.iptv || src.iptvKey || !src.size) return null;
+  if (config.get().settings.transcodeMode === 'off' || !hls.available({ copyOnly: true })) return null;
+  const runtime = (runtimeOf(entry) || 0) / 1e7;
+  if (!runtime) return null;
+  const rate = (s) => Math.round((s.size * 8) / runtime);
+  const streams = tracks?.length ? fileStreams(tracks, src.text) : guessStreams(src.text);
+  const audio = (Number.isInteger(request.AudioStreamIndex) && streams.find((s) => s.Type === 'Audio' && s.Index === request.AudioStreamIndex)) || defaultAudio(streams, profile);
+  const d = transcode.decide({ streams, container: src.container, bitrate: rate(src), audioIndex: audio?.Index, request });
+  if (d.directPlay || !d.transcoding || d.copyVideo || !audio?.Language) return null;
+  const limit = Math.min(d.transcoding.maxBitrate || Infinity, rate(src));
+  // L'app a deja refuse ce fichier, debit compris dans sa limite : seul un vrai changement aidera.
+  if (!d.reasons.some((r) => r !== 'DirectPlayError' && r !== 'ContainerNotSupported')) return null;
+
+  const sub = Number.isInteger(request.SubtitleStreamIndex) ? streams.find((s) => s.Type === 'Subtitle' && s.Index === request.SubtitleStreamIndex) : defaultSubtitle(streams, profile, audio);
+  const keepSub = request.KeepSubtitle && sub?.IsTextSubtitleStream && !sub.IsExternal ? sub : null;
+  const device = activity.viewer()?.device || '';
+  const keyOf = (s) => [profile.id, device, s.id, d.transcoding.maxBitrate, audio.Index, sub?.Index ?? -1].join('|');
+  const usable = (s) =>
+    s.id !== src.id && s.url !== src.url && !s.iptv && !s.relay && s.size && rate(s) <= limit && s.score <= src.score && !NOT_READY.test(s.text || '') && cutOf(s.text) === cutOf(src.text) && !isDead(s) && !refusedBy(keyOf(s));
+
+  const fits = (s, t) => {
+    if (!t?.length) return null;
+    const list = fileStreams(t, s.text);
+    const track = sameTrack(list, { ...audio, text: src.text }, s.text);
+    if (!track) return null;
+    const subtitle = keepSub && sameTrack(list, keepSub);
+    // Sous-titre complet affiche : il doit suivre. Force (quelques lignes) : prefere, pas exige.
+    if (keepSub && !keepSub.IsForced && !subtitle) return null;
+    const decision = transcode.decide({
+      streams: list,
+      container: s.container,
+      bitrate: rate(s),
+      audioIndex: track.Index,
+      request: { ...request, EnableDirectPlay: false, EnableDirectStream: false, AllowVideoStreamCopy: true }
+    });
+    if (!decision.copyVideo || !decision.transcoding) return null;
+    const textSubs = (index) => {
+      const ref = streams.find((x) => x.Type === 'Subtitle' && x.Index === index);
+      return (ref && sameTrack(list, ref)?.Index) ?? null;
+    };
+    return { src: s, streams: list, audio: track, bitrate: rate(s), decision: { ...decision, reasons: d.reasons }, subtitleOf: textSubs, full: !keepSub || !!subtitle };
+  };
+  const best = (list) => list.filter(Boolean).sort((a, b) => b.full - a.full || b.bitrate - a.bitrate);
+  const near = (x) => x && x.bitrate >= limit * 0.4;
+
+  let found = best(sources.filter(usable).map((s) => fits(s, knownTracks(s))));
+  if (!near(found[0])) {
+    // Rien d'assez proche parmi les fichiers connus : versions des addons, trois fichiers lus au plus.
+    const until = Date.now() + LIGHTER_WAIT;
+    const all = (await within(more(), LIGHTER_WAIT, sources)).filter(usable).sort((a, b) => b.size - a.size);
+    const probes = all.filter((s) => !knownTracks(s) && !cache.peek('probe|' + hash(s.url)) && ['mkv', 'webm'].includes(s.container)).slice(0, 3);
+    await Promise.all(probes.map((s) => within(tracksOf(s), Math.max(0, until - Date.now()), null)));
+    found = best([...found.filter((x) => !all.includes(x.src)), ...all.map((s) => fits(s, knownTracks(s)))]);
+  }
+  for (const x of found.slice(0, 3)) {
+    if (!(await linkAlive(x.src))) continue;
+    const key = keyOf(x.src);
+    if (!offered.has(key) || Date.now() - offered.get(key).at > 3000) offered.set(key, { at: Date.now() });
+    log(`[play] ${titleOf(entry)} : ${srcLabel(x.src)} à ${(x.bitrate / 1e6).toFixed(1)} Mb/s à la place d'un transcodage`);
+    return x;
+  }
+  return null;
+}
+
 /**
  * Lecture d'une version pour l'app qui la demande (voir transcode/decide.js) : telle quelle, ou
  * diffusee en HLS avec ce qu'elle ne lit pas converti. Rien a changer (objet vide) pour une
@@ -971,12 +1149,24 @@ function conversion(itemUuid, src, token, streams, audio, ticks, msid, opts) {
   if (d.directPlay || !d.transcoding) return {};
   const mode = config.get().settings.transcodeMode;
   const name = ids.get(itemUuid)?.data?.name || 'vidéo';
+  // Version plus legere trouvee (voir lighter) : son fichier, image copiee, sous l'id de la version demandee.
+  const light = opts.light;
+  if (light) {
+    const id = releaseId(itemUuid, light.src.bucket, light.src);
+    cache.put('src|' + id, light.src, SRC_TTL);
+    const url = hls.prepare({ itemUuid, msid: id, token, container: light.src.container, runtime, decision: light.decision, audio: light.audio, video: light.streams.find((s) => s.Type === 'Video'), bitrate: light.bitrate, profileId: opts.profile?.id, name, light: light.src, subtitleOf: light.subtitleOf });
+    return hlsAnswer(url, token, light.decision, chosen);
+  }
   const remux = !!src.iptvKey && d.copyVideo && d.copyAudio;
   if ((mode === 'off' && !remux) || (mode === 'audio' && !d.copyVideo) || !hls.available({ copyOnly: remux })) {
     log(`[play] ${name} : pas lisible telle quelle par l'app (${d.reasons.join(', ')}), conversion ${mode === 'off' ? 'désactivée' : mode === 'audio' ? "limitée au son" : 'indisponible'} : servie telle quelle`);
     return {};
   }
   const url = hls.prepare({ itemUuid, msid, token, container: src.container, runtime, decision: d, audio: chosen, video: streams.find((s) => s.Type === 'Video'), bitrate, profileId: opts.profile?.id, name, replay: !!src.iptvKey });
+  return hlsAnswer(url, token, d, chosen);
+}
+
+function hlsAnswer(url, token, d, audio) {
   return {
     SupportsDirectPlay: false,
     SupportsDirectStream: false,
@@ -984,7 +1174,7 @@ function conversion(itemUuid, src, token, streams, audio, ticks, msid, opts) {
     TranscodingUrl: `${url}?api_key=${token}&TranscodeReasons=${d.reasons.join(',')}`,
     TranscodingSubProtocol: 'hls',
     TranscodingContainer: d.transcoding.container,
-    DefaultAudioStreamIndex: chosen ? chosen.Index : 1
+    DefaultAudioStreamIndex: audio ? audio.Index : 1
   };
 }
 
@@ -1138,6 +1328,37 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
     return tracks;
   };
 
+  // Reponse pour un fichier : ses pistes, et une version plus legere s'il fallait convertir l'image.
+  const answer = async (src, id, name) => {
+    // IPTV : connexion du compte deja prise, ou fichier refuse par le fournisseur : autre origine.
+    const swap = async (why) => {
+      const others = (await more().catch(() => sources)).filter((s) => !(s.iptv && s.vodSource === src.vodSource) && !isDead(s));
+      const next = pickSource(others, src.bucket === 'unknown' ? defaultQuality(profile) : src.bucket);
+      if (!next) return null;
+      const other = await aliveOf(next, others);
+      log(`[play] ${titleOf(entry)} : ${srcLabel(src)} ${why}, ${srcLabel(other)} à la place`);
+      remember(profile, entry.uuid, other);
+      if (!name) return answer(other, other.id);
+      cache.put('src|' + id, other, SRC_TTL);
+      return answer(other, id, versionLabel(QUALITY_NAME[other.bucket], other));
+    };
+    const provider = src.vodSource && !opts.analyse && require('../iptvSources').byId(src.vodSource);
+    if (provider && src.mode !== 'none' && !require('../iptv/relay').canHold(provider, profile.id, vodKey(src, profile.id), '')) {
+      const other = await swap('attend une connexion libre');
+      if (other) return other;
+    }
+    const tracks = await read(src);
+    const light = opts.analyse ? null : await lighter({ profile, entry, src, tracks, sources, more, request }).catch((e) => (log(`[play] version plus légère : ${e.message}`), null));
+    const x = await withIptvProbe(entry.uuid, src, id, token, { ...(name && { id, name }), profile, request, tracks, light, known: opts.analyse });
+    if (provider && x.dead) {
+      const other = await swap('ne répond pas');
+      if (other) return other;
+    }
+    if (src.iptv && x.opts.streams) tracked = true;
+    keep(entry.uuid, src);
+    return mediaSource(entry.uuid, x.src, token, subs, x.opts);
+  };
+
   // Une source precise (deja connue) : on la rejoue telle quelle.
   const wanted = releaseOf(entry.uuid, mediaSourceId);
   // Version d'un addon affichee sur la fiche, alors que seul Alkodiques a repondu pour l'instant.
@@ -1148,17 +1369,13 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
   const chosen = wanted && sources.find((s) => s.id === wanted);
   if (exact) {
     remember(profile, entry.uuid, exact);
-    const x = await withIptvProbe(entry.uuid, exact, exact.id, token, { profile, request, tracks: await read(exact) });
-    keep(entry.uuid, exact);
-    res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
+    res.MediaSources = [await answer(exact, exact.id)];
   } else if (chosen) {
     const release = opts.analyse ? chosen : await aliveOf(chosen, sources, null, more);
     remember(profile, entry.uuid, release);
     const id = ids.norm(mediaSourceId);
     cache.put('src|' + id, release, SRC_TTL);
-    const x = await withIptvProbe(entry.uuid, release, id, token, { id, name: versionLabel(QUALITY_NAME[release.bucket], release), profile, request, tracks: await read(release) });
-    keep(entry.uuid, release);
-    res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
+    res.MediaSources = [await answer(release, id, versionLabel(QUALITY_NAME[release.bucket], release))];
     log(`[play] ${titleOf(entry)} : release choisie, ${srcLabel(release)} (${Date.now() - t0} ms)`);
   } else {
     // Sinon : la version choisie (4K/1080p/720p) ou la qualite par defaut du profil.
@@ -1173,9 +1390,7 @@ async function playbackInfo(profile, token, itemId, mediaSourceId, request = {},
       cache.put('src|' + id, src, SRC_TTL);
       // Qualite inconnue (nom sans resolution, VOD IPTV) : pas de "4K -> ?" trompeur.
       const label = src.bucket === q ? QUALITY_NAME[q] : src.bucket === 'unknown' ? 'Auto' : `${QUALITY_NAME[q]} → ${QUALITY_NAME[src.bucket]}`;
-      const x = await withIptvProbe(entry.uuid, src, id, token, { id, name: versionLabel(label, src), profile, request, tracks: await read(src) });
-      keep(entry.uuid, src);
-      res.MediaSources = [mediaSource(entry.uuid, x.src, token, subs, x.opts)];
+      res.MediaSources = [await answer(src, id, versionLabel(label, src))];
       log(`[play] ${titleOf(entry)} : ${sources.length} source(s) trouvée(s), version ${label} choisie${src.addon ? ` chez ${src.addon}` : ''} (${Date.now() - t0} ms)`);
     }
   }
@@ -1309,6 +1524,9 @@ async function openReplay(req, src, source, opts) {
   }
 }
 
+/** Reservation d'un film ou episode IPTV chez son fournisseur (voir iptv/relay.js). */
+const vodKey = (src, profileId) => `${src.vodSource}|vod|${src.uuid}|${profileId || src.vodProfile}`;
+
 /** Flux lu par FFmpeg ou ffprobe du serveur (adresse locale marquee relay=1), pas par une app. */
 function isInternal(req) {
   return req.query?.relay === '1' && /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket?.remoteAddress || '');
@@ -1355,7 +1573,17 @@ async function pipe(req, res, src) {
 
   const opts = { upstream: mode === 'proxy' || src.serverProxy ? settings.upstream : undefined, headers, method: req.method === 'HEAD' ? 'HEAD' : 'GET', timeout: 30000, keepAlive: true };
   const iptvSource = src.iptvKey && require('../iptvSources').byId(src.iptvSource);
-  let origin = iptvSource ? await openReplay(req, src, iptvSource, opts) : (await request(src.url, opts)).res;
+  // Film ou episode IPTV relaye : tient une connexion du compte, comme une chaine ou un replay.
+  const vodSource = src.vodSource && require('../iptvSources').byId(src.vodSource);
+  const held = vodSource && { ...src, iptvKey: vodKey(src, req.profile?.id), iptvProfile: req.profile?.id || src.vodProfile };
+  if (vodSource?.userAgent) headers['user-agent'] = vodSource.userAgent;
+  let origin = iptvSource ? await openReplay(req, src, iptvSource, opts) : held ? await openReplay(req, held, vodSource, opts) : (await request(src.url, opts)).res;
+  if (held && origin.statusCode >= 400 && origin.statusCode !== 416 && require('../iptv/relay').justClosed(held.iptvKey)) {
+    origin.on('error', () => {});
+    origin.destroy();
+    await new Promise((r) => setTimeout(r, 1500));
+    origin = await openReplay(req, held, vodSource, opts);
+  }
   // Lien AllDebrid expire en cours de lecture : redemande une fois.
   if (src.alko && [401, 403, 404, 410].includes(origin.statusCode)) {
     origin.on('error', () => {});
@@ -1501,7 +1729,7 @@ function report(profile, body, stage, req) {
   }
   // Chaine en direct : rien a suivre (ni progression ni vu), la conversion s'arrete avec la lecture.
   if (entry?.kind === 'channel') {
-    if (stage === 'stopped') hls.stopFor({ itemUuid: entry.uuid, profileId: profile.id });
+    if (stage === 'stopped') hls.stopFor({ itemUuid: entry.uuid, profileId: profile.id, device: require('../activity').viewer()?.device });
     return;
   }
   if (!entry || !['movie', 'episode', 'replayprog', 'recording'].includes(entry.kind)) return;
@@ -1527,13 +1755,14 @@ function report(profile, body, stage, req) {
   saveUd(profile, entry.uuid, row);
   // Programme du replay : reprise et "vu" seulement (ni statistiques ni suivi Trakt / Simkl).
   if (entry.kind === 'replayprog' || entry.kind === 'recording') {
-    if (stage === 'stopped') hls.stopFor({ itemUuid: entry.uuid, profileId: profile.id });
+    if (stage === 'stopped') hls.stopFor({ itemUuid: entry.uuid, profileId: profile.id, device: require('../activity').viewer()?.device });
     return;
   }
   // Statistiques : lecture en cours et temps regarde, avec la release lue et l'appareil.
   // Source lue : celle que l'app renvoie, sinon la derniere servie a ce profil pour ce titre (des
   // apps n'envoient pas MediaSourceId dans leurs rapports).
-  const src = (body.MediaSourceId ? cache.peek('src|' + ids.norm(body.MediaSourceId))?.v : null) || served.get(profile, entry.uuid);
+  const device = req?.tok?.device_id || req?.authInfo?.deviceid;
+  const src = hls.lightOf(profile.id, device, entry.uuid) || (body.MediaSourceId ? cache.peek('src|' + ids.norm(body.MediaSourceId))?.v : null) || served.get(profile, entry.uuid);
   const tok = req?.tok || {};
   if (stage === 'start' && !played.has(`${profile.id}|${entry.uuid}`)) {
     played.add(`${profile.id}|${entry.uuid}`);
@@ -1556,7 +1785,7 @@ function report(profile, body, stage, req) {
   });
   // Trakt (lecture en direct) et Simkl (vu), si le profil les a associes.
   require('../tracking').onReport(profile, entry, stage, { position, ticks, paused: body.IsPaused === true, watched: completed });
-  if (stage === 'stopped') hls.stopFor({ itemUuid: entry.uuid, profileId: profile.id });
+  if (stage === 'stopped') hls.stopFor({ itemUuid: entry.uuid, profileId: profile.id, device: require('../activity').viewer()?.device });
 }
 
 async function setPlayed(profile, id, played) {

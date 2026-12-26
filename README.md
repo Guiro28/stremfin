@@ -131,8 +131,8 @@ clip ne compte jamais comme une lecture (statistiques, suivi Trakt / Simkl, titr
 Désactivée par défaut : les addons restent la base de Stremfin. L'onglet *Alkodiques* de l'admin relie le
 serveur au catalogue Alkodiques d'un StreamFusion Reborn, en lecture seule.
 
-- **Priorité** : Alkodiques est utilisé en premier, pour tous les profils. Les addons prennent le relais
-  quand le titre manque, qu'aucune version n'est dans une langue du profil ou qu'un fichier échoue.
+- **Priorité** : Alkodiques est utilisé en premier par défaut (*Réglages → Lecture et réseau → Ordre de
+  recherche*), pour tous les profils. Les autres sources prennent le relais quand le titre manque, qu'aucune version n'est dans une langue du profil ou qu'un fichier échoue.
 - **Fiches** : versions et pistes viennent de la copie locale du catalogue, sans attendre les addons.
 - **Lecture** : le lien AllDebrid est demandé au lancement. *Chemin de la vidéo* : automatique (proxy
   externe s'il est réglé, sinon le mode de connexion par défaut), ou choisi à la main. Avec le proxy
@@ -534,7 +534,7 @@ Page **TV en direct** de l'interface (admin), et onglet **TV en direct** de chaq
   compte est vérifié, puis on choisit ce qu'on importe (chaînes, films, séries) et les groupes.
 - **Portail Stalker** : Stremfin se présente comme une box MAG et trouve seul l'adresse de l'API à
   partir de celle du fournisseur (souvent terminée par `/c/`). Chaînes, groupes, direct,
-  enregistrements, guide et replay ; pas de films ni de séries pour l'instant.
+  enregistrements, guide, replay, films et séries.
   - Options avancées : numéro de série, Device ID, identifiant et mot de passe, si le portail les
     demande. Une adresse MAC déjà utilisée dans une box ou une autre app garde souvent les siens en
     mémoire : il faut alors recopier les mêmes.
@@ -618,9 +618,13 @@ Page **TV en direct** de l'interface (admin), et onglet **TV en direct** de chaq
 - **Replay** : vue « Replay » avec un dossier par chaîne à archive (Xtream timeshift, M3U
   `catchup` default / append / shift / flussonic, archive d'un portail Stalker), programmes passés lus depuis l'archive.
 - **Films et séries** : bibliothèques de la source (option), fiches TMDB quand le fournisseur
-  donne l'id TMDB. Et, même sans bibliothèque, **recherche de secours** : un film ou un épisode
-  sans source dans les addons est cherché dans la VOD des sources du profil (Réglages ›
-  Lecture et réseau).
+  donne l'id TMDB. Et, même sans bibliothèque, **source de recherche** (option de l'abonnement, activée
+  par défaut) : ses films et épisodes sont proposés comme versions sur les fiches, à côté d'Alkodiques et des addons.
+- **Films et séries d'un portail Stalker** : lus page par page en arrière-plan (environ une page par seconde, donc
+  plus d'une demi-heure pour 25 000 titres), puis les nouveautés seulement, et tout le catalogue une fois par semaine.
+- **Ordre de recherche** (Réglages › Lecture et réseau) : Alkodiques, addons et IPTV, à glisser. La langue du
+  profil et la qualité choisie passent avant. Si le fichier IPTV est refusé ou si l'abonnement n'a plus de
+  connexion libre, une version d'une autre origine est lue à la place.
 - **Enregistrements** : bouton Enregistrer du guide des apps (une émission ou une série),
   marges réglables, fichiers `.ts` dans `data/recordings` (page **Enregistrements**). Ils ne
   sont pas dans les sauvegardes.

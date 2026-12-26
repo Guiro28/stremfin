@@ -241,7 +241,7 @@ function evict(key, h) {
   for (const c of h.conns || []) c.destroy();
   // Replay reconditionne par FFmpeg : arrete, sinon il reprendrait la connexion du compte.
   const [, kind, uuid] = key.split('|');
-  if (kind === 'replay') require('../transcode/hls').stopFor({ itemUuid: uuid, profileId: h.profileId });
+  if (kind === 'replay' || kind === 'vod') require('../transcode/hls').stopFor({ itemUuid: uuid, profileId: h.profileId });
 }
 
 const isFree = (acc) => !limitOf(acc) || connectionsOf(acc.id) < limitOf(acc);
@@ -667,6 +667,17 @@ function hold(source, profileId, key, channelKey) {
   return account;
 }
 
+/** hold reussirait-il ? Sans rien fermer ni reserver (memes regles que pick). */
+function canHold(source, profileId, key, channelKey) {
+  if (activeOf(key)) return true;
+  const { list } = accounts.usable(source, [channelKey]);
+  if (!list.length || list.some(isFree)) return true;
+  const mine = (id) => list.some((a) => a.id === id);
+  for (const f of feeds.values()) if (!f.closed && !f.recorders && mine(f.account.id) && (f.profileId === profileId || (f.served && !f.readers.size))) return true;
+  for (const h of hlsActive.values()) if (!h.rec && h.profileId === profileId && mine(h.account.id)) return true;
+  return false;
+}
+
 /** Replay : compte suivant (libre) apres un echec, ou null. tried : comptes deja essayes. */
 function holdNext(source, profileId, key, channelKey, tried) {
   const account = accounts.hasBackups(source) && pick(source, profileId, key, [channelKey], { exclude: tried, room: false });
@@ -703,9 +714,12 @@ function attach(key, conn) {
   h.conns.add(conn);
   conn.on('close', () => {
     h.conns.delete(conn);
-    h.at = Date.now();
+    h.at = h.closedAt = Date.now();
   });
 }
+
+/** Connexion fermee a l'instant : le fournisseur peut encore la compter, un refus n'est pas definitif. */
+const justClosed = (key) => Date.now() - (hlsActive.get(key)?.closedAt || 0) < 8000;
 
 /** Replay coupe par le fournisseur : a la 2e coupure en 5 min, la suite passe par un autre compte. */
 function replayCut(source, key, why) {
@@ -723,8 +737,8 @@ function usage() {
   for (const [k, h] of hlsActive) {
     if (feeds.has(k) || !activeOf(k)) continue;
     const [source, kind] = k.split('|');
-    const ch = kind === 'replay' ? null : require('./store').channelByKey?.(source, k.slice(source.length + 1));
-    (out[h.account.id] ??= []).push(ch?.name || (kind === 'replay' ? 'Replay' : 'HLS'));
+    const ch = kind === 'replay' || kind === 'vod' ? null : require('./store').channelByKey?.(source, k.slice(source.length + 1));
+    (out[h.account.id] ??= []).push(ch?.name || (kind === 'replay' ? 'Replay' : kind === 'vod' ? 'Film ou série' : 'HLS'));
   }
   return out;
 }
@@ -752,4 +766,4 @@ function list() {
   return [...feeds.values()].map((f) => ({ channel: f.multi && f.current ? `${f.channel.name} (${f.current.label})` : f.channel.name, source: f.source.name, readers: f.readers.size, since: f.openedAt, profileId: f.profileId }));
 }
 
-module.exports = { upstreamFor, headersFor, hold, holdNext, replace, attach, replayCut, usage, totalLimit, closeAccount, newSession, session, serveTs, servePlaylist, serveChannelPlaylist, sourceUrl, currentVariant, servePlaylistById, serveHidden, closeSource, list, connectionsOf, limitOf, LimitError };
+module.exports = { upstreamFor, headersFor, hold, canHold, justClosed, holdNext, replace, attach, replayCut, usage, totalLimit, closeAccount, newSession, session, serveTs, servePlaylist, serveChannelPlaylist, sourceUrl, currentVariant, servePlaylistById, serveHidden, closeSource, list, connectionsOf, limitOf, LimitError };

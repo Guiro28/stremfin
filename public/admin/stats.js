@@ -888,7 +888,33 @@ async function renderStatistics(container) {
   // patched in place every refresh so nothing flickers.
   const nowPlayingItems = new Map();
   const nowPlayingSignature = (item) =>
-    [item.state, item.metadata?.title, item.metadata?.poster, item.release, item.profileName, item.avatarUrl, item.addonLogo, item.app, item.device, item.program].join("|");
+    [item.state, JSON.stringify(item.transcode), item.metadata?.title, item.metadata?.poster, item.release, item.profileName, item.avatarUrl, item.addonLogo, item.app, item.device, item.program].join("|");
+  // Fichier lu tel quel, reemballe pour l'app (rien n'est converti) ou transcode, et pourquoi.
+  const TRANSCODE_REASONS = {
+    ContainerNotSupported: "format du fichier non lu par l’app",
+    VideoCodecNotSupported: "codec vidéo non lu par l’app",
+    VideoProfileNotSupported: "profil vidéo non lu par l’app",
+    VideoRangeTypeNotSupported: "HDR non lu par l’app",
+    AudioCodecNotSupported: "codec audio non lu par l’app",
+    AudioChannelsNotSupported: "trop de canaux audio pour l’app",
+    ContainerBitrateExceedsLimit: "débit supérieur à la limite de l’app",
+    DirectPlayError: "l’app refuse la lecture directe",
+  };
+  const playMethodBadge = (item) => {
+    const c = item.transcode;
+    if (!c) return `<span class="np-method is-direct" title="${esc(t("Le fichier est lu tel quel, sans conversion."))}">${esc(t("Lecture directe"))}</span>`;
+    const codec = (value) => ({ h264: "H.264", hevc: "HEVC", av1: "AV1", eac3: "E-AC3", ac3: "AC3", truehd: "TrueHD" })[value] || String(value || "?").toUpperCase();
+    const label = c.video && c.audio ? t("Transcodage image et son") : c.video ? t("Transcodage image") : c.lighter ? t("Version plus légère") : c.audio ? t("Transcodage son") : t("Remux");
+    const why = (c.reasons || []).filter((r) => TRANSCODE_REASONS[r]).map((r) => t(TRANSCODE_REASONS[r]));
+    const details = [
+      c.video && `${t("Image")} : ${codec(c.video.from)} → ${codec(c.video.to)}`,
+      c.audio && `${t("Son")} : ${codec(c.audio.from)} → ${codec(c.audio.to)}`,
+      c.lighter && t("Un fichier plus léger remplace le transcodage, l’image n’est pas convertie."),
+      !c.video && !c.audio && !c.lighter && t("Le fichier est réemballé pour l’app, image et son d’origine."),
+      why.length && `${t("Raison")} : ${why.join(", ")}`,
+    ].filter(Boolean);
+    return `<span class="np-method ${c.video ? "is-video" : c.audio ? "is-audio" : "is-direct"}" title="${esc(details.join("\n"))}">${esc(label)}</span>`;
+  };
   const nowPlayingCard = (item) => {
     const title = mediaTitle(item);
     const poster = safeImageUrl(item.metadata?.poster);
@@ -915,7 +941,7 @@ async function renderStatistics(container) {
       : "";
     const badges = releaseBadges(item.release);
     if (item.size > 0) badges.push(fileSize(item.size));
-    return `${background ? `<img class="stats-card-bg" src="${esc(background)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<div class="stats-now-playing-overlay"></div><div class="stats-now-playing-content">${poster ? `<img class="stats-now-playing-poster${tv ? " np-logo" : ""}" src="${esc(poster)}" alt="${esc(t("Jaquette de {title}", { title }))}" loading="lazy" referrerpolicy="no-referrer">` : '<span class="stats-now-playing-poster" aria-hidden="true">▶</span>'}<div class="stats-now-playing-info"><div class="stats-now-playing-top"><div class="stats-now-playing-profile">${avatar ? `<img src="${esc(avatar)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(item.profileName?.trim()?.slice(0, 1)?.toUpperCase() || "●")}</span>`}<div class="np-who"><span>${esc(item.profileName)}</span>${appLine}</div></div><span class="np-state np-${esc(item.state)}" data-np-state><span aria-hidden="true">${state.icon}</span> ${esc(t(state.label))}</span></div><h3 title="${esc(title)}">${esc(title)}</h3><p class="np-sub">${subtitle}</p>${item.program ? `<p class="np-program" title="${esc(item.program)}">${esc(item.program)}</p>` : ""}${item.release ? `<div class="np-release" title="${esc(item.release)}">${esc(item.release)}</div>` : ""}${badges.length ? `<div class="np-badges">${badges.map((badge) => `<span>${esc(badge)}</span>`).join("")}</div>` : ""}<div class="np-bar" role="progressbar" aria-label="${esc(t("Progression de {title}", { title }))}" aria-valuemin="0" aria-valuemax="100" data-np-progress><i data-np-bar></i></div><div class="stats-now-playing-times"><span data-np-pos></span><span data-np-dur></span></div><div class="np-bw"><span><span aria-hidden="true">↓</span> <b data-np-rate></b> · <span data-np-total></span></span><svg viewBox="0 0 60 16" preserveAspectRatio="none" aria-hidden="true"><polyline data-np-spark points=""/></svg></div></div></div>`;
+    return `${background ? `<img class="stats-card-bg" src="${esc(background)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<div class="stats-now-playing-overlay"></div><div class="stats-now-playing-content">${poster ? `<img class="stats-now-playing-poster${tv ? " np-logo" : ""}" src="${esc(poster)}" alt="${esc(t("Jaquette de {title}", { title }))}" loading="lazy" referrerpolicy="no-referrer">` : '<span class="stats-now-playing-poster" aria-hidden="true">▶</span>'}<div class="stats-now-playing-info"><div class="stats-now-playing-top"><div class="stats-now-playing-profile">${avatar ? `<img src="${esc(avatar)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(item.profileName?.trim()?.slice(0, 1)?.toUpperCase() || "●")}</span>`}<div class="np-who"><span>${esc(item.profileName)}</span>${appLine}</div></div><span class="np-state np-${esc(item.state)}" data-np-state><span aria-hidden="true">${state.icon}</span> ${esc(t(state.label))}</span></div><h3 title="${esc(title)}">${esc(title)}</h3><p class="np-sub">${subtitle}</p>${item.program ? `<p class="np-program" title="${esc(item.program)}">${esc(item.program)}</p>` : ""}${item.release ? `<div class="np-release" title="${esc(item.release)}">${esc(item.release)}</div>` : ""}<div class="np-badges">${playMethodBadge(item)}${badges.map((badge) => `<span>${esc(badge)}</span>`).join("")}</div><div class="np-bar" role="progressbar" aria-label="${esc(t("Progression de {title}", { title }))}" aria-valuemin="0" aria-valuemax="100" data-np-progress><i data-np-bar></i></div><div class="stats-now-playing-times"><span data-np-pos></span><span data-np-dur></span></div><div class="np-bw"><span><span aria-hidden="true">↓</span> <b data-np-rate></b> · <span data-np-total></span></span><svg viewBox="0 0 60 16" preserveAspectRatio="none" aria-hidden="true"><polyline data-np-spark points=""/></svg></div></div></div>`;
   };
   const patchNowPlayingCard = (element, item) => {
     const percent = item.duration > 0 && item.position != null ? Math.max(0, Math.min(100, (item.position / item.duration) * 100)) : 0;

@@ -115,6 +115,17 @@ function tags(list, mapper = (x) => ({ tag: x })) {
   return (list || []).filter(Boolean).slice(0, 30).map(mapper);
 }
 
+/**
+ * Debit moyen d'un fichier (kbit/s : taille / duree), ou undefined. Les apps Plex en tirent les
+ * paliers de qualite qu'elles proposent : donne seulement si l'image peut etre convertie, sinon
+ * elles demanderaient une qualite que Stremfin ne sait pas fournir.
+ */
+function bitrateOf(s, dur) {
+  if (s.Bitrate) return Math.round(s.Bitrate / 1000);
+  if (!s.Size || !dur || config.get().settings.transcodeMode !== 'full' || noSource.isClip(s.Id)) return undefined;
+  return Math.round((s.Size * 8) / dur);
+}
+
 /** Medias d'un film ou episode (une entree par version : les apps proposent le choix). */
 function mediaOf(d, sources) {
   const itemDur = d.RunTimeTicks ? Math.round(d.RunTimeTicks / TICKS_PER_MS) : undefined;
@@ -151,7 +162,7 @@ function mediaOf(d, sources) {
       audioChannels: a.Channels || undefined,
       width: v.Width || undefined,
       height: v.Height || undefined,
-      bitrate: s.Bitrate ? Math.round(s.Bitrate / 1000) : undefined,
+      bitrate: bitrateOf(s, dur),
       videoProfile: v.Profile ? String(v.Profile).toLowerCase() : undefined,
       title: s.Name && s.Name !== 'Auto' ? s.Name : undefined,
       selected: i === 0 ? true : undefined,

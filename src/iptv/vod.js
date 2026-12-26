@@ -1,10 +1,11 @@
 // Films et series des sources IPTV (VOD), sur le modele de Polyfin (docs/iptv-movies-and-series.md) :
 //   - index en base (table iptv_vod) rempli a chaque telechargement : films et series d'un compte
-//     Xtream (get_vod_streams, get_series), films et episodes d'une liste M3U ;
+//     Xtream (get_vod_streams, get_series), films et episodes d'une liste M3U ; portail Stalker :
+//     page par page, en arriere-plan (syncPortal) ;
 //   - bibliotheques "Films" et "Series" par source (addon virtuel stremfin-iptv://<source>) quand
 //     l'option de la source est cochee ; titre avec id TMDB = fiche TMDB, sinon fiche du fournisseur ;
-//   - recherche de secours : quand les addons Stremio ne trouvent aucune source pour un film ou un
-//     episode, il est cherche dans la VOD des sources du profil (id TMDB / IMDb, sinon nom et annee).
+//   - source de recherche (option « search » de la source) : un film ou un episode est cherche dans la
+//     VOD des sources du profil (id TMDB / IMDb, sinon nom et annee), a cote des addons et d'Alkodiques.
 const crypto = require('crypto');
 const { db, transaction } = require('../db');
 const config = require('../config');
@@ -189,6 +190,194 @@ function rowsOf(src, entries = []) {
   return src.kind === 'xtream' ? xtreamRows(src) : Promise.resolve(m3uRows(entries));
 }
 
+// ---- Portail Stalker : page par page, en arriere-plan ----------------------------------------------
+// Le portail ne donne que des pages d'une dizaine de titres (plus de mille pages pour un gros
+// catalogue). Elles sont lues une par une, jamais pendant une lecture sur ce compte. Premiere fois,
+// puis une fois par semaine : tout le catalogue. Entre les deux : les nouveautes (plus recents
+// d'abord, arret aux titres deja connus). Etat garde dans la source (vodSync) : une lecture
+// interrompue reprend ou elle en etait.
+const PORTAL_GAP = 200;
+const PORTAL_FULL = 7 * 24 * 3600e3;
+const PORTAL_RETRY = 30 * 60e3;
+const PORTAL_TYPES = [['movie', 'vod'], ['series', 'series']];
+const portalJobs = new Map(); // source -> { done, total, waiting }
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const upsert = db.prepare(`INSERT INTO iptv_vod (source, kind, id, name, norm, year, tmdb, category, poster, plot, ext, url, added)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (source, kind, id) DO UPDATE SET name = excluded.name, norm = excluded.norm, year = excluded.year, tmdb = COALESCE(excluded.tmdb, tmdb),
+    category = excluded.category, poster = excluded.poster, plot = excluded.plot, ext = excluded.ext, url = excluded.url, added = excluded.added`);
+const addedOf = db.prepare('SELECT added FROM iptv_vod WHERE source = ? AND kind = ? AND id = ?');
+
+/** Titre du portail -> ligne de l'index, ou null (serie rangee dans les films, titre sans fichier). */
+function portalRow(kind, x, categories) {
+  const stalker = require('./stalker');
+  if (!x.name || (kind === 'movie' && (!x.cmd || Number(x.is_series) === 1))) return null;
+  const tmdb = String(x.tmdb_id || x.tmdb || '').replace(/\D/g, '');
+  const added = Date.parse(String(x.added || '').replace(' ', 'T'));
+  return {
+    kind,
+    id: stalker.vodId(x.id),
+    name: String(x.name).trim(),
+    year: yearOf(x.year, x.name),
+    tmdb: Number(tmdb) > 0 ? tmdb : null,
+    category: categories.get(String(x.category_id)) || null,
+    poster: /^https?:/i.test(x.screenshot_uri || '') ? x.screenshot_uri : null,
+    plot: x.description || null,
+    ext: kind === 'movie' ? stalker.vodExt(x.cmd) || 'mp4' : null,
+    url: kind === 'movie' ? stalker.vodUrl(x.id, x.cmd) : null,
+    added: Number.isFinite(added) ? added : null
+  };
+}
+
+const wantsVod = (src) => !!(src?.options?.movies || src?.options?.series || (src?.options && src.options.search !== false));
+
+/** Films et series d'un portail avant l'ajout : totaux et categories (4 demandes). */
+async function portalPreview(src) {
+  const stalker = require('./stalker');
+  const out = {};
+  for (const [kind, type] of PORTAL_TYPES) {
+    const cats = await stalker.vodCategories(src, type).catch(() => []);
+    const page = cats.length ? await stalker.vodPage(src, type, 1).catch(() => null) : null;
+    out[kind] = { total: page?.total || 0, groups: [...new Set(cats.map((c) => c.name))].map((name) => ({ key: name, name, count: null })) };
+  }
+  return out;
+}
+
+/** Lecture du catalogue d'un portail (une seule a la fois par source). */
+async function syncPortal(src) {
+  const current = () => require('../iptvSources').byId(src.id) === src && wantsVod(src);
+  if (src?.kind !== 'stalker' || portalJobs.has(src.id) || !current()) return;
+  const stalker = require('./stalker');
+  const state = src.vodSync || (src.vodSync = {});
+  const resumed = !!state.next;
+  const full = resumed || !state.fullAt || Date.now() - state.fullAt > PORTAL_FULL;
+  const job = { done: 0, total: 0, waiting: false };
+  portalJobs.set(src.id, job);
+  const t0 = Date.now();
+  let written = 0;
+  const catalogChanged = () => require('../catalog').invalidate(`${PREFIX}${src.id}|`);
+  try {
+    const categories = {};
+    for (const [kind, type] of PORTAL_TYPES) categories[kind] = await stalker.vodCategories(src, type).catch((e) => { if (e.refused) throw e; return []; });
+    if (noteCategories(src, PORTAL_TYPES.flatMap(([kind]) => categories[kind].map((c) => ({ kind, category: c.name }))))) config.save();
+    // Nombre de pages des deux listes : pour l'avancement affiche dans l'admin.
+    const pagesOf = {};
+    for (const [kind, type] of full ? PORTAL_TYPES : []) {
+      const r = categories[kind].length ? await stalker.vodPage(src, type, 1).catch(() => null) : null;
+      pagesOf[kind] = r?.size ? Math.ceil(r.total / r.size) : 0;
+    }
+    for (const [kind, type] of PORTAL_TYPES) {
+      if (!categories[kind].length || state.next?.[kind] === 'fini') continue;
+      const names = new Map(categories[kind].map((c) => [c.id, c.name]));
+      const seen = new Set();
+      let total = 0;
+      let known = 0;
+      let last = null;
+      for (let p = full ? Number(state.next?.[kind]) || 1 : 1; ; p++) {
+        // Une lecture sur ce compte passe avant tout.
+        while (current() && require('./relay').connectionsOf(src.id)) {
+          job.waiting = true;
+          await pause(15000);
+        }
+        job.waiting = false;
+        if (!current()) return;
+        let r;
+        for (let attempt = 0; !r; attempt++) {
+          try {
+            r = await stalker.vodPage(src, type, p);
+          } catch (e) {
+            if (e.refused || attempt >= 2) throw e;
+            await pause(5000 * (attempt + 1));
+          }
+        }
+        // Fin de la liste, ou portail qui renvoie toujours la meme page.
+        if (!r.rows.length || String(r.rows[0].id) === last) break;
+        last = String(r.rows[0].id);
+        total = r.total;
+        pagesOf[kind] = Math.ceil(total / (r.size || 1));
+        job.total = pagesOf[kind] + (kind === 'movie' ? pagesOf.series || 0 : pagesOf.movie || 0);
+        job.done = p + (kind === 'series' ? pagesOf.movie || 0 : 0);
+        const rows = r.rows.map((x) => portalRow(kind, x, names)).filter(Boolean);
+        const same = rows.length && rows.every((x) => addedOf.get(src.id, kind, x.id)?.added === x.added);
+        transaction(() => {
+          for (const x of rows) upsert.run(src.id, x.kind, x.id, x.name, norm(x.name) || x.name.toLowerCase(), x.year, x.tmdb, x.category, x.poster, x.plot, x.ext, x.url, x.added);
+        });
+        for (const x of r.rows) seen.add(stalker.vodId(x.id));
+        written += same ? 0 : rows.length;
+        // Nouveautes seulement : deux pages de suite deja connues, la suite l'est aussi.
+        known = same ? known + 1 : 0;
+        if (!full && known >= 2) break;
+        if (total && p * r.size >= total) break;
+        if (full && p % 100 === 0) {
+          state.next = { ...(state.next || {}), [kind]: p };
+          config.save();
+          catalogChanged();
+        }
+        await pause(PORTAL_GAP);
+      }
+      if (full) {
+        // Titres retires par le fournisseur : seulement apres une lecture complete d'une traite.
+        if (seen.size && seen.size >= total * 0.98) {
+          const gone = db.prepare('SELECT id FROM iptv_vod WHERE source = ? AND kind = ?').all(src.id, kind).filter((x) => !seen.has(x.id));
+          const del = db.prepare('DELETE FROM iptv_vod WHERE source = ? AND kind = ? AND id = ?');
+          transaction(() => gone.forEach((x) => del.run(src.id, kind, x.id)));
+        }
+        state.next = { ...(state.next || {}), [kind]: 'fini' };
+        config.save();
+      }
+    }
+    if (full) {
+      state.fullAt = Date.now();
+      delete state.next;
+    }
+    config.save();
+    catalogChanged();
+    const c = counts(src.id);
+    log(`${src.name} : ${c.movies} film(s), ${c.series} série(s) du portail, ${written} titre(s) ajouté(s) ou modifié(s) (${Math.round((Date.now() - t0) / 1000)} s${resumed ? ', reprise' : ''})`);
+    resolveSource(src).catch((e) => log(`${src.name} : recherche des ids TMDB interrompue (${e.message})`));
+  } catch (e) {
+    log(`${src.name} : films et séries du portail interrompus (${e.message})${e.refused ? '' : ', reprise dans 30 min'}`);
+    if (!e.refused) setTimeout(() => syncPortal(src).catch(() => {}), PORTAL_RETRY).unref();
+  } finally {
+    portalJobs.delete(src.id);
+  }
+}
+
+/**
+ * Catalogue du portail pas encore lu en entier : titre demande directement au portail, par son nom
+ * (une question par titre, reponse gardee 10 min). Les titres recus entrent dans l'index.
+ */
+async function portalLookup(src, kind, name) {
+  if (src.kind !== 'stalker' || (src.vodSync?.fullAt && !src.vodSync.next) || src.vodSync?.next?.[kind] === 'fini') return;
+  const term = cleanTitle(name);
+  if (term.length < 2) return;
+  await cache.cached(`iptv-portail-nom|${src.id}|${kind}|${norm(term)}`, 10 * 60e3, async () => {
+    const stalker = require('./stalker');
+    const type = kind === 'series' ? 'series' : 'vod';
+    const names = new Map(
+      await cache.cached(`iptv-portail-categories|${src.id}|${kind}`, 6 * 3600e3, async () => (await stalker.vodCategories(src, type)).map((c) => [c.id, c.name]))
+    );
+    const r = await stalker.vodPage(src, type, 1, { search: term }, true);
+    const rows = r.rows.map((x) => portalRow(kind, x, names)).filter(Boolean);
+    transaction(() => {
+      for (const x of rows) upsert.run(src.id, x.kind, x.id, x.name, norm(x.name) || x.name.toLowerCase(), x.year, x.tmdb, x.category, x.poster, x.plot, x.ext, x.url, x.added);
+    });
+    return rows.length;
+  });
+}
+
+/** Lecture jamais finie (redemarrage, mise a jour de Stremfin) : reprise. */
+function resumePortal(src) {
+  if (src?.kind === 'stalker' && (src.vodSync?.next || !src.vodSync?.fullAt)) return syncPortal(src);
+}
+
+/** Avancement pour l'admin : { percent, waiting }, ou null. */
+function portalProgress(src) {
+  const j = portalJobs.get(src.id);
+  return j ? { percent: j.total ? Math.min(99, Math.floor((j.done / j.total) * 100)) : 0, waiting: j.waiting } : null;
+}
+
 // ---- Categories (groupes des films et des series) ------------------------------------------
 
 const EXCLUDED = { movie: 'excludedMovies', series: 'excludedSeries' };
@@ -246,6 +435,10 @@ function noteCategories(src, rows) {
 /** Met a jour l'index d'une source (apres le telechargement de sa liste). entries : liste M3U lue ;
  * rows : lignes deja telechargees (apercu de l'ajout). */
 async function refreshSource(src, entries = [], ready = null) {
+  if (src.kind === 'stalker') {
+    syncPortal(src);
+    return counts(src.id);
+  }
   const t0 = Date.now();
   const rows = ready || (await rowsOf(src, entries));
   store(src.id, rows);
@@ -448,7 +641,7 @@ const resolving = new Set();
 async function resolveSource(src) {
   if (!src || resolving.has(src.id) || !require('../tmdb').enabled()) return;
   const o = src.options || {};
-  if (!o.movies && !o.series && config.get().settings.iptvFallback === false) return;
+  if (!o.movies && !o.series && o.search === false) return;
   resolving.add(src.id);
   const t0 = Date.now();
   let done = 0;
@@ -524,6 +717,7 @@ function seriesInfo(src, row) {
 /** Episodes d'une serie : get_series_info (Xtream, garde 6 h) ou lignes "episode" (M3U). */
 async function seriesEpisodes(src, row) {
   if (!src) return [];
+  if (src.kind === 'stalker') return cache.cached(`iptv-series-portail|${src.id}|${row.id}`, 6 * 3600e3, () => require('./stalker').vodEpisodes(src, row.id));
   if (src.kind !== 'xtream') {
     return db
       .prepare('SELECT * FROM iptv_vod WHERE source = ? AND kind = ? AND series = ? ORDER BY season, episode')
@@ -546,8 +740,10 @@ function streamOf(src, mode, row, url, label) {
   return {
     addon: src.name,
     addonLogo: null,
-    mode,
+    // Portail Stalker : lien demande a chaque lecture, l'app passe toujours par Stremfin.
+    mode: src.kind === 'stalker' && mode === 'none' ? 'direct' : mode,
     iptv: true,
+    vodSource: src.id,
     // Requetes du serveur (relais, FFmpeg, ffprobe) par le proxy si la source l'exige.
     serverProxy: src.network === 'proxy',
     stream: { url, name: `IPTV · ${src.name}`, title: label || row.name, behaviorHints: { filename: `${(label || row.name).replace(/[\\/:*?"<>|]+/g, ' ')}.${row.ext || 'mp4'}` } }
@@ -595,42 +791,102 @@ function matches(sourceIds, kind, { tmdb, imdb, name, year }) {
   return close.length ? close : rows.filter((r) => !r.year);
 }
 
-/**
- * Recherche de secours (aucune source des addons) : versions trouvees dans la VOD des sources IPTV
- * du profil pour un film ou un episode (entree ids). Renvoie des sources au format de stremio.streams.
- */
-async function fallback(profile, entry) {
-  if (config.get().settings.iptvFallback === false || !entry) return [];
-  const sources = require('../iptvSources');
-  const active = sources.activeFor(profile);
-  if (!active.length) return [];
-  const ids = active.map((x) => x.source.id);
-  const modeOf = (sid) => active.find((x) => x.source.id === sid)?.mode;
-  const srcOf = (sid) => active.find((x) => x.source.id === sid)?.source;
-  const shown = (r) => !hiddenOf(srcOf(r.source), r.kind).has(r.category || '');
-  const out = [];
-  if (entry.kind === 'movie') {
-    const d = entry.data;
-    const tmdb = d.tmdb || (String(d.sid || '').match(/^tmdb:(\d+)$/) || [])[1];
-    for (const r of matches(ids, 'movie', { tmdb, imdb: d.imdb, name: d.name, year: yearOf(d.releaseInfo, d.released) }).filter(shown)) {
-      out.push(streamOf(srcOf(r.source), modeOf(r.source), r, movieUrl(srcOf(r.source), r)));
-    }
-  } else if (entry.kind === 'episode') {
-    const ids2 = require('../ids');
-    const series = ids2.get(entry.data.seriesUuid);
-    if (!series) return [];
-    const d = series.data;
-    const tmdb = d.tmdb || (String(d.sid || '').match(/^tmdb:(\d+)$/) || [])[1];
-    for (const r of matches(ids, 'series', { tmdb, imdb: d.imdb, name: d.name, year: yearOf(d.releaseInfo, d.released) }).filter(shown).slice(0, 3)) {
-      const src = srcOf(r.source);
-      const ep = (await seriesEpisodes(src, r).catch(() => [])).find((e) => e.season === Number(entry.data.season) && e.episode === Number(entry.data.episode));
-      if (!ep) continue;
-      const url = ep.url || xtream.vodUrl(src, 'series', ep.id, ep.ext);
-      out.push(streamOf(src, modeOf(r.source), { ...r, ext: ep.ext }, url, `${r.name} S${String(ep.season).padStart(2, '0')}E${String(ep.episode).padStart(2, '0')}`));
-    }
+// Langue annoncee par le nom (« |FR-4K| Titre ») ou la categorie (« FR | Drame »), au format des releases.
+const LANG_TAGS = { FR: 'VF', VF: 'VF', FRA: 'VF', QC: 'VFQ', VFQ: 'VFQ', MULTI: 'MULTI', VOSTFR: 'VOSTFR', VO: 'VO', EN: 'ENGLISH', UK: 'ENGLISH', US: 'ENGLISH', ES: 'SPANISH', LAT: 'LATINO', DE: 'GERMAN', IT: 'ITALIAN', PT: 'PORTUGUESE', BR: 'PORTUGUESE', AR: 'ARABIC', TR: 'TURKISH', NL: 'DUTCH', PL: 'POLISH' };
+function tagOf(row) {
+  // Une categorie VOSTFR l'emporte sur le « FR » du nom.
+  if (/\bVOST(FR)?\b/i.test(`${row.name} ${row.category || ''}`)) return 'VOSTFR';
+  for (const text of [row.name, row.category]) {
+    // « |FR|… », « [FR] … » ou « FR | … », « FR - … » : pas un titre comme « IT ».
+    const m = String(text || '').match(/^\s*(?:[|[(]\s*([A-Za-z]{2,6})(?=[\s|\])\-:])|([A-Z]{2,6})\s*[|:\-]\s)/);
+    const tag = m && LANG_TAGS[(m[1] || m[2]).toUpperCase()];
+    if (tag) return tag;
   }
-  if (out.length) log(`${entry.data.name || entry.data.vid} : ${out.length} version(s) trouvée(s) dans l'IPTV (aucune source des addons)`);
+  return '';
+}
+
+// Langue principale d'une source, deduite de ses titres etiquetes : beaucoup de fournisseurs
+// n'etiquettent que les exceptions (« |VOSTFR| », « |MULTi| »), le reste est dans leur langue.
+const mainTags = new Map(); // source -> { tag, at }
+const FRENCH = new Set(['VF', 'VFQ', 'VOSTFR']);
+function mainTag(sourceId) {
+  const hit = mainTags.get(sourceId);
+  if (hit && Date.now() - hit.at < 10 * 60e3) return hit.tag;
+  const n = {};
+  let total = 0;
+  for (const r of db.prepare("SELECT name, category FROM iptv_vod WHERE source = ? AND kind != 'episode' ORDER BY rowid LIMIT 4000").all(sourceId)) {
+    const tag = tagOf(r);
+    if (!tag || tag === 'MULTI' || tag === 'VO') continue;
+    const lang = FRENCH.has(tag) ? 'VF' : tag;
+    n[lang] = (n[lang] || 0) + 1;
+    total++;
+  }
+  const [tag, count] = Object.entries(n).sort((x, y) => y[1] - x[1])[0] || ['', 0];
+  const out = total >= 20 && count >= total * 0.7 ? tag : '';
+  mainTags.set(sourceId, { tag: out, at: Date.now() });
   return out;
 }
 
-module.exports = { resolveSource, searchTmdb, cleanTitle, refreshSource, rowsOf, categoryCounts, categoriesOf, hiddenOf, EXCLUDED, counts, drop, addons, catalog, meta, streamsById, fallback, sourceOfUrl, addonUrl, norm, episodeOf, PREFIX, m3uRows };
+/** Langue et qualite d'un titre pour son libelle : etiquette, sinon langue de la source ; 4K de la categorie. */
+function tagsOf(row) {
+  const own = tagOf(row) || (/\b(VFQ|VFF|VF|VO|VOST\w*|MULTI|TRUEFRENCH|FRENCH)\b/i.test(row.name) ? '' : mainTag(row.source));
+  const category = row.category || '';
+  const uhd = /\b(4K|UHD)\b/i.test(category) && !/\b(4K|UHD|2160p?)\b/i.test(row.name);
+  return [uhd && '4K', uhd && /DOLBY.?VISION/i.test(category) && 'Dolby Vision', own].filter(Boolean).join(' · ');
+}
+
+/** Nom d'une version sans son etiquette : « |FR-4K| Titre (2024) » -> « Titre (2024) · 4K ». */
+function labelOf(name, episode = '') {
+  const m = String(name).match(/^\s*[|[(]([^|\])]{1,20})[|\])]\s*(.+)$/);
+  const quality = m && (m[1].match(/\b(4K|UHD|FHD|HDR|HD|SD)\b/i) || [])[1];
+  return m ? [`${m[2].trim()} ${episode}`.trim(), quality && quality.toUpperCase()].filter(Boolean).join(' · ') : `${String(name).trim()} ${episode}`.trim();
+}
+
+/** Sources IPTV du profil ou chercher les films et les episodes (option de la source). */
+function searchable(profile) {
+  const sources = require('../iptvSources');
+  return sources
+    .activeFor(profile)
+    .filter((x) => x.source.options?.search !== false)
+    .map((x) => ({ ...x, mode: sources.modeFor(profile, x.source.id) }));
+}
+
+/** Change des que la recherche IPTV donnerait autre chose (source, mode de lecture, categories). */
+const searchStamp = (profile) => JSON.stringify(searchable(profile).map((x) => [x.source.id, x.mode, x.source.lastRefresh, x.source.options?.excludedMovies?.length, x.source.options?.excludedSeries?.length]));
+
+/**
+ * Versions d'un film ou d'un episode (entree ids) dans la VOD des sources IPTV du profil, au format
+ * de stremio.streams. tmdb : id deja connu. Index local ; les episodes demandent la fiche de la serie.
+ */
+async function search(profile, entry, tmdb) {
+  const active = entry ? searchable(profile) : [];
+  if (!active.length) return [];
+  const by = new Map(active.map((x) => [x.source.id, x]));
+  const series = entry.kind === 'episode' ? require('../ids').get(entry.data.seriesUuid) : null;
+  const d = entry.kind === 'movie' ? entry.data : series?.data;
+  if (!d) return [];
+  const kind = series ? 'series' : 'movie';
+  const id = tmdb || d.tmdb || (String(d.sid || '').match(/^tmdb:(\d+)$/) || [])[1];
+  const wanted = { tmdb: id, imdb: d.imdb, name: d.name, year: yearOf(d.releaseInfo, d.released) };
+  await Promise.all(active.filter((x) => x.source.kind === 'stalker' && !matches([x.source.id], kind, wanted).length).map((x) => portalLookup(x.source, kind, d.name).catch(() => {})));
+  const rows = matches([...by.keys()], kind, wanted)
+    .filter((r) => !hiddenOf(by.get(r.source).source, r.kind).has(r.category || ''))
+    .map((r) => ({ r, tag: tagsOf(r) }));
+  const add = ({ r, tag }, url, name, ext) => {
+    const x = by.get(r.source);
+    return streamOf(x.source, x.mode, { ...r, ext }, url, [name, tag].filter(Boolean).join(' · '));
+  };
+  if (kind === 'movie') return rows.map((x) => add(x, movieUrl(by.get(x.r.source).source, x.r), labelOf(x.r.name), x.r.ext));
+  const { season, episode } = entry.data;
+  const found = await Promise.all(
+    rows.slice(0, 6).map(async (x) => {
+      const src = by.get(x.r.source).source;
+      const ep = (await seriesEpisodes(src, x.r).catch(() => [])).find((e) => e.season === Number(season) && e.episode === Number(episode));
+      if (!ep) return null;
+      return add(x, ep.url || xtream.vodUrl(src, 'series', ep.id, ep.ext), labelOf(x.r.name, `S${String(ep.season).padStart(2, '0')}E${String(ep.episode).padStart(2, '0')}`), ep.ext);
+    })
+  );
+  return found.filter(Boolean);
+}
+
+module.exports = { resolveSource, searchTmdb, cleanTitle, refreshSource, rowsOf, categoryCounts, categoriesOf, hiddenOf, EXCLUDED, counts, drop, addons, catalog, meta, streamsById, search, searchStamp, syncPortal, resumePortal, portalPreview, portalProgress, sourceOfUrl, addonUrl, norm, episodeOf, PREFIX, m3uRows };

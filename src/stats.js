@@ -102,6 +102,8 @@ function onReport(profile, entry, stage, info) {
       app: info.app || null,
       client: info.client || null,
       device: info.device || null,
+      deviceId: info.deviceId || null,
+      transcode: null,
       transferred: 0,
       tickBytes: 0,
       rate: 0,
@@ -117,6 +119,9 @@ function onReport(profile, entry, stage, info) {
       const advanced = info.position !== undefined && info.position !== null ? Math.max(0, position - s.position) : 0;
       s.watched += Math.min(now - s.updatedAt, Math.max(60e3, advanced));
     }
+    // Autre version du meme titre choisie en cours de lecture.
+    const src = info.source;
+    if (src?.release && src.release !== s.release) Object.assign(s, { release: src.release, size: src.size || 0, addonName: src.addonName || null, addonLogo: src.addonLogo || null });
     s.updatedAt = now;
     if (info.position !== undefined && info.position !== null) s.position = position;
     if (info.ticks) s.duration = Math.round(info.ticks / TICKS);
@@ -157,6 +162,10 @@ function nowPlaying(refs = null) {
       const p = config.getProfile(s.profileId);
       const ev = eventOf({ uuid: s.uuid, kind: s.kind === 'movie' ? 'movie' : 'episode', started: s.startedAt, source: 'local', profile: s.profileId, client: s.client }, p?.name || '?');
       // Entre deux rapports de l'app, la position avance au rythme de la lecture.
+      // Conversion en cours, ou null : fichier lu tel quel. En pause, une conversion inactive est
+      // fermee : on garde la derniere connue.
+      const transcode = require('./transcode/hls').methodOf(s.profileId, s.deviceId, s.uuid);
+      if (transcode || s.state === 'playing') s.transcode = transcode;
       const position = s.state === 'playing' ? Math.min(s.duration || Infinity, s.position + (now - s.updatedAt)) : s.position;
       return {
         id: s.id,
@@ -171,6 +180,7 @@ function nowPlaying(refs = null) {
         metadata: ev.metadata,
         release: s.release,
         size: s.size,
+        transcode: s.transcode,
         addonName: s.addonName,
         addonLogo: s.addonLogo,
         position,

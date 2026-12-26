@@ -152,17 +152,17 @@ async function importDialog(account, pv) {
   const groups = pv.groups;
   const vodGroups = { movie: pv.movieGroups || [], series: pv.seriesGroups || [] };
   const pick = (kind, value, name, count) =>
-    `<label class="check-label iptv-group-pick" data-name="${esc(String(name || '').toLowerCase())}"><input type="checkbox" data-kind="${kind}" value="${esc(value)}" checked><span class="grow">${esc(name || (kind === 'live' ? t('Sans groupe') : t('Sans catégorie')))}</span><span class="badge neutral">${num(count)}</span></label>`;
+    `<label class="check-label iptv-group-pick" data-name="${esc(String(name || '').toLowerCase())}"><input type="checkbox" data-kind="${kind}" value="${esc(value)}" checked><span class="grow">${esc(name || (kind === 'live' ? t('Sans groupe') : t('Sans catégorie')))}</span>${count === null ? '' : `<span class="badge neutral">${num(count)}</span>`}</label>`;
   const list = (items, empty) => `<div class="iptv-group-list">${items.join('') || `<p class="muted">${empty}</p>`}</div>`;
   const acc = pv.account;
-  const vodHelp = `<p class="small muted">${t('Même sans bibliothèque, les films et séries de la source servent de secours quand les addons ne trouvent rien. Une catégorie décochée n’apparaît nulle part.')}</p>`;
+  const vodHelp = `<p class="small muted">${t('Une catégorie décochée n’apparaît nulle part, ni en bibliothèque ni dans les recherches.')}${pv.kind === 'stalker' ? ' ' + t('Un portail donne ses films et séries page par page : ils arrivent peu à peu après l’ajout.') : ''}</p>`;
   const r = await modal({
     title: t('Ce qu’on importe'),
     lead: `${esc(t('{n} chaîne(s) dans {g} groupe(s).', { n: num(pv.channels), g: num(groups.length) }))}${acc?.expires ? ' ' + esc(t('Compte valable jusqu’au {date}.', { date: dateOnly(acc.expires) })) : ''}${acc?.maxConnections ? ' ' + esc(t('{n} connexion(s) simultanée(s).', { n: acc.maxConnections })) : ''}`,
     okLabel: t('Ajouter la source'),
     wide: true,
     body: `<div class="stack">
-      ${pv.kind === 'stalker' ? '' : kindTabs('live', { live: groups.length, movie: vodGroups.movie.length, series: vodGroups.series.length }, 'data-imp-tab')}
+      ${kindTabs('live', { live: groups.length, movie: vodGroups.movie.length, series: vodGroups.series.length }, 'data-imp-tab')}
       <div class="row" style="gap:8px"><input type="search" id="grpSearch" class="grow" placeholder="${esc(t('Rechercher un groupe…'))}" style="width:auto">
         <button type="button" class="btn sm ghost" id="grpAll">${t('Tout inclure')}</button><button type="button" class="btn sm ghost" id="grpNone">${t('Tout exclure')}</button></div>
       <div class="stack" data-pane="live">
@@ -179,13 +179,14 @@ async function importDialog(account, pv) {
         ${list(vodGroups.series.map((g) => pick('series', g.key, g.name, g.count)), t('Aucune série chez ce fournisseur.'))}
         ${vodHelp}
       </div>
+      <label class="check-label"><input type="checkbox" name="search" checked> ${t('Utiliser ses films et séries comme source de recherche, à côté d’Alkodiques et des addons')}</label>
       <label class="check-label"><input type="checkbox" name="newEnabled" checked> ${t('Activer les nouvelles chaînes et les nouveaux groupes trouvés aux prochaines mises à jour')}</label>
       ${state.role === 'admin' ? '' : `<div class="field"><label>${t('Lecture des chaînes')}</label><select name="mode">${modeOptions('direct', pv.kind)}</select></div>`}
     </div>`,
     onOk: (f) => {
       const off = (kind) => $$(`.iptv-group-pick input[data-kind="${kind}"]`, f).filter((b) => !b.checked).map((b) => b.value);
       const excluded = off('live').map((i) => groups[Number(i)].key);
-      return api('POST', '/iptv', { token: pv.token, options: { live: f.live.checked, movies: f.movies.checked, series: f.series.checked, newEnabled: f.newEnabled.checked, excluded, excludedMovies: off('movie'), excludedSeries: off('series') }, mode: f.mode?.value });
+      return api('POST', '/iptv', { token: pv.token, options: { live: f.live.checked, movies: f.movies.checked, series: f.series.checked, search: f.search.checked, newEnabled: f.newEnabled.checked, excluded, excludedMovies: off('movie'), excludedSeries: off('series') }, mode: f.mode?.value });
     }
   });
   return r;
@@ -458,6 +459,29 @@ function bindBackups(el, s) {
   });
 }
 
+/** Portail Stalker : avancement de la lecture des films et series, tant que la page est ouverte. */
+function watchVod(s) {
+  const p = $('#vodProgress');
+  const draw = (x) => {
+    p.hidden = !x.vodProgress;
+    if (!x.vodProgress) return;
+    const found = t('{m} film(s) et {n} série(s) trouvés', { m: num(x.vod?.movies || 0), n: num(x.vod?.series || 0) });
+    p.textContent = x.vodProgress.waiting
+      ? t('Lecture des films et séries du portail en pause pendant une lecture sur ce compte : {found}.', { found })
+      : t('Lecture des films et séries du portail : {p} %, {found}. Tu peux fermer cette page.', { p: x.vodProgress.percent, found });
+  };
+  draw(s);
+  const next = () =>
+    setTimeout(async () => {
+      if (!p.isConnected) return;
+      const r = await api('GET', '/iptv').catch(() => null);
+      const x = r?.sources?.find((y) => y.id === s.id);
+      if (x && p.isConnected) draw(x);
+      next();
+    }, 8000);
+  next();
+}
+
 function summarySection(el, s, view) {
   const a = s.account;
   el.innerHTML = `${s.error ? `<div class="card" style="border-color:var(--bad)"><p>${icon('alert')} ${esc(t('Dernier téléchargement impossible : {e}', { e: t(s.error) }))}</p><p class="small muted">${t('Les chaînes déjà connues restent.')}</p></div>` : ''}
@@ -480,10 +504,13 @@ function summarySection(el, s, view) {
     <div class="card"><h2>${t('Options')}</h2>
       <div class="setting"><div class="text"><b>${t('Chaînes en direct')}</b><span>${t('Les chaînes de la source dans « TV en direct ».')}</span></div>
         <div class="control">${toggle('data-opt="live"', s.options.live !== false)}</div></div>
-      ${s.kind === 'stalker' ? '' : `<div class="setting"><div class="text"><b>${t('Bibliothèque de films')}</b><span>${esc(t('{n} film(s) chez le fournisseur.', { n: num(s.vod?.movies || 0) }))}</span></div>
+      <p class="small muted" id="vodProgress" hidden></p>
+      <div class="setting"><div class="text"><b>${t('Source de recherche')}</b><span>${t('Ses films et séries sont proposés comme versions sur les fiches, à côté d’Alkodiques et des addons. L’ordre se choisit dans Réglages → Lecture et réseau.')}</span></div>
+        <div class="control">${toggle('data-opt="search"', s.options.search !== false)}</div></div>
+      <div class="setting"><div class="text"><b>${t('Bibliothèque de films')}</b><span>${esc(t('{n} film(s) chez le fournisseur.', { n: num(s.vod?.movies || 0) }))}</span></div>
         <div class="control">${toggle('data-opt="movies"', !!s.options.movies)}</div></div>
       <div class="setting"><div class="text"><b>${t('Bibliothèque de séries')}</b><span>${esc(t('{n} série(s) chez le fournisseur.', { n: num(s.vod?.series || 0) }))}</span></div>
-        <div class="control">${toggle('data-opt="series"', !!s.options.series)}</div></div>`}
+        <div class="control">${toggle('data-opt="series"', !!s.options.series)}</div></div>
       <div class="setting"><div class="text"><b>${t('Nouvelles chaînes activées')}</b><span>${t('Les chaînes et groupes trouvés aux prochaines mises à jour arrivent activés. Sinon, ils arrivent masqués.')}</span></div>
         <div class="control">${toggle('id="optNew"', s.options.newEnabled !== false)}</div></div>
     </div>
@@ -495,6 +522,7 @@ function summarySection(el, s, view) {
   );
   bindBackups(el, s);
   bindLineup(el, s);
+  if (s.kind === 'stalker') watchVod(s);
   $('#optNew').onchange = async (e) => (await busy(null, () => api('PATCH', `/iptv/${s.id}`, { options: { newEnabled: e.target.checked } }), t('Enregistré'))) || (e.target.checked = !e.target.checked);
   if ($('#srcAssign')) $('#srcAssign').onclick = async () => (await assignDialog(s, view)) && render();
 }
@@ -578,7 +606,7 @@ function stateFilter(list) {
 async function groupsSection(el, s) {
   const kind = new URLSearchParams(location.hash.split('?')[1] || '').get('kind') || 'live';
   const [{ groups }, vodGroups] = await Promise.all([api('GET', `/iptv/${s.id}/groups`), api('GET', `/iptv/${s.id}/vodgroups`)]);
-  const tabs = s.kind === 'stalker' ? '' : kindTabs(kind, { live: groups.length, movie: vodGroups.movie.length, series: vodGroups.series.length }, 'data-grp-tab');
+  const tabs = kindTabs(kind, { live: groups.length, movie: vodGroups.movie.length, series: vodGroups.series.length }, 'data-grp-tab');
   const go = (k) => (location.hash = `${baseHash()}/${s.id}/groups${k === 'live' ? '' : `?kind=${k}`}`);
   if (kind !== 'live') {
     vodGroupsSection(el, s, kind, vodGroups[kind] || [], tabs);

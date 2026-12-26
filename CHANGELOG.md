@@ -18,6 +18,24 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - **« À suivre »** : l'historique n'est plus relu en entier à chaque fiche de série.
 
 ### Ajouts
+- **L'IPTV comme source de recherche** : les films et séries d'un abonnement sont proposés comme versions sur les
+  fiches, à côté d'Alkodiques et des addons. Un bouton par abonnement (activé par défaut) remplace l'ancien réglage
+  « Chercher dans l'IPTV quand les addons ne trouvent rien ». Si le fournisseur refuse le fichier ou n'a plus de
+  connexion libre, une autre source prend le relais.
+- **Ordre de recherche** (Réglages → Lecture et réseau) : Alkodiques, addons et IPTV, à glisser.
+- **Films et séries des portails Stalker** : bibliothèques et source de recherche, comme un compte Xtream. Le portail
+  les donne page par page : ils sont lus en arrière-plan, avec l'avancement dans le résumé de la source, en pause
+  pendant une lecture sur ce compte. En attendant, un titre ouvert est demandé directement au portail. Ensuite, seules les nouveautés sont lues, et tout le catalogue une fois par semaine.
+- **Choix de la qualité dans les apps** : avec la conversion de l'image activée, les menus de qualité de Plex et de
+  Jellyfin proposent leurs paliers. La version en cours de lecture est gardée, l'image suit le palier (4 Mb/s =
+  720p), et les sous-titres texte du fichier restent affichés dans Plex.
+- **Version plus légère plutôt qu'un transcodage** : quand une app demande un débit réduit, ou ne lit pas le codec,
+  Stremfin prend d'abord une autre version du titre qui convient (même langue, même montage, sous-titre gardé).
+  L'image n'est convertie que s'il n'y en a pas. Les statistiques l'indiquent.
+- **Conversion plus rapide des vidéos 4K HDR** : l'image est réduite avant la correction des couleurs, sur la carte
+  graphique avec NVIDIA. La cadence du film est annoncée aux apps, pour une image sans à-coups.
+- **Lecture en cours** (statistiques) : chaque carte indique si le fichier est en lecture directe, en remux ou en
+  transcodage (image, son ou les deux), avec les codecs et la raison au survol.
 - **Alkodiques** (option, désactivée par défaut) : un onglet *Alkodiques* relie Stremfin au catalogue d'un
   StreamFusion Reborn. Activé, ses fichiers AllDebrid passent devant les addons, qui prennent le relais
   quand un titre manque ou qu'un fichier échoue. Les versions et les pistes s'affichent sans attendre les
@@ -32,6 +50,10 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - **Image au choix** pour chaque groupe et chaque catalogue de Films et Séries.
 
 ### Corrections
+- **Portail Stalker** : un compte annoncé « refusé » sans explication, mais dont les chaînes sont bien données, est
+  accepté. Un vrai refus est toujours signalé, et le journal en dit plus.
+- **Conversion** : arrêter une lecture ne coupe plus celle d'un autre appareil sur le même titre, et les
+  statistiques indiquent la version vraiment lue dans Plex.
 - **Bibliothèques Jellyfin et Emby** : afficher une longue liste ne lance plus une recherche de sources par film,
   ce qui saturait les addons et retardait les fiches ouvertes juste après.
 - **Préchauffage des bibliothèques** (toutes les 2 heures et au démarrage) : il ne fige plus le serveur, et ce

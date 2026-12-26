@@ -22,8 +22,8 @@ function statusHtml(v) {
       ? `<span class="badge ok">${t('Actif')}</span>`
       : `<span class="badge warn">${t('En préparation')}</span>`;
   const lines = [];
-  if (!v.enabled) lines.push(t('Stremfin utilise seulement tes addons.'));
-  else if (v.active) lines.push(t('Alkodiques passe devant ; tes addons prennent le relais pour le reste.'));
+  if (!v.enabled) lines.push(t('Stremfin s’en passe : tes autres sources suffisent.'));
+  else if (v.active) lines.push(t('Utilisé à sa place dans l’ordre de recherche (Réglages → Lecture et réseau).'));
   else lines.push(t('Tes addons servent encore, le temps de lire le catalogue.'));
   if (v.counts) lines.push(t('{films} films, {episodes} épisodes de {series} séries ({files} fichiers).', { films: num(v.counts.movies), episodes: num(v.counts.episodes), series: num(v.counts.series), files: num(v.counts.files) }));
   if (v.enabled && s.running && s.full) lines.push(t('Lecture du catalogue en cours : {n} fichiers.', { n: num(s.done) }));
@@ -37,7 +37,7 @@ function connection(v) {
   return `<form class="card" id="alkoForm">
     <h2>${t('Connexion')}</h2>
     <div class="setting" id="alkoStatus">${statusHtml(v)}</div>
-    <div class="setting"><div class="text"><b>${t('Activer Alkodiques')}</b><span>${t('Pour tous les profils. Désactivé, rien ne change : les addons restent la base de Stremfin. Activé, Alkodiques est utilisé en premier, et les addons quand il n’a pas le titre.')}</span></div>
+    <div class="setting"><div class="text"><b>${t('Activer Alkodiques')}</b><span>${t('Pour tous les profils. Désactivé, rien ne change : les addons restent la base de Stremfin. Activé, Alkodiques est utilisé à sa place dans l’ordre de recherche (en premier par défaut).')}</span></div>
       <div class="control">${toggle('name="enabled"', v.enabled)}</div></div>
     <div class="setting"><div class="text"><b>${t('Adresse de StreamFusion')}</b><span>${t('Même réseau Docker que Stremfin : {internal}. Sinon, son adresse publique en https.', { internal: '<code>http://stream-fusion:8080</code>' })}</span></div>
       <div class="control wide"><input name="url" type="url" autocomplete="off" spellcheck="false" value="${esc(v.url)}" placeholder="http://stream-fusion:8080"></div></div>
