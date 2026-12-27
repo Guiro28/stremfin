@@ -9,6 +9,12 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - **Bibliothèques** : chaque groupe fait de listes TMDB a son menu *Ordre des titres* : listes mélangées (comme avant),
   populaires, nouveautés, mieux notés, plus anciens ou de A à Z. Les listes d'un addon gardent leur ordre.
   Un menu en tête de la bibliothèque donne le même ordre à tous ses groupes (*Personnalisé* s'ils diffèrent).
+- **Droit d'enregistrer la TV en direct**, donné par l'admin à chaque utilisateur (sa fiche › *Connexion*), désactivé
+  par défaut. Sans lui, rien ne se programme et les enregistrements déjà programmés ne partent pas.
+  Dans l'app Emby, l'onglet *Planning* affiche l'image des émissions et ouvre leur fiche.
+- **Enregistrement des séries** : les réglages choisis dans l'app sont gardés et appliqués (marges, nouveaux épisodes
+  seulement, jours, horaire, chaînes, nombre à garder, durée maximale, épisodes déjà enregistrés). Une série ne se
+  programme plus deux fois, et un épisode annulé à la main ne revient plus.
 
 ### Modifications
 - **TV en direct** : les groupes et les chaînes se renomment d'un clic sur leur nom, dans la liste. Tab passe au

@@ -230,8 +230,12 @@ function programDto(profile, r, p, number, { images = true } = {}) {
   const tm = profile && dvr.timersOf(profile).find((x) => x.chan === chanUuid && x.program_start === p.start && ['scheduled', 'recording'].includes(x.status));
   if (tm) {
     d.TimerId = tm.id;
+    d.Status = TIMER_STATUS[tm.status];
     if (tm.series_timer) d.SeriesTimerId = tm.series_timer;
   }
+  // Serie programmee : aussi quand l'emission l'avait deja ete seule.
+  const serie = profile && !d.SeriesTimerId && dvr.seriesFor(profile, chanUuid, p.title);
+  if (serie) d.SeriesTimerId = serie.id;
   return d;
 }
 
@@ -245,18 +249,19 @@ function programByUuid(uuid) {
   return p ? { r, p } : null;
 }
 
-/** Fiche d'un programme (route /Items/:id), si sa chaine est visible pour le profil. */
+/** Fiche d'un programme ou d'une programmation (route /Items/:id), si le profil y a droit. */
 function itemFor(profile, id) {
   const x = programByUuid(id);
-  if (!x || !sources.liveSourcesFor(profile).includes(x.r.source)) return null;
+  if (!x) return timerItem(profile, id);
+  if (!sources.liveSourcesFor(profile).includes(x.r.source)) return null;
   const d = programDto(profile, x.r, x.p);
   d.Channel = undefined;
   return d;
 }
 
-/** Image d'un programme (son affiche du guide), ou null. */
+/** Image d'un programme (son affiche du guide) ou d'une programmation, ou null. */
 function programImage(id) {
-  return programByUuid(id)?.p.icon || null;
+  return programByUuid(id)?.p.icon || dvr.timer(id)?.image || dvr.oneSeries(id)?.image || null;
 }
 
 /** Corps de requete et query reunis, cles en minuscules (le client web poste GetProgramsDto). */
@@ -580,6 +585,7 @@ function timerDto(profile, t) {
   const ch = store.channel(t.chan);
   const progId = t.program_start ? programUuid(t.chan, t.program_start) : undefined;
   if (progId) remember(progId, { chan: t.chan, start: t.program_start });
+  const x = progId && programByUuid(progId);
   return {
     Id: t.id,
     Type: 'Timer',
@@ -603,12 +609,32 @@ function timerDto(profile, t) {
     IsPostPaddingRequired: false,
     KeepUntil: 'UntilDeleted',
     Status: TIMER_STATUS[t.status] || 'New',
-    SeriesTimerId: t.series_timer || undefined
+    SeriesTimerId: t.series_timer || undefined,
+    TimerType: 'Program',
+    RunTimeTicks: (t.stop - t.start) * 1e4,
+    // Emission du guide : sans elle, l'app Emby n'a ni image ni fiche a ouvrir dans Planning.
+    ProgramInfo: x ? programDto(profile, x.r, x.p) : undefined,
+    ...timerImage(t)
   };
+}
+
+/** Image d'une programmation, servie sous son propre id. */
+function timerImage(t) {
+  return t.image ? { ImageTags: { Primary: dto.tag(t.image) }, PrimaryImageAspectRatio: 16 / 9 } : { ImageTags: {} };
+}
+
+/** Fiche d'une programmation (emission ou serie) : l'app Emby l'ouvre comme un element. */
+function timerItem(profile, id) {
+  const t = dvr.timer(id);
+  if (t?.profile === profile.id) return { ...dto.base(t.id, 'Timer', t.name), ...timerDto(profile, t) };
+  const s = dvr.oneSeries(id);
+  return s?.profile === profile.id ? { ...dto.base(s.id, 'SeriesTimer', s.title), ...seriesTimerDto(profile, s) } : null;
 }
 
 function seriesTimerDto(profile, st) {
   const ch = store.channel(st.chan);
+  const o = dvr.optionsOf(st);
+  const at = new Date(o.at || st.created).toISOString();
   const pad = dvr.padding();
   return {
     Id: st.id,
@@ -625,16 +651,19 @@ function seriesTimerDto(profile, st) {
     IsPrePaddingRequired: false,
     IsPostPaddingRequired: false,
     KeepUntil: 'UntilDeleted',
-    KeepUpTo: 0,
+    KeepUpTo: o.keep,
+    MaxRecordingSeconds: o.max,
+    TimerType: 'Program',
     RecordAnyChannel: !!st.any_channel,
-    RecordAnyTime: true,
-    RecordNewOnly: false,
-    SkipEpisodesInLibrary: false,
-    Days: [],
-    DayPattern: 'Daily',
-    ImageTags: {},
-    StartDate: new Date(st.created).toISOString(),
-    EndDate: new Date(st.created).toISOString()
+    ChannelIds: st.any_channel ? [] : o.channels,
+    RecordAnyTime: o.anyTime,
+    RecordNewOnly: o.newOnly,
+    SkipEpisodesInLibrary: o.skipOwned,
+    Days: o.days,
+    DayPattern: o.days.length ? undefined : 'Daily',
+    ...timerImage(st),
+    StartDate: at,
+    EndDate: at
   };
 }
 
@@ -687,6 +716,30 @@ function recordingPlaybackInfo(req, entry, request = {}) {
   return res;
 }
 
+const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** Reglages d'une serie envoyes par une app : seulement ceux qui sont dans la demande. */
+function seriesPatch(profile, b) {
+  const secs = (v) => (v === undefined || v === null || !Number.isFinite(Number(v)) ? undefined : Number(v) * 1000);
+  const count = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
+  const options = {};
+  if (typeof b.RecordNewOnly === 'boolean') options.newOnly = b.RecordNewOnly;
+  if (typeof b.RecordAnyTime === 'boolean') options.anyTime = b.RecordAnyTime;
+  if (typeof b.SkipEpisodesInLibrary === 'boolean') options.skipOwned = b.SkipEpisodesInLibrary;
+  if (b.KeepUpTo !== undefined) options.keep = count(b.KeepUpTo, 1000);
+  if (b.MaxRecordingSeconds !== undefined) options.max = count(b.MaxRecordingSeconds, 86400);
+  if (Array.isArray(b.Days)) {
+    const days = b.Days.map((d) => (typeof d === 'number' ? WEEK[d] : String(d))).filter((d) => WEEK.includes(d));
+    options.days = days.length === 7 ? [] : [...new Set(days)];
+  }
+  if (Array.isArray(b.ChannelIds)) {
+    const live = sources.liveSourcesFor(profile);
+    const list = [...new Set(b.ChannelIds.map((c) => store.channel(ids.norm(c))).filter((r) => r && live.includes(r.source)).map((r) => r.uuid))];
+    if (list.length) options.channels = list.slice(0, 200);
+  }
+  return { anyChannel: typeof b.RecordAnyChannel === 'boolean' ? b.RecordAnyChannel : undefined, pre: secs(b.PrePaddingSeconds), post: secs(b.PostPaddingSeconds), options };
+}
+
 /** Programme d'apres un id de programme (ou chaine + debut) pour une programmation. */
 function programFor(profile, body) {
   const x = programByUuid(body.ProgramId || body.programId || '');
@@ -727,7 +780,7 @@ function timerRoutes(router) {
       dvr.schedule(req.profile, x.r, x.p, { pre: b.PrePaddingSeconds !== undefined ? Number(b.PrePaddingSeconds) * 1000 : undefined, post: b.PostPaddingSeconds !== undefined ? Number(b.PostPaddingSeconds) * 1000 : undefined });
       res.status(204).end();
     } catch (e) {
-      res.status(400).send(e.message);
+      res.status(e.status || 400).send(e.message);
     }
   });
   router.post('/LiveTv/Timers/:id', (req, res) => {
@@ -752,13 +805,18 @@ function timerRoutes(router) {
     try {
       const b = req.body || {};
       const x = programFor(req.profile, b);
-      dvr.addSeries(req.profile, x.r, x.p, { anyChannel: !!b.RecordAnyChannel, pre: b.PrePaddingSeconds !== undefined ? Number(b.PrePaddingSeconds) * 1000 : undefined, post: b.PostPaddingSeconds !== undefined ? Number(b.PostPaddingSeconds) * 1000 : undefined });
+      dvr.addSeries(req.profile, x.r, x.p, seriesPatch(req.profile, b));
       res.status(204).end();
     } catch (e) {
-      res.status(400).send(e.message);
+      res.status(e.status || 400).send(e.message);
     }
   });
-  router.post('/LiveTv/SeriesTimers/:id', (req, res) => res.status(204).end());
+  router.post('/LiveTv/SeriesTimers/:id', (req, res) => {
+    const x = dvr.oneSeries(req.params.id);
+    if (!x || x.profile !== req.profile.id) return res.status(404).end();
+    dvr.updateSeries(x.id, seriesPatch(req.profile, req.body || {}));
+    res.status(204).end();
+  });
   router.delete('/LiveTv/SeriesTimers/:id', (req, res) => {
     const x = dvr.oneSeries(req.params.id);
     if (!x || x.profile !== req.profile.id) return res.status(404).end();

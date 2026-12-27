@@ -188,6 +188,8 @@ function newProfile(name) {
     showOnLogin: false,
     // Lectures en meme temps, choisies par l'admin : null = reglage par defaut, 0 = illimite.
     maxStreams: null,
+    // Droit d'enregistrer la TV en direct, donne par l'admin.
+    allowRecording: false,
     // Taille maximale d'un fichier propose, par qualite, en Go (voir settings.maxSizes).
     maxSizes: {},
     // Profil desactive : plus aucune connexion possible.
@@ -557,7 +559,7 @@ function duplicateProfile(id, name, password) {
   p.passwordHash = requirePassword(password);
   // Sources IPTV : seulement celles du serveur (une source privee reste a son proprietaire).
   p.iptv = (src.iptv || []).filter((a) => !state.iptv.find((s) => s.id === a.lib)?.owner).map((a) => ({ ...a }));
-  for (const k of ['addons', 'catalogs', 'catalogOrder', 'collections', 'preferredLanguages', 'playback', 'hideWatched', 'defaultQuality', 'versionMode', 'customCss', 'onlyReleased', 'homeSections', 'latestExcludes', 'myMediaExcludes', 'hidePlayedInLatest', 'displayMissingEpisodes', 'maxStreams', 'maxSizes']) {
+  for (const k of ['addons', 'catalogs', 'catalogOrder', 'collections', 'preferredLanguages', 'playback', 'hideWatched', 'defaultQuality', 'versionMode', 'customCss', 'onlyReleased', 'homeSections', 'latestExcludes', 'myMediaExcludes', 'hidePlayedInLatest', 'displayMissingEpisodes', 'maxStreams', 'allowRecording', 'maxSizes']) {
     if (src[k] !== undefined) p[k] = JSON.parse(JSON.stringify(src[k]));
   }
   // Modele sans taille maximale : celles par defaut, comme pour un profil vierge.
@@ -581,6 +583,7 @@ function updateProfile(id, patch) {
   if (typeof patch.password === 'string' && patch.password) p.passwordHash = requirePassword(patch.password);
   if (typeof patch.showOnLogin === 'boolean') p.showOnLogin = patch.showOnLogin;
   if (typeof patch.disabled === 'boolean') p.disabled = patch.disabled;
+  if (typeof patch.allowRecording === 'boolean') p.allowRecording = patch.allowRecording;
   if ('maxStreams' in patch) p.maxStreams = cleanStreams(patch.maxStreams);
   if (patch.maxSizes && typeof patch.maxSizes === 'object') p.maxSizes = cleanSizes(patch.maxSizes);
   if (patch.homeSections === null) p.homeSections = null;

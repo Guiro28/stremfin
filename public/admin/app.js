@@ -974,6 +974,8 @@ function tabLogin(el, p) {
           <div class="control">${toggle('id="showOnLogin"', p.showOnLogin)}</div></div>
         <div class="setting"><div class="text"><b>${t('Lectures simultanées')}</b><span>${t('Films, séries, TV en direct, replays et enregistrements, dans toutes les apps. Un appareil compte pour une lecture.')}</span></div>
           <div class="control">${streamsSelect('id="maxStreams"', p.maxStreams, t('Par défaut ({n})', { n: streamsLabel(p.streamDefault) }))}</div></div>
+        <div class="setting"><div class="text"><b>${t('Enregistrer la TV en direct')}</b><span>${t('Permet de programmer une émission ou une série depuis le guide des apps Jellyfin. Les apps Emby peuvent demander Emby Premiere. L’app doit être relancée après un changement.')}</span></div>
+          <div class="control">${toggle('id="allowRecording"', p.allowRecording)}</div></div>
         <div class="setting"><div class="text"><b>${t('Profil désactivé')}</b><span>${t("Plus aucune connexion possible ; les appareils et l'espace utilisateur sont déconnectés.")}</span></div>
           <div class="control">${toggle('id="disabled"', p.disabled)}</div></div>
       </div>`}
@@ -998,6 +1000,9 @@ function tabLogin(el, p) {
   };
   if ($('#maxStreams')) $('#maxStreams').onchange = async (e) => {
     if (!(await patchProfile(p, { maxStreams: streamsValue(e.target) }, t('Enregistré')))) render();
+  };
+  if ($('#allowRecording')) $('#allowRecording').onchange = async (e) => {
+    if (!(await patchProfile(p, { allowRecording: e.target.checked }))) e.target.checked = !e.target.checked;
   };
   if ($('#disabled')) $('#disabled').onchange = async (e) => {
     if (e.target.checked && !(await confirmDialog(t('Désactiver « {name} » ?', { name: p.name }), t('Ses appareils seront déconnectés et il ne pourra plus se connecter.'), t('Désactiver'), true))) {

@@ -1581,7 +1581,7 @@ async function renderRecordings(main) {
     <div class="actions"><button class="btn ghost icon-only" data-del="${esc(x.id)}" data-active="${active(x) ? '1' : ''}" data-status="${x.status}" title="${esc(active(x) ? t('Annuler') : t('Supprimer'))}">${icon(active(x) ? 'x' : 'trash')}</button></div></div>`;
   const upcoming = r.timers.filter(active).sort((a, b) => a.start - b.start);
   const done = r.timers.filter((x) => !active(x));
-  main.innerHTML = `<div id="recPage">${head(t('Enregistrements'), t('Programmés depuis le guide des apps Jellyfin (bouton Enregistrer). FFmpeg copie la chaîne sans la convertir.'))}
+  main.innerHTML = `<div id="recPage">${head(t('Enregistrements'), `${t('Programmés depuis le guide des apps Jellyfin (bouton Enregistrer). FFmpeg copie la chaîne sans la convertir.')} ${t('Le droit d’enregistrer se donne à chaque utilisateur, dans l’onglet Connexion de sa fiche.')}`)}
     <div class="card"><h2>${t('Réglages')}</h2><form id="recForm">
       <div class="setting"><div class="text"><b>${t('Dossier')}</b><span>${esc(t('Vide : {f}', { f: r.folder }))} · ${esc(t('{s} utilisés', { s: r.used ? fmtSize(r.used) : '0' }))}</span></div><div class="control wide"><input name="path" value="${esc(s.recordingsPath)}" placeholder="${esc(r.folder)}"></div></div>
       <div class="setting"><div class="text"><b>${t('Marges')}</b><span>${t('Minutes enregistrées avant le début et après la fin prévus.')}</span></div><div class="control"><div class="row"><input name="pre" type="number" min="0" max="60" value="${s.recordingPrePadding}" style="width:80px"><input name="post" type="number" min="0" max="120" value="${s.recordingPostPadding}" style="width:80px"><span class="muted">min</span></div></div></div>

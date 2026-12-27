@@ -1874,5 +1874,9 @@ UI.add({
   "Mieux notés": "Top rated",
   "Plus anciens": "Oldest first",
   "De A à Z": "A to Z",
-  "Le même pour tous les groupes. Chaque groupe peut aussi avoir le sien.": "The same for every group. Each group can also have its own."
+  "Le même pour tous les groupes. Chaque groupe peut aussi avoir le sien.": "The same for every group. Each group can also have its own.",
+  "Enregistrer la TV en direct": "Record live TV",
+  "Permet de programmer une émission ou une série depuis le guide des apps Jellyfin. Les apps Emby peuvent demander Emby Premiere. L’app doit être relancée après un changement.": "Lets them schedule a programme or a series from the guide of Jellyfin apps. Emby apps may require Emby Premiere. Restart the app after a change.",
+  "Le droit d’enregistrer se donne à chaque utilisateur, dans l’onglet Connexion de sa fiche.": "The right to record is given to each user, in the “Sign in” tab of their page.",
+  "Ce profil n'a plus le droit d'enregistrer": "This profile is no longer allowed to record"
 });

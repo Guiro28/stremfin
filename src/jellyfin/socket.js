@@ -21,7 +21,10 @@ function attach(server) {
     const token = u.searchParams.get('api_key') || u.searchParams.get('ApiKey') || u.searchParams.get('apiKey') || require('./auth').parseAuth({ headers: req.headers, query: {} }).token;
     const row = token && st.tokenGet.get(token);
     if (!row) return socket.destroy();
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, row.profile, row.device_id || row.token));
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      ws.emby = /embywebsocket/i.test(u.pathname);
+      wss.emit('connection', ws, row.profile, row.device_id || row.token);
+    });
   });
 
   wss.on('connection', (ws, profileId, device) => {
@@ -76,6 +79,25 @@ function flush(profileId) {
   }
 }
 
+/**
+ * Programmation creee ou annulee : TimerCreated, TimerCancelled, SeriesTimerCreated ou
+ * SeriesTimerCancelled. Envoyee un peu apres, pour arriver apres la reponse a l'app qui l'a demandee.
+ * Apps Emby : l'emission est aussi annoncee comme modifiee (son bouton Enregistrer a change).
+ */
+function timerChanged(profileId, type, id, programId) {
+  setTimeout(() => {
+    const say = (ws, MessageType, Data) => ws.send(JSON.stringify({ MessageType, MessageId: messageId(), Data }));
+    const open = [...(clients.get(profileId) || [])];
+    for (const ws of open) {
+      try {
+        say(ws, type, { Id: id, ProgramId: programId });
+        if (ws.emby && programId) say(ws, 'LibraryChanged', { FoldersAddedTo: [], FoldersRemovedFrom: [], ItemsAdded: [], ItemsRemoved: [], ItemsUpdated: [programId], CollectionFolders: [], IsEmpty: false });
+      } catch {}
+    }
+    console.debug(new Date().toISOString(), `[socket] ${type} annoncé à ${open.length} app(s), dont ${open.filter((w) => w.emby).length} Emby`);
+  }, 700).unref();
+}
+
 /** Message affiche dans l'app d'un appareil (si elle est connectee et sait l'afficher). */
 function message(profileId, device, title, text) {
   const msg = JSON.stringify({ MessageType: 'GeneralCommand', MessageId: messageId(), Data: { Name: 'DisplayMessage', Arguments: { Header: title, Text: text, TimeoutMs: '8000' } } });
@@ -87,4 +109,4 @@ function message(profileId, device, title, text) {
   }
 }
 
-module.exports = { attach, userDataChanged, message };
+module.exports = { attach, userDataChanged, timerChanged, message };

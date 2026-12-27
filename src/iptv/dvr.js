@@ -54,6 +54,8 @@ db.exec(`
     created     INTEGER NOT NULL
   );
 `);
+// Reglages d'une serie (JSON), ajoutes apres coup.
+if (!db.prepare('PRAGMA table_info(dvr_series)').all().some((c) => c.name === 'options')) db.exec('ALTER TABLE dvr_series ADD COLUMN options TEXT');
 
 const q = {
   timer: db.prepare('SELECT * FROM dvr_timers WHERE id = ?'),
@@ -70,9 +72,11 @@ const q = {
   series: db.prepare('SELECT * FROM dvr_series WHERE profile = ? ORDER BY created'),
   allSeries: db.prepare('SELECT * FROM dvr_series'),
   oneSeries: db.prepare('SELECT * FROM dvr_series WHERE id = ?'),
-  putSeries: db.prepare('INSERT INTO dvr_series (id, profile, chan, title, any_channel, pre, post, image, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+  putSeries: db.prepare('INSERT INTO dvr_series (id, profile, chan, title, any_channel, pre, post, image, created, options) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+  setSeries: db.prepare('UPDATE dvr_series SET any_channel = ?, pre = ?, post = ?, options = ? WHERE id = ?'),
+  seriesTimers: db.prepare('SELECT * FROM dvr_timers WHERE series_timer = ? ORDER BY start'),
   delSeries: db.prepare('DELETE FROM dvr_series WHERE id = ?'),
-  dropSeriesTimers: db.prepare("DELETE FROM dvr_timers WHERE series_timer = ? AND status = 'scheduled'")
+  dropSeriesTimers: db.prepare("DELETE FROM dvr_timers WHERE series_timer = ? AND status IN ('scheduled', 'cancelled') AND file IS NULL")
 };
 
 const settings = () => config.get().settings;
@@ -90,8 +94,22 @@ function padding() {
 
 // ---- Programmations ---------------------------------------------------------------------
 
+/** Previent les apps ouvertes du profil. */
+function announce(type, t, start) {
+  const programId = start ? require('../jellyfin/livetv').programUuid(t.chan, start) : undefined;
+  require('../jellyfin/socket').timerChanged(t.profile, type, t.id, programId);
+}
+
+/** Droit d'enregistrer, donne par l'admin dans la fiche du profil. */
+const allowed = (profile) => !!profile?.allowRecording;
+
+function assertAllowed(profile) {
+  if (!allowed(profile)) throw Object.assign(new Error("Ce profil n'a pas le droit d'enregistrer la TV en direct"), { status: 403 });
+}
+
 /** Programme une emission (chaine, programme du guide). Renvoie la programmation. */
 function schedule(profile, ch, p, { pre, post, series } = {}) {
+  assertAllowed(profile);
   const pad = padding();
   const known = q.byProg.get(profile.id, ch.uuid, p.start);
   if (known) {
@@ -102,7 +120,10 @@ function schedule(profile, ch, p, { pre, post, series } = {}) {
   const episode = p.subtitle || null;
   q.put.run(id, profile.id, ch.uuid, p.start, p.start, p.stop, pre ?? pad.pre, post ?? pad.post, p.title, episode, p.descr || null, p.icon || ch.logo || null, series || null, Date.now());
   log(`${profile.name} : « ${p.title} » programmé sur ${ch.name} (${new Date(p.start).toISOString().slice(0, 16)})`);
-  return q.timer.get(id);
+  const t = q.timer.get(id);
+  // Series : une seule annonce pour toutes ses emissions (addSeries).
+  if (!series) announce('TimerCreated', t, t.program_start);
+  return t;
 }
 
 function timersOf(profile) {
@@ -119,6 +140,7 @@ function cancel(id) {
   const job = jobs.get(t.id);
   if (job) job.stop('annulé');
   if (t.status === 'scheduled') q.setStatus.run('cancelled', null, null, null, t.id);
+  if (['scheduled', 'recording'].includes(t.status)) announce('TimerCancelled', t, t.program_start);
   return true;
 }
 
@@ -151,13 +173,54 @@ function oneSeries(id) {
   return q.oneSeries.get(String(id || '').replace(/-/g, '').toLowerCase());
 }
 
-function addSeries(profile, ch, p, { anyChannel = false, pre, post } = {}) {
+/** Reglages d'une serie (choisis dans l'app), avec leurs valeurs par defaut. */
+function optionsOf(s) {
+  let o = {};
+  try {
+    o = JSON.parse(s.options || '{}') || {};
+  } catch {}
+  return { newOnly: false, anyTime: true, at: null, days: [], channels: [s.chan], keep: 0, max: 0, skipOwned: false, ...o };
+}
+
+const wanted = (s) => (s.any_channel ? null : optionsOf(s).channels);
+
+/** Serie deja programmee par le profil pour ce titre sur cette chaine, ou null. */
+function seriesFor(profile, chan, title) {
+  const t = String(title || '').toLowerCase();
+  return q.series.all(profile.id).find((s) => s.title.toLowerCase() === t && (!wanted(s) || wanted(s).includes(chan))) || null;
+}
+
+function addSeries(profile, ch, p, { anyChannel = false, pre, post, options = {} } = {}) {
+  assertAllowed(profile);
+  const known = seriesFor(profile, ch.uuid, p.title);
+  if (known) return known;
   const pad = padding();
   const id = newId();
-  q.putSeries.run(id, profile.id, ch.uuid, p.title, anyChannel ? 1 : 0, pre ?? pad.pre, post ?? pad.post, p.icon || ch.logo || null, Date.now());
+  q.putSeries.run(id, profile.id, ch.uuid, p.title, anyChannel ? 1 : 0, pre ?? pad.pre, post ?? pad.post, p.icon || ch.logo || null, Date.now(), JSON.stringify({ at: p.start, ...options }));
   log(`${profile.name} : série « ${p.title} » programmée${anyChannel ? ' (toutes les chaînes)' : ` sur ${ch.name}`}`);
-  planSeries();
+  planSeries(id, true);
+  announce('SeriesTimerCreated', q.oneSeries.get(id), p.start);
   return q.oneSeries.get(id);
+}
+
+/** Change les reglages d'une serie : ses emissions a venir suivent (retirees, ajoutees, marges). */
+function updateSeries(id, { anyChannel, pre, post, options = {} } = {}) {
+  const s = oneSeries(id);
+  if (!s) return false;
+  const merged = { ...optionsOf(s), ...options };
+  const any = anyChannel === undefined ? s.any_channel : anyChannel ? 1 : 0;
+  q.setSeries.run(any, Math.max(0, pre ?? s.pre), Math.max(0, post ?? s.post), JSON.stringify(merged), s.id);
+  const now = q.oneSeries.get(s.id);
+  for (const t of q.seriesTimers.all(s.id)) {
+    if (t.status !== 'scheduled') continue;
+    const ch = store.channel(t.chan);
+    const p = ch?.epg_guide ? epg.programAt(ch.epg_guide, ch.epg_channel, t.program_start) : null;
+    if ((wanted(now) && !wanted(now).includes(t.chan)) || (p && !fits(now, p))) q.del.run(t.id);
+    else q.setPadding.run(now.pre, now.post, t.id);
+  }
+  planSeries(s.id);
+  log(`série « ${s.title} » : réglages changés`);
+  return true;
 }
 
 function removeSeries(id) {
@@ -165,26 +228,59 @@ function removeSeries(id) {
   if (!s) return false;
   q.dropSeriesTimers.run(s.id);
   q.delSeries.run(s.id);
+  announce('SeriesTimerCancelled', s);
   return true;
 }
 
-/** Programme les prochaines diffusions des series (3 jours a venir). */
-function planSeries() {
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const minutesOf = (ms) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes();
+
+/** Cette diffusion correspond-elle aux reglages de la serie ? */
+function fits(s, p) {
+  const o = optionsOf(s);
+  if (o.newOnly && p.rerun) return false;
+  if (o.days.length && !o.days.includes(DAYS[new Date(p.start).getDay()])) return false;
+  if (!o.anyTime && o.at) {
+    // Meme heure a 10 minutes pres (comme Jellyfin), minuit compris.
+    const gap = Math.abs(minutesOf(p.start) - minutesOf(o.at));
+    if (Math.min(gap, 1440 - gap) > 10) return false;
+  }
+  if (o.skipOwned && p.subtitle) {
+    // Meme episode deja enregistre, ou programme sur une diffusion precedente.
+    const same = (t) => t.episode === p.subtitle && t.program_start !== p.start && (['done', 'recording'].includes(t.status) || (t.status === 'scheduled' && t.program_start < p.start));
+    if (q.seriesTimers.all(s.id).some(same)) return false;
+  }
+  return true;
+}
+
+/** Programme les prochaines diffusions des series (3 jours a venir), ou d'une seule (only). */
+function planSeries(only = null, revive = false) {
   const now = Date.now();
   const sources = require('../iptvSources');
-  for (const s of q.allSeries.all()) {
+  for (const s of only ? [q.oneSeries.get(only)] : q.allSeries.all()) {
     const profile = config.getProfile(s.profile);
-    if (!profile) continue;
+    if (!allowed(profile)) continue;
     const live = sources.liveSourcesFor(profile);
-    const channels = s.any_channel ? store.visible(live, { limit: 20000 }).items.filter((r) => r.epg_guide) : [store.channel(s.chan)].filter((r) => r && live.includes(r.source));
+    const channels = s.any_channel ? store.visible(live, { limit: 20000 }).items.filter((r) => r.epg_guide) : wanted(s).map((c) => store.channel(c)).filter((r) => r && live.includes(r.source));
     const title = s.title.toLowerCase();
     for (const ch of channels) {
       for (const p of epg.programs(ch, now, now + 3 * 864e5)) {
-        if (p.title.toLowerCase() !== title || p.start < now) continue;
+        if (p.title.toLowerCase() !== title || p.start < now || !fits(s, p)) continue;
+        // Emission annulee a la main : elle le reste, sauf si la serie vient d'etre programmee.
+        if (!revive && q.byProg.get(profile.id, ch.uuid, p.start)?.status === 'cancelled') continue;
         schedule(profile, ch, p, { pre: s.pre, post: s.post, series: s.id });
       }
     }
   }
+}
+
+/** Serie limitee a ses derniers enregistrements : les plus anciens sont supprimes. */
+function trimSeries(id) {
+  const s = id && q.oneSeries.get(id);
+  const keep = s ? optionsOf(s).keep : 0;
+  if (!keep) return;
+  const done = q.seriesTimers.all(s.id).filter((t) => t.status === 'done' && t.file);
+  for (const t of done.sort((x, y) => y.start - x.start).slice(keep)) removeRecording(t.id);
 }
 
 // ---- Enregistrement -------------------------------------------------------------------------
@@ -212,6 +308,8 @@ function start(t) {
   const sources = require('../iptvSources');
   if (!ffmpeg.path) return q.setStatus.run('failed', 'FFmpeg introuvable', null, null, t.id);
   if (!profile || !ch || !sources.liveSourcesFor(profile).includes(ch.source)) return q.setStatus.run('failed', 'Chaîne indisponible', null, null, t.id);
+  // Droit retire depuis la programmation : rien n'est enregistre.
+  if (!allowed(profile)) return q.setStatus.run('failed', "Ce profil n'a plus le droit d'enregistrer", null, null, t.id);
   const max = Math.max(1, Number(settings().recordingMaxConcurrent) || 2);
   if (jobs.size >= max) return; // reessaye au prochain passage
   let mode = sources.modeFor(profile, ch.source);
@@ -221,7 +319,9 @@ function start(t) {
   const isHls = /\.m3u8(\?|$)/i.test(ch.url);
   const input = `http://127.0.0.1:${PORT}/Videos/${ch.uuid}/live/${isHls ? 'index.m3u8' : 'stream.ts'}?ls=${sess}&relay=1&rec=1`;
   const file = fileFor(t);
-  const remain = Math.max(10, Math.round((t.stop + t.post - Date.now()) / 1000));
+  const serie = t.series_timer && q.oneSeries.get(t.series_timer);
+  const limit = (serie && optionsOf(serie).max) || Infinity;
+  const remain = Math.min(limit, Math.max(10, Math.round((t.stop + t.post - Date.now()) / 1000)));
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-fflags', '+genpts+discardcorrupt', '-i', input, '-map', '0:v?', '-map', '0:a?', '-c', 'copy', '-t', String(remain), '-f', 'mpegts', '-y', file];
   const proc = spawn(ffmpeg.path, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
   let err = '';
@@ -254,6 +354,7 @@ function start(t) {
     const ok = size > 100 * 1024 && (code === 0 || job.why || Date.now() >= t.stop);
     q.setStatus.run(cancelled ? (size ? 'done' : 'cancelled') : ok ? 'done' : 'failed', ok || cancelled ? null : (err.trim().split('\n').pop() || `FFmpeg arrêté (code ${code})`).slice(0, 300), file, size, t.id);
     log(`« ${t.name} » : enregistrement ${ok ? 'terminé' : cancelled ? 'arrêté' : 'échoué'} (${Math.round(size / 1e6)} Mo)`);
+    if (ok) trimSeries(t.series_timer);
   });
 }
 
@@ -268,9 +369,9 @@ function startScheduler() {
   for (const x of timers) clearInterval(x);
   // Enregistrements coupes par un arret du serveur : termines avec ce qu'ils ont.
   db.prepare("UPDATE dvr_timers SET status = 'done' WHERE status = 'recording' AND file IS NOT NULL").run();
-  timers = [setInterval(tick, 10e3), setInterval(planSeries, 10 * 60e3)];
+  timers = [setInterval(tick, 10e3), setInterval(() => planSeries(), 10 * 60e3)];
   timers.forEach((x) => x.unref());
-  setTimeout(planSeries, 60e3).unref();
+  setTimeout(() => planSeries(), 60e3).unref();
 }
 
 // Stremfin s'arrete : les enregistrements aussi (les fichiers restent lisibles).
@@ -293,4 +394,4 @@ function overview() {
   return { timers: all, series: q.allSeries.all(), used, folder: folder() };
 }
 
-module.exports = { schedule, timersOf, timer, cancel, setPadding, removeRecording, seriesOf, oneSeries, addSeries, removeSeries, planSeries, startScheduler, isRecording, overview, folder, padding };
+module.exports = { schedule, timersOf, timer, cancel, setPadding, removeRecording, seriesOf, oneSeries, optionsOf, seriesFor, addSeries, updateSeries, removeSeries, planSeries, startScheduler, isRecording, overview, folder, padding };

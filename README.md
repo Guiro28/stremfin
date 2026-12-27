@@ -625,7 +625,8 @@ Page **TV en direct** de l'interface (admin), et onglet **TV en direct** de chaq
 - **Ordre de recherche** (Réglages › Lecture et réseau) : Alkodiques, addons et IPTV, à glisser. La langue du
   profil et la qualité choisie passent avant. Si le fichier IPTV est refusé ou si l'abonnement n'a plus de
   connexion libre, une version d'une autre origine est lue à la place.
-- **Enregistrements** : bouton Enregistrer du guide des apps (une émission ou une série),
+- **Enregistrements** : droit à donner à chaque utilisateur (sa fiche › *Connexion*), puis bouton Enregistrer du
+  guide des apps (une émission ou une série ; les apps Emby peuvent demander Emby Premiere),
   marges réglables, fichiers `.ts` dans `data/recordings` (page **Enregistrements**). Ils ne
   sont pas dans les sauvegardes.
 

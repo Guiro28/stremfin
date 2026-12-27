@@ -188,6 +188,8 @@ function profileDetail(p) {
     maxStreams: p.maxStreams ?? null,
     streamLimit: require('./activity').limitOf(p),
     streamDefault: config.get().settings.maxStreams,
+    // Droit d'enregistrer la TV en direct (choix de l'admin).
+    allowRecording: !!p.allowRecording,
     // Taille maximale par qualite (Go) du profil, et valeurs par defaut du serveur.
     maxSizes: p.maxSizes || {},
     sizeDefault: config.get().settings.maxSizes || {},

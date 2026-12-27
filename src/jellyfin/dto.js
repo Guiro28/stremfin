@@ -470,7 +470,8 @@ function userDto(profile, { autoLogin = false } = {}) {
       EnableRemoteControlOfOtherUsers: false,
       EnableSharedDeviceControl: false,
       EnableRemoteAccess: true,
-      EnableLiveTvManagement: false,
+      // Boutons Enregistrer du guide : droit donne par l'admin dans la fiche du profil.
+      EnableLiveTvManagement: !!profile.allowRecording,
       // TV en direct : profil qui a des chaines IPTV.
       EnableLiveTvAccess: require('./livetv').hasChannels(profile),
       EnableMediaPlayback: true,
