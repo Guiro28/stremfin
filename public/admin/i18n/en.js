@@ -1850,7 +1850,6 @@ UI.add({
   "Un bouton « Bande-annonce » sur les fiches des films et des séries, dans les apps Plex.": "A “Trailer” button on movie and show pages, in the Plex apps.",
   "Bandes-annonces de Plex": "Trailers from Plex",
   "Utilisées en premier quand elles sont dans la langue des fiches.": "Used first when they are in the language of your metadata.",
-  "Vérification en cours": "Checking",
   "Pas sur ton compte": "Not on your account",
   "Bandes-annonces de YouTube": "Trailers from YouTube",
   "Quand Plex n’en donne pas dans la langue des fiches. Lues avec yt-dlp, à installer ci-dessous.": "When Plex has none in the language of your metadata. Played with yt-dlp, installed below.",

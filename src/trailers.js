@@ -1,6 +1,6 @@
 // Bandes-annonces des fiches Plex (voir plex/trailer.js), dans l'ordre :
 // La langue des fiches passe d'abord, puis, a langue egale :
-// 1. Plex, si le compte rattache a la fonction "trailers" (donnee par plex.tv avec le Plex Pass) ;
+// 1. Plex, si un serveur est relie et la source activee dans l'admin ;
 // 2. YouTube par yt-dlp, si l'admin l'a active et installe (jamais fourni avec Stremfin).
 // L'adresse de la video est cherchee quand la fiche reste ouverte, la video est preparee au lancement, puis gardee dans un petit cache (data/cache/trailers).
 const fs = require('fs');
@@ -399,13 +399,13 @@ function ahead(who, d) {
   }, LINGER).unref();
 }
 
-// ---- Plex, si le compte y a droit ----------------------------------------------------------------
+// ---- Plex ----------------------------------------------------------------------------------------
 
 const PROVIDER = 'https://metadata.provider.plex.tv';
 
-/** Le compte rattache a-t-il les bandes-annonces de Plex ? (liste de plex.tv, jamais supposee) */
+/** Bandes-annonces de Plex autorisees des qu'un serveur est relie (fonction Plex Pass non exigee). */
 function plexAllowed() {
-  return !!config.get().plex.serverToken && require('./plex/auth').ownerFeatures().includes('trailers');
+  return !!config.get().plex.serverToken;
 }
 
 /** Source Plex utilisable et activee dans l'admin. */
@@ -526,7 +526,7 @@ function known(d) {
 /** Etat pour l'admin. */
 function view() {
   const i = installed();
-  return { enabled: !!config.get().settings.trailersYtdlp, supported: !!asset(), installed: !!i, version: i?.version || '', installedAt: i?.at || null, installing: !!installing, ffmpeg: !!require('./transcode/ffmpeg').status().path, plex: plexAllowed() ? 'on' : config.get().plex.serverToken && !require('./plex/auth').featuresKnown() ? 'checking' : 'off', auto: !!config.get().settings.trailersYtdlpAuto, plexEnabled: config.get().settings.trailersPlex !== false, cache: { ...cacheSize(), max: maxCache() } };
+  return { enabled: !!config.get().settings.trailersYtdlp, supported: !!asset(), installed: !!i, version: i?.version || '', installedAt: i?.at || null, installing: !!installing, ffmpeg: !!require('./transcode/ffmpeg').status().path, plex: plexAllowed() ? 'on' : 'off', auto: !!config.get().settings.trailersYtdlpAuto, plexEnabled: config.get().settings.trailersPlex !== false, cache: { ...cacheSize(), max: maxCache() } };
 }
 
 module.exports = { autoUpdate, clearCache, trim, install, view, available, prepare, known, ahead };

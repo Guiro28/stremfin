@@ -1850,7 +1850,6 @@ UI.add({
   "Un bouton « Bande-annonce » sur les fiches des films et des séries, dans les apps Plex.": "Un botón «Tráiler» en las fichas de películas y series, en las apps de Plex.",
   "Bandes-annonces de Plex": "Tráileres de Plex",
   "Utilisées en premier quand elles sont dans la langue des fiches.": "Se usan primero cuando están en el idioma de las fichas.",
-  "Vérification en cours": "Comprobando",
   "Pas sur ton compte": "No en tu cuenta",
   "Bandes-annonces de YouTube": "Tráileres de YouTube",
   "Quand Plex n’en donne pas dans la langue des fiches. Lues avec yt-dlp, à installer ci-dessous.": "Cuando Plex no los da en el idioma de las fichas. Se leen con yt-dlp, que se instala abajo.",

@@ -99,7 +99,7 @@ function trailersCard(v) {
     <h2>${t('Bandes-annonces')}</h2>
     <p class="muted">${t('Un bouton « Bande-annonce » sur les fiches des films et des séries, dans les apps Plex.')}</p>
     <div class="setting"><div class="text"><b>${t('Bandes-annonces de Plex')}</b><span>${t('Utilisées en premier quand elles sont dans la langue des fiches.')}</span></div>
-      <div class="control">${x.plex === 'on' ? '' : `<span class="badge">${x.plex === 'checking' ? t('Vérification en cours') : t('Pas sur ton compte')}</span>`}
+      <div class="control">${x.plex === 'on' ? '' : `<span class="badge">${t('Pas sur ton compte')}</span>`}
         ${toggle(`id="plexTrailersOn" aria-label="${esc(t('Bandes-annonces de Plex'))}"`, x.plexEnabled && x.plex !== 'off', x.plex === 'off')}</div></div>
     <div class="setting"><div class="text"><b>${t('Bandes-annonces de YouTube')}</b><span>${t('Quand Plex n’en donne pas dans la langue des fiches. Lues avec yt-dlp, à installer ci-dessous.')}</span></div>
       <div class="control">${toggle(`id="ytEnabled" aria-label="${esc(t('Bandes-annonces de YouTube'))}"`, x.enabled && x.installed, !x.installed)}</div></div>

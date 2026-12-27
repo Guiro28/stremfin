@@ -99,7 +99,6 @@ function profileFor(acc) {
 }
 
 let ownerFeatureList = [];
-let featuresKnown = false; // liste lue au moins une fois depuis le demarrage
 let featuresRetry = null;
 
 /** Lit les fonctions du compte. Echec : la derniere liste lue reste valable, nouvel essai dans une minute. */
@@ -112,7 +111,6 @@ async function readFeatures() {
     const list = await plextv.features(serverIdent(p), p.serverToken);
     if (!list.length) throw new Error('liste vide');
     ownerFeatureList = list;
-    featuresKnown = true;
   } catch (e) {
     log('fonctions du compte Plex illisibles, nouvel essai dans une minute :', e.message || e.status);
     featuresRetry = setTimeout(readFeatures, 60000).unref();
@@ -231,9 +229,8 @@ function reset() {
   identified.clear();
   refused.clear();
   ownerFeatureList = [];
-  featuresKnown = false;
   clearTimeout(featuresRetry);
   lastSync = 0;
 }
 
-module.exports = { ownerFeatures, featuresKnown: () => featuresKnown, attach, required, plexInfo, sync, startSync, listAccounts, status, reset, profileFor, accountOf };
+module.exports = { ownerFeatures, attach, required, plexInfo, sync, startSync, listAccounts, status, reset, profileFor, accountOf };
