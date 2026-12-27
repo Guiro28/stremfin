@@ -77,13 +77,40 @@ function viewUuid(profile) {
 const liveLabel = () => LABEL[config.get().settings.language] || LABEL.fr;
 const replayLabel = () => REPLAY_LABEL[config.get().settings.language] || 'Replay';
 
-/** Nom et image choisis dans l'admin (page Bibliotheques) pour une vue. */
+/** Image d'une vue (id "livetv" | "replay") : celle choisie dans l'admin, sinon celle faite avec les logos. */
+function viewImage(profile, id) {
+  if (!profile) return null;
+  return require('../libraries').liveConf(profile, id).image || require('../libraryImages').autoLiveImage(profile, id);
+}
+
+// Titre de groupe glisse parmi les chaines (« ★ FRANCE ★ », « •- CINEMA -• ») : pas une chaine.
+const HEADING = /^[^\p{L}\p{N}\s([|]{2,}.*[^\p{L}\p{N}\s)\]+!?.|]{2,}$/u;
+
+/** Logos des chaines d'une vue, dans l'ordre des chaines : un par chaine (pas un par qualite). */
+function logosOf(profile, id, max) {
+  const { parse } = require('../iptv/merge');
+  const items = id === 'replay' ? replayChannels(profile) : store.visible(sources.liveSourcesFor(profile)).items;
+  const seen = new Set();
+  const out = [];
+  for (const r of items) {
+    if (out.length >= max) break;
+    const name = epg.normName(r.name);
+    if (!/^https?:\/\//i.test(r.logo || '') || seen.has(r.logo) || seen.has(`n:${name}`)) continue;
+    if (HEADING.test(String(r.name).trim()) || parse(r.name).separator) continue;
+    seen.add(r.logo).add(`n:${name}`);
+    out.push(r.logo);
+  }
+  return out;
+}
+
+/** Nom choisi dans l'admin (page Bibliotheques) et image d'une vue. */
 function applyLibConf(profile, d, id) {
   const conf = require('../libraries').liveConf(profile, id);
   if (conf.name) d.Name = d.SortName = conf.name;
-  if (conf.image) {
-    d.ImageTags.Primary = dto.tag(conf.image);
-    d.ImageTags.Thumb = dto.tag(conf.image);
+  const image = viewImage(profile, id);
+  if (image) {
+    d.ImageTags.Primary = dto.tag(image);
+    d.ImageTags.Thumb = dto.tag(image);
     d.PrimaryImageAspectRatio = 16 / 9;
   }
   return d;
@@ -1144,4 +1171,4 @@ function imageUrl(entry) {
   return r?.logo || entry.data.logo || null;
 }
 
-module.exports = { remember, probe, providerHls, flagsOf, programUuid, GUESS, liveLabel, replayLabel, hasReplay, replayViewUuid, tagsOf, tagFromEntry, tagImage, tagChannels, groupsFromQuery, streamsOf, run, recordingFromEntry, recordingPlaybackInfo, recordingDto, timerDto, replayViewDto, replayFolderDto, replayEntryDto, replayChildren, replayPlaybackInfo, replayImage, routes, publicRoutes, viewDto, channelDto, channelFromEntry, channelsOf, playbackInfo, hasChannels, forget, imageUrl, viewUuid, itemFor, programImage, programByUuid, programDto, programsList };
+module.exports = { viewImage, logosOf, remember, probe, providerHls, flagsOf, programUuid, GUESS, liveLabel, replayLabel, hasReplay, replayViewUuid, tagsOf, tagFromEntry, tagImage, tagChannels, groupsFromQuery, streamsOf, run, recordingFromEntry, recordingPlaybackInfo, recordingDto, timerDto, replayViewDto, replayFolderDto, replayEntryDto, replayChildren, replayPlaybackInfo, replayImage, routes, publicRoutes, viewDto, channelDto, channelFromEntry, channelsOf, playbackInfo, hasChannels, forget, imageUrl, viewUuid, itemFor, programImage, programByUuid, programDto, programsList };

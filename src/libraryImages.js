@@ -1,7 +1,8 @@
 // Images des tuiles "Mes medias" choisies par profil, ou pour une collection (tous les profils) :
 // fichier envoye (data/library-images), adresse d'une image, ou image generee par Stremfin (fond
 // fourni ou mur de jaquettes, calque de couleur et nom, voir libraryCard.js). Sans choix, Stremfin
-// genere lui-meme l'image avec les jaquettes de la bibliotheque (les collections Nuvio gardent la leur).
+// genere lui-meme l'image avec les jaquettes de la bibliotheque (les collections Nuvio gardent la leur),
+// ou avec les logos des chaines pour TV en direct et Replay.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -94,9 +95,9 @@ const AUTO_EVERY = 7 * 864e5;
 const POSTERS = 32;
 
 /** Image telechargee (jaquette), 8 Mo max. */
-async function fetchImage(url) {
+async function fetchImage(url, timeout = 15000) {
   const { request, readAll } = require('./http');
-  const { res } = await request(url, { timeout: 15000, upstream: config.get().settings.upstream, headers: { 'user-agent': 'Stremfin' } });
+  const { res } = await request(url, { timeout, upstream: config.get().settings.upstream, headers: { 'user-agent': 'Stremfin' } });
   const buf = await readAll(res);
   if ((res.statusCode || 0) >= 400) throw new Error(`HTTP ${res.statusCode}`);
   if (buf.length > 8 * 1024 * 1024) throw new Error('Image trop lourde');
@@ -118,6 +119,32 @@ async function draw(view, name, poster = false) {
   return require('./libraryCard').render({ posters: await posterBuffers(view), title: name, poster });
 }
 
+/** JPEG de TV en direct ou Replay (id "livetv" | "replay") : les logos de ses chaines et son nom. */
+async function drawLive(profile, id) {
+  const card = require('./libraryCard');
+  const need = card.logoSlots();
+  const urls = require('./jellyfin/livetv').logosOf(profile, id, need * 3);
+  const logos = [];
+  // Des adresses mortes ou des formats non lus (WebP, SVG) : on continue avec les chaines suivantes.
+  for (let i = 0; i < urls.length && logos.length < need; i += 8) {
+    const bufs = await Promise.all(urls.slice(i, i + 8).map((u) => fetchImage(u, 8000).catch(() => null)));
+    logos.push(...bufs.filter((b) => b && card.decode(b)));
+  }
+  return card.render({ logos, title: liveName(profile, id) });
+}
+
+/** Nom affiche de TV en direct ou Replay : celui choisi dans l'admin, sinon celui d'origine. */
+function liveName(profile, id) {
+  const lt = require('./jellyfin/livetv');
+  return require('./libraries').liveConf(profile, id).name || (id === 'livetv' ? lt.liveLabel() : lt.replayLabel());
+}
+
+/** Genere l'image de TV en direct ou Replay et la garde comme image choisie. */
+async function generateLive(profile, id) {
+  const key = `lib:${id}`;
+  return storeFile(entry(profile, key), `${profile.id}-${hash(key)}`, await drawLive(profile, id));
+}
+
 /** Genere l'image d'une bibliotheque du profil (jaquettes + nom) et la garde comme image de sa tuile. */
 async function generate(profile, view, list = null) {
   const e = entry(profile, view.key);
@@ -133,6 +160,9 @@ async function generate(profile, view, list = null) {
 // change, quand le style change, et chaque semaine (nouvelles jaquettes).
 const autoQueue = [];
 const autoPending = new Set();
+// Image impossible a faire (aucun logo, adresses en panne) : pas de nouvel essai a chaque affichage.
+const autoFailed = new Map();
+const RETRY = 10 * 60e3;
 let autoRunning = false;
 
 async function runAuto() {
@@ -142,7 +172,9 @@ async function runAuto() {
     const job = autoQueue.shift();
     try {
       await job.run();
+      autoFailed.delete(job.id);
     } catch (err) {
+      autoFailed.set(job.id, Date.now());
       console.log(new Date().toISOString(), `[images] image de « ${job.label} » non generee : ${err.message}`);
     }
     autoPending.delete(job.id);
@@ -151,7 +183,7 @@ async function runAuto() {
 }
 
 function schedule(id, label, run) {
-  if (autoPending.has(id)) return;
+  if (autoPending.has(id) || Date.now() - (autoFailed.get(id) || 0) < RETRY) return;
   autoPending.add(id);
   autoQueue.push({ id, label, run });
   setImmediate(runAuto);
@@ -188,6 +220,31 @@ function autoImage(profile, view) {
       const v = p && require('./jellyfin/library').viewByUuid(p, view.uuid);
       if (!v || custom(p, v.key)) return;
       entry(p, v.key).auto = writeAuto(`auto-${p.id}-${hash(v.key)}.jpg`, await draw(v, v.name), v.name);
+      config.save();
+    });
+  }
+  return state.url;
+}
+
+/**
+ * Image automatique de TV en direct ou Replay (id "livetv" | "replay"), ou null tant qu'elle n'est
+ * pas prete. Refaite aussi quand les sources IPTV du profil changent. Organisation par defaut (page
+ * Bibliotheques) : avec les chaines de toutes les sources des profils.
+ */
+function autoLiveImage(profile, id) {
+  if (!profile) return null;
+  const key = `lib:${id}`;
+  const from = require('./iptvSources').liveSourcesFor(profile).join(',');
+  if (!from) return null;
+  const a = profile.catalogs?.[key]?.auto;
+  const state = autoState(a, liveName(profile, id));
+  if (state.stale || a?.from !== from) {
+    schedule(`${profile.id}|${key}`, liveName(profile, id), async () => {
+      const p = require('./layout').profileOf(profile.id);
+      if (!p || require('./libraries').liveConf(p, id).image) return;
+      const name = liveName(p, id);
+      const jpegBuf = await drawLive(p, id);
+      entry(p, key).auto = { ...writeAuto(`auto-${p.id}-${hash(key)}.jpg`, jpegBuf, name), from };
       config.save();
     });
   }
@@ -323,4 +380,4 @@ function routes(app) {
   });
 }
 
-module.exports = { routes, storeFile, storeUrl, dropFile, saveFile, setUrl, clear, moveTargets, copyTarget, dropAuto, forget, saveCollectionFile, setCollectionUrl, clearCollection, clearCollectionAll, file, custom, generate, autoImage, autoCollectionImage, generateCollection };
+module.exports = { routes, storeFile, storeUrl, dropFile, saveFile, setUrl, clear, moveTargets, copyTarget, dropAuto, forget, saveCollectionFile, setCollectionUrl, clearCollection, clearCollectionAll, file, custom, generate, generateLive, autoImage, autoLiveImage, autoCollectionImage, generateCollection };

@@ -315,8 +315,8 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
       const { gimg, glists, gmove, grm } = b.dataset;
       if (b.id === 'libImage') {
         const h = c.lib;
-        const note = c.kind === 'live' ? t('Sans image choisie : celle de l’app.') : c.kind === 'theme' ? t('Sans image choisie, Stremfin la génère avec les jaquettes et le nom.') : t('Sans image choisie : celle du premier groupe.');
-        return layoutPicture(h.key, nameOf(h), { preview: h.preview, custom: h.image, gen: c.kind !== 'live' && h.active !== false && !h.hidden, note });
+        const note = c.kind === 'live' ? t('Sans image choisie, Stremfin la génère avec les logos des chaînes et le nom.') : c.kind === 'theme' ? t('Sans image choisie, Stremfin la génère avec les jaquettes et le nom.') : t('Sans image choisie : celle du premier groupe.');
+        return layoutPicture(h.key, nameOf(h), { preview: h.preview, custom: h.image, gen: h.active !== false && !h.hidden, note });
       }
       const g = groupOf(gimg || glists || gmove || grm);
       const theme = themeFor(c);

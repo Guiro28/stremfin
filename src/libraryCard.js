@@ -165,6 +165,153 @@ function wallSlots(poster = false) {
   return n;
 }
 
+// ---- Logos de chaines ----------------------------------------------------------------------
+
+// Tuiles du mur de logos (TV en direct, Replay), en colonnes decalees comme les jaquettes.
+const TILE = { w: 348, h: 208, gap: 16, radius: 22, padX: 46, padY: 34 };
+
+/** Nombre de tuiles du mur de logos (logos differents qu'il peut montrer). */
+function logoSlots() {
+  return tileSlots(WIDE.w, WIDE.h).length;
+}
+
+function tileSlots(w, h) {
+  const columns = Math.ceil(w / (TILE.w + TILE.gap)) + 1;
+  const left = (w - columns * (TILE.w + TILE.gap) + TILE.gap) / 2;
+  const slots = [];
+  for (let col = 0; col < columns; col++) {
+    const shift = col % 2 ? -TILE.h / 2 - 40 : -40;
+    for (let row = 0, y = shift; y < h; row++, y += TILE.h + TILE.gap) slots.push({ x: Math.round(left + col * (TILE.w + TILE.gap)), y: Math.round(y), col, row });
+  }
+  return slots;
+}
+
+/**
+ * Logo pret a dessiner : marges transparentes retirees, couleurs premultipliees (pas de lisere
+ * autour des contours), et fond de sa tuile. null : image vide ou trop petite.
+ */
+function prepareLogo(img) {
+  const { width: w, height: h, data } = img;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  let opaque = 0, light = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      const a = data[o + 3];
+      if (a < 24) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      opaque += a;
+      light += a * (0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]);
+    }
+  }
+  const cw = x1 - x0 + 1;
+  const ch = y1 - y0 + 1;
+  if (cw < 24 || ch < 12) return null;
+  const out = new Uint8Array(cw * ch * 4);
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const i = ((y + y0) * w + x + x0) * 4;
+      const o = (y * cw + x) * 4;
+      const a = data[i + 3] / 255;
+      out[o] = data[i] * a; out[o + 1] = data[i + 1] * a; out[o + 2] = data[i + 2] * a; out[o + 3] = data[i + 3];
+    }
+  }
+  // Image pleine au fond uni : la tuile prend sa couleur.
+  const corners = [0, cw - 1, (ch - 1) * cw, ch * cw - 1].map((i) => i * 4);
+  const same = (o) => [0, 1, 2].every((k) => Math.abs(out[o + k] - out[corners[0] + k]) < 14);
+  const full = opaque / 255 > cw * ch * 0.97 && corners.every((o) => out[o + 3] > 250 && same(o));
+  const tile = full ? [0, 1, 2].map((k) => corners.reduce((n, o) => n + out[o + k], 0) / 4) : light / opaque < 72 ? [0xb6, 0xbb, 0xc6] : [0x2b, 0x30, 0x3a];
+  return { width: cw, height: ch, data: out, tile };
+}
+
+/** Rectangle plein aux coins arrondis, bords adoucis. */
+function drawTile(dst, bx, by, bw, bh, r, color) {
+  for (let y = Math.max(0, by); y < Math.min(H, by + bh); y++) {
+    for (let x = Math.max(0, bx); x < Math.min(W, bx + bw); x++) {
+      const dx = Math.max(bx + r - x - 0.5, x + 0.5 - (bx + bw - r), 0);
+      const dy = Math.max(by + r - y - 0.5, y + 0.5 - (by + bh - r), 0);
+      const a = Math.min(1, Math.max(0, r - Math.hypot(dx, dy) + 0.5));
+      if (!a) continue;
+      const o = (y * W + x) * 4;
+      for (let k = 0; k < 3; k++) dst[o + k] = dst[o + k] * (1 - a) + color[k] * a;
+    }
+  }
+}
+
+/** Dessine un logo (prepareLogo) entier et centre dans le rectangle, sans trop agrandir les petits. */
+function drawLogo(dst, logo, bx, by, bw, bh) {
+  let img = logo;
+  let scale = Math.min(bw / img.width, bh / img.height, 2.2);
+  const f = Math.floor(1 / scale);
+  if (f >= 2) {
+    img = shrink(img, f);
+    scale = Math.min(bw / img.width, bh / img.height);
+  }
+  const w = img.width * scale;
+  const h = img.height * scale;
+  const ox = bx + (bw - w) / 2;
+  const oy = by + (bh - h) / 2;
+  const src = img.data;
+  const iw = img.width;
+  const ih = img.height;
+  for (let y = Math.max(0, Math.floor(oy)); y < Math.min(H, Math.ceil(oy + h)); y++) {
+    const sy = Math.min(ih - 1, Math.max(0, (y + 0.5 - oy) / scale - 0.5));
+    const yA = Math.floor(sy);
+    const yB = Math.min(ih - 1, yA + 1);
+    const fy = sy - yA;
+    for (let x = Math.max(0, Math.floor(ox)); x < Math.min(W, Math.ceil(ox + w)); x++) {
+      const sx = Math.min(iw - 1, Math.max(0, (x + 0.5 - ox) / scale - 0.5));
+      const xA = Math.floor(sx);
+      const xB = Math.min(iw - 1, xA + 1);
+      const fx = sx - xA;
+      const a = (yA * iw + xA) * 4;
+      const b = (yA * iw + xB) * 4;
+      const c = (yB * iw + xA) * 4;
+      const d = (yB * iw + xB) * 4;
+      const at = (k) => (src[a + k] * (1 - fx) + src[b + k] * fx) * (1 - fy) + (src[c + k] * (1 - fx) + src[d + k] * fx) * fy;
+      const alpha = at(3) / 255;
+      const o = (y * W + x) * 4;
+      for (let k = 0; k < 3; k++) dst[o + k] = dst[o + k] * (1 - alpha) + at(k);
+    }
+  }
+}
+
+/**
+ * Mur de logos : une tuile par logo, repetes s'il en manque (jamais deux voisins identiques). Les
+ * premieres chaines vont aux tuiles entieres, de haut en bas ; les tuiles coupees par un bord ensuite.
+ */
+function drawLogoWall(dst, logos) {
+  const shown = (s) => Math.max(0, Math.min(W, s.x + TILE.w) - Math.max(0, s.x)) * Math.max(0, Math.min(H, s.y + TILE.h) - Math.max(0, s.y));
+  const whole = (s) => shown(s) === TILE.w * TILE.h;
+  // Derriere le nom (milieu de l'image) : apres les autres tuiles entieres.
+  const hidden = (s) => s.y < H * 0.56 && s.y + TILE.h > H * 0.44 && s.x + TILE.w > W * 0.2 && s.x < W * 0.8;
+  const rank = (s) => (!whole(s) ? 2 : hidden(s) ? 1 : 0);
+  const slots = tileSlots(W, H).sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? shown(b) - shown(a) : a.y - b.y || a.x - b.x));
+  const enough = logos.length >= slots.length;
+  slots.forEach((s, i) => {
+    const logo = logos[enough ? i : (s.col * 2 + s.row) % logos.length];
+    drawTile(dst, s.x, s.y, TILE.w, TILE.h, TILE.radius, logo.tile);
+    drawLogo(dst, logo, s.x + TILE.padX, s.y + TILE.padY, TILE.w - 2 * TILE.padX, TILE.h - 2 * TILE.padY);
+  });
+}
+
+/** Bande sombre et douce au milieu : le nom reste lisible sur les logos, qui sont eux-memes du texte. */
+function shadeMiddle(dst) {
+  for (let y = 0; y < H; y++) {
+    const d = (y / H - 0.5) / 0.13;
+    const a = 0.62 * Math.exp(-d * d);
+    if (a < 0.004) continue;
+    for (let o = y * W * 4; o < (y + 1) * W * 4; o += 4) {
+      dst[o] *= 1 - a;
+      dst[o + 1] *= 1 - a;
+      dst[o + 2] *= 1 - a;
+    }
+  }
+}
+
 /** Degrade de Polyfin : noir de 32 % en haut a 88 % en bas, pour que le nom se lise partout. */
 function shade(dst) {
   for (let y = 0; y < H; y++) {
@@ -326,11 +473,13 @@ function drawName(dst, name) {
 
 /**
  * Image d'une bibliotheque ou d'un dossier : posters (Buffers JPEG/PNG des jaquettes), nom, et
- * format (poster : true pour une affiche 2:3, sinon large 16:9). Renvoie un JPEG.
+ * format (poster : true pour une affiche 2:3, sinon large 16:9). logos : logos de chaines a la
+ * place des jaquettes (TV en direct, Replay). Renvoie un JPEG.
  */
-function render({ posters, title, poster = false }) {
-  const decoded = (posters || []).map(decode).filter(Boolean);
-  if (!decoded.length) throw new Error('Aucune jaquette utilisable');
+function render({ posters, logos, title, poster = false }) {
+  const decoded = (logos || posters || []).map(decode).filter(Boolean);
+  const wall = logos ? decoded.map(prepareLogo).filter(Boolean) : decoded;
+  if (!wall.length) throw new Error(logos ? 'Aucun logo de chaîne utilisable' : 'Aucune jaquette utilisable');
   const fmt = poster ? POSTER : WIDE;
   W = fmt.w;
   H = fmt.h;
@@ -338,10 +487,12 @@ function render({ posters, title, poster = false }) {
   SIZES = sizes(fmt.sizes[0], fmt.sizes[1]);
   MAX_LINES = fmt.lines;
   const dst = canvas();
-  drawPosterWall(dst, decoded);
+  if (logos) drawLogoWall(dst, wall);
+  else drawPosterWall(dst, wall);
   shade(dst);
+  if (logos) shadeMiddle(dst);
   drawName(dst, title);
   return jpeg.encode({ data: dst, width: W, height: H }, 88).data;
 }
 
-module.exports = { render, wallSlots, decode, shrink, polygons };
+module.exports = { render, wallSlots, logoSlots, decode, shrink, polygons };

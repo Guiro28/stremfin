@@ -1180,7 +1180,7 @@ function librariesDetail(p) {
       name: eff.catalogs?.[l.key]?.name || '',
       defaultName: l.defaultName,
       image: eff.catalogs?.[l.key]?.image || null,
-      preview: eff.catalogs?.[l.key]?.image || null,
+      preview: eff.catalogs?.[l.key]?.image || (l.available || p.isDefault ? libraryImages.autoLiveImage(p, l.id) : null),
       hidden: l.hidden,
       latest: false,
       rows: [],
@@ -1397,13 +1397,15 @@ router.post('/api/profiles/:id/library-image/generate', async (req, res) => {
   const p = layoutTarget(req, res);
   if (!p) return;
   const key = String(req.query.key || '');
+  const live = libraries.liveLibs(p, { all: true }).find((l) => l.key === key);
   const lib = key.startsWith('lib:') ? libraries.forProfile(p).find((l) => l.key === key) : null;
   // Bibliotheque : image faite avec les jaquettes de tous ses titres, et son nom.
   const view = lib ? { ...libraries.libraryView(p, lib), key, name: lib.name } : catalog.views(p).find((v) => v.key === key);
-  if (!view) return fail(res, 404, 'Bibliothèque introuvable (elle doit être active)');
+  if (!view && !live) return fail(res, 404, 'Bibliothèque introuvable (elle doit être active)');
   if (!p.isDefault) layout.makeCustom(p);
   try {
-    await libraryImages.generate(p, view, lib ? libraries.libraryView(p, lib) : null);
+    if (live) await libraryImages.generateLive(p, live.id);
+    else await libraryImages.generate(p, view, lib ? libraries.libraryView(p, lib) : null);
   } catch (e) {
     return fail(res, 400, e.message);
   }

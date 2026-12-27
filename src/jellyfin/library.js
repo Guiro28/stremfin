@@ -906,8 +906,8 @@ async function imageUrl(id, type, index = 0, imageTag = '') {
       return t === 'primary' || t === 'thumb' ? require('./livetv').tagImage(e) : null;
     case 'livetv':
     case 'replay':
-      // Image choisie dans l'admin (page Bibliotheques).
-      return ['primary', 'thumb', 'backdrop'].includes(t) ? require('../libraries').liveConf(config.getProfile(d.profileId) || {}, e.kind).image : null;
+      // Image choisie dans l'admin (page Bibliotheques), sinon celle faite avec les logos des chaines.
+      return ['primary', 'thumb', 'backdrop'].includes(t) ? require('./livetv').viewImage(config.getProfile(d.profileId), e.kind) : null;
     case 'replaychan':
     case 'replayprog':
       return t === 'primary' || t === 'thumb' || t === 'backdrop' ? require('./livetv').replayImage(e) : null;

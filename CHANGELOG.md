@@ -48,6 +48,8 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - Les **bibliothèques fournies** (Streaming, Kids, Genres) se modifient, avec retour possible à la
   version de Stremfin.
 - **Image au choix** pour chaque groupe et chaque catalogue de Films et Séries.
+- **Images de TV en direct et Replay** : faites avec les logos des chaînes du profil, comme celles des bibliothèques
+  avec les jaquettes. Une image choisie dans l'admin reste prioritaire.
 
 ### Corrections
 - **Portail Stalker** : un compte annoncé « refusé » sans explication, mais dont les chaînes sont bien données, est

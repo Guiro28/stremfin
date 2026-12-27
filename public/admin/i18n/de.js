@@ -1397,7 +1397,7 @@ UI.add({
   "Un dossier par chaîne qui a du replay (archive des programmes passés).": "Ein Ordner pro Sender mit Replay (Archiv vergangener Sendungen).",
   "Les chaînes des sources IPTV du profil, avec le guide des programmes.": "Die Sender der IPTV-Quellen des Profils, mit dem Programmführer.",
   "Image : bouton appareil photo dans la liste. Les chaînes et leurs groupes se règlent dans la page TV en direct.": "Bild: Kamera-Knopf in der Liste. Sender und Gruppen stellst du auf der Seite Live-TV ein.",
-  "Sans image choisie : celle de l’app.": "Ohne gewähltes Bild: das der App.",
+  "Sans image choisie, Stremfin la génère avec les logos des chaînes et le nom.": "Ohne gewähltes Bild erzeugt Stremfin es aus den Senderlogos und dem Namen.",
   "Portail Stalker": "Stalker-Portal",
   "Portail Stalker (adresse MAC)": "Stalker-Portal (MAC-Adresse)",
   "Adresse du portail": "Portal-Adresse",

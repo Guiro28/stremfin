@@ -415,7 +415,7 @@ Tout se règle dans la page **Bibliothèques** (les réglages de l'accueil reste
   et le masquage choisis dans une app Jellyfin ou Emby (*Paramètres › Accueil*) y sont repris.
 - **Profils** : ceux qui ont une bibliothèque à thème se cochent sur sa fiche.
 - **Groupes** : créer, modifier les listes, copier ou déplacer vers une autre bibliothèque, supprimer.
-- **Images** des bibliothèques et des groupes : générées par Stremfin (mur de jaquettes et nom),
+- **Images** des bibliothèques et des groupes : générées par Stremfin (mur de jaquettes et nom, logos des chaînes pour *TV en direct* et *Replay*),
   envoyées, ou par adresse.
 - **Bibliothèques de Stremfin** : 20 bibliothèques toutes prêtes, de films ou de séries, avec une image
   pour chaque groupe. Elles sont remplies par TMDB, sans addon à
