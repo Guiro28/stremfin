@@ -248,8 +248,6 @@ UI.add({
   "Tu pourras y déplacer des chaînes depuis l’onglet Chaînes. Il reste quand la liste change.": "Potrai spostarvi canali dalla scheda Canali. Resta quando la lista cambia.",
   "Groupe activé": "Gruppo attivato",
   "Groupe désactivé": "Gruppo disattivato",
-  "Renommer le groupe": "Rinomina il gruppo",
-  "Vide : le nom du fournisseur ({name}).": "Vuoto: il nome del fornitore ({name}).",
   "Supprimer ce groupe ?": "Eliminare questo gruppo?",
   "Ses chaînes retournent dans leur groupe d’origine.": "I suoi canali tornano nel loro gruppo d'origine.",
   "Groupe supprimé": "Gruppo eliminato",
@@ -1544,7 +1542,6 @@ UI.add({
   "Profils en « lu à la source » : la meilleure qualité qui répond est choisie au lancement, mais Stremfin ne voit pas le flux et ne peut pas changer de qualité en cours de lecture.": "Profili in «letto alla fonte»: all'avvio viene scelta la migliore qualità che risponde, ma Stremfin non vede il flusso e non può cambiare qualità durante la riproduzione.",
   "Groupes des chaînes regroupées": "Gruppi dei canali raggruppati",
   "Tirés des groupes du fournisseur, sans pays ni qualité (« FR| FRANCE FHD HD » et « FR| FRANCE HEVC SD » donnent « FRANCE »). Glisse pour réordonner. Un groupe désactivé masque ses chaînes dans les apps. Un nom vide reprend le nom automatique.": "Ricavati dai gruppi del fornitore, senza paese né qualità («FR| FRANCE FHD HD» e «FR| FRANCE HEVC SD» danno «FRANCE»). Trascina per riordinare. Un gruppo disattivato nasconde i suoi canali nelle app. Un nome vuoto usa il nome automatico.",
-  "Vide : le nom automatique ({name}).": "Vuoto: il nome automatico ({name}).",
   "Ses chaînes retournent dans leur groupe automatique.": "I suoi canali tornano nel loro gruppo automatico.",
   "en panne : {why}": "guasto: {why}",
   "à la main": "manuale",
@@ -1867,5 +1864,8 @@ UI.add({
   "Cache vide": "Cache vuota",
   "Taille du cache": "Dimensione della cache",
   "Mettre à jour yt-dlp automatiquement": "Aggiorna yt-dlp automaticamente",
-  "Une vérification par jour. Une nouvelle version officielle est installée toute seule, après contrôle de son empreinte.": "Controllo una volta al giorno. Una nuova versione ufficiale viene installata da sola, dopo la verifica della sua impronta."
+  "Une vérification par jour. Une nouvelle version officielle est installée toute seule, après contrôle de son empreinte.": "Controllo una volta al giorno. Una nuova versione ufficiale viene installata da sola, dopo la verifica della sua impronta.",
+  "Clique sur un nom pour le changer.": "Fai clic su un nome per cambiarlo.",
+  "clique sur un nom pour le changer": "fai clic su un nome per cambiarlo",
+  "Changer le nom": "Cambia il nome"
 });

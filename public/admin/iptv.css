@@ -42,3 +42,11 @@
 .ch-epg-guides .epg-empty { opacity: .55; text-decoration: line-through; }
 /* Filtre « Tous / Activés / Désactivés » des groupes. */
 .list .item.state-hide { display: none; }
+/* Noms modifiables dans la liste : un clic ouvre le champ sur place. */
+.name-edit { cursor: text; border-radius: 6px; padding: 2px 6px; margin: -2px -6px; display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.name-edit[hidden], .name-orig:empty { display: none; }
+.name-edit svg { width: 13px; height: 13px; flex: none; opacity: 0; }
+.name-edit:hover, .name-edit:focus-visible { background: var(--input); }
+.name-edit:hover svg, .name-edit:focus-visible svg { opacity: .7; }
+@media (hover: none) { .name-edit svg { opacity: .45; } }
+.item .title input.name-input { width: auto; flex: 1 1 140px; min-width: 0; max-width: 420px; min-height: 32px; padding: 3px 8px; margin: -4px 0 -4px -9px; font-weight: 640; }

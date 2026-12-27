@@ -33,7 +33,7 @@ function log(...args) {
 
 const BUFFER = 6 * 1024 * 1024;
 const GRACE = 20e3;
-const SLOW = 8 * 1024 * 1024;
+const SLOW = 16 * 1024 * 1024;
 const HLS_ACTIVE = 20e3;
 const TRY_TIMEOUT = 7000;
 const START_BUDGET = 20e3;
@@ -453,17 +453,21 @@ class Feed {
     }
   }
 
-  /** Fin du tampon (2 Mo au plus) a partir d'un debut de paquet TS. */
-  tail() {
+  /**
+   * Fin du tampon a partir d'un debut de paquet TS. Tout le tampon pour FFmpeg (all) ou une chaine
+   * qui vient d'ouvrir : le fournisseur envoie d'un coup quelques secondes d'avance, et l'app a besoin
+   * d'elles pour demarrer sans attendre le direct. Sinon 2 Mo.
+   */
+  tail(all) {
     const buf = Buffer.concat(this.chunks);
-    let start = Math.max(0, buf.length - 2 * 1024 * 1024);
+    let start = all || Date.now() - this.openedAt < 15e3 ? 0 : Math.max(0, buf.length - 2 * 1024 * 1024);
     while (start < buf.length - 188 * 3 && !(buf[start] === 0x47 && buf[start + 188] === 0x47 && buf[start + 376] === 0x47)) start++;
     return start < buf.length - 188 * 3 ? buf.subarray(start) : Buffer.alloc(0);
   }
 
-  addReader(res) {
+  addReader(res, all) {
     clearTimeout(this.graceTimer);
-    const t = this.tail();
+    const t = this.tail(all);
     if (t.length) res.write(t);
     this.readers.add(res);
     this.served = true;
@@ -526,7 +530,7 @@ async function serveTs(req, res, sess, channel, source) {
   res.setHeader('Content-Type', 'video/mp2t');
   res.setHeader('Cache-Control', 'no-store');
   res.flushHeaders?.();
-  f.addReader(res);
+  f.addReader(res, req.query?.relay === '1' && req.query?.rec !== '1');
 }
 
 // ---- HLS du fournisseur relaye ----------------------------------------------------------

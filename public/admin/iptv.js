@@ -619,16 +619,15 @@ async function groupsSection(el, s) {
     return;
   }
   el.innerHTML = `${tabs}<div class="card" style="margin-top:14px">
-    <div class="card-head"><div><h2>${t('Groupes')}</h2><p>${t('Glisse pour réordonner. Un groupe désactivé masque toutes ses chaînes dans les apps. Un nom vide reprend celui du fournisseur.')}</p></div>
+    <div class="card-head"><div><h2>${t('Groupes')}</h2><p>${t('Glisse pour réordonner. Un groupe désactivé masque toutes ses chaînes dans les apps. Un nom vide reprend celui du fournisseur.')} ${t('Clique sur un nom pour le changer.')}</p></div>
       <div class="row"><button class="btn sm" id="grpOn">${t('Tout activer')}</button><button class="btn sm" id="grpOff">${t('Tout désactiver')}</button><button class="btn sm primary" id="grpAdd">${icon('plus')}${t('Nouveau groupe')}</button></div></div>
     ${groups.length ? `<div class="list" id="grpList">${groups.map((g) => `<div class="item ${g.enabled ? '' : 'off'}" data-key="${esc(g.key)}">
       ${handleBtn(groups.length < 2)}
       ${g.image ? `<div class="logo"><img src="${esc(g.image)}" alt="" loading="lazy" onerror="this.remove()"></div>` : ''}
-      <div class="body"><div class="title">${esc(g.name || t('Sans groupe'))} ${g.customName ? `<span class="faint small">(${esc(g.providerName || t('Sans groupe'))})</span>` : ''} ${g.added ? `<span class="badge accent">${t('Ajouté')}</span>` : ''}</div>
+      <div class="body"><div class="title">${nameEdit(g.name || t('Sans groupe'), g.customName ? g.providerName || t('Sans groupe') : '')} ${g.added ? `<span class="badge accent">${t('Ajouté')}</span>` : ''}</div>
         <div class="meta"><span class="small muted">${t('{on} / {n} chaîne(s) activée(s)', { on: num(g.enabledChannels), n: num(g.channels) })}</span></div></div>
       <div class="actions">
         <a class="btn sm ghost" href="${baseHash()}/${s.id}/channels?group=${encodeURIComponent(g.key)}">${t('Chaînes')}</a>
-        <button class="btn sm ghost" data-rename="${esc(g.key)}">${t('Renommer')}</button>
         <button class="btn sm ghost" data-image="${esc(g.key)}">${icon('camera')}${t('Image')}</button>
         ${g.added ? `<button class="btn ghost icon-only" data-del="${esc(g.key)}" title="${esc(t('Supprimer'))}">${icon('trash')}</button>` : ''}
         ${toggle(`data-enable="${esc(g.key)}" aria-label="${esc(t('Activer'))}"`, g.enabled)}
@@ -646,6 +645,7 @@ async function groupsSection(el, s) {
   };
   if (!list) return;
   stateFilter(list);
+  bindNames(list, 120, (k) => groups.find((x) => x.key === k), (g) => ({ name: g.name || t('Sans groupe'), custom: g.customName || '', original: g.providerName || '' }), (g, name) => api('PATCH', `/iptv/${s.id}/groups`, { key: g.key, name }), (g, name) => Object.assign(g, { customName: name, name: name || g.providerName }));
   sortable(list, async (keys) => (await busy(null, () => api('PUT', `/iptv/${s.id}/groups/order`, { keys }), t('Ordre enregistré'))) && again());
   list.addEventListener('change', async (e) => {
     const k = e.target.dataset.enable;
@@ -654,16 +654,79 @@ async function groupsSection(el, s) {
     else e.target.checked = !e.target.checked;
   });
   list.addEventListener('click', async (e) => {
-    const ren = e.target.closest('[data-rename]');
     const del = e.target.closest('[data-del]');
     const img = e.target.closest('[data-image]');
     if (img) return groupImage(s, groups.find((x) => x.key === img.dataset.image), again);
-    if (ren) {
-      const g = groups.find((x) => x.key === ren.dataset.rename);
-      const r = await modal({ title: t('Renommer le groupe'), okLabel: t('Enregistrer'), body: `<div class="field"><label>${t('Nom')}</label><input name="name" maxlength="120" value="${esc(g.customName)}" placeholder="${esc(g.providerName || '')}"><span class="help">${t('Vide : le nom du fournisseur ({name}).', { name: esc(g.providerName || t('Sans groupe')) })}</span></div>`, onOk: (f) => api('PATCH', `/iptv/${s.id}/groups`, { key: g.key, name: f.name.value }) });
-      if (r) again();
-    } else if (del && (await confirmDialog(t('Supprimer ce groupe ?'), t('Ses chaînes retournent dans leur groupe d’origine.'), t('Supprimer'), true))) {
+    if (del && (await confirmDialog(t('Supprimer ce groupe ?'), t('Ses chaînes retournent dans leur groupe d’origine.'), t('Supprimer'), true))) {
       if (await busy(null, () => api('POST', `/iptv/${s.id}/groups/remove`, { key: del.dataset.del }), t('Groupe supprimé'))) again();
+    }
+  });
+}
+
+// ---- Noms modifiables dans la liste (groupes et chaines) ----------------------------------------
+// Un clic sur le nom ouvre le champ sur place. Entree ou un clic ailleurs enregistre, Tab passe au nom
+// suivant, Echap annule ; vide = le nom d'origine. La liste n'est pas rechargee : elle reste ou elle est.
+
+/** Nom cliquable, suivi du nom d'origine s'il a ete change. */
+function nameEdit(name, original) {
+  return `<span class="name-edit" role="button" tabindex="0" title="${esc(t('Changer le nom'))}">${esc(name)}${icon('pencil')}</span><span class="faint small name-orig">${original ? `(${esc(original)})` : ''}</span>`;
+}
+
+/** find(cle) : l'element ; read(x) : { name, custom, original } ; send(x, nom) : requete ; apply(x, nom) : nouvel etat. */
+function bindNames(list, max, find, read, send, apply) {
+  const open = (span) => {
+    const x = find(span.closest('.item').dataset.key);
+    if (!x || span.hidden) return;
+    const was = read(x);
+    const inp = document.createElement('input');
+    Object.assign(inp, { className: 'name-input', value: was.name, maxLength: max, placeholder: was.original, autocomplete: 'off' });
+    inp.setAttribute('aria-label', t('Nom'));
+    span.hidden = true;
+    span.after(inp);
+    inp.focus();
+    inp.select();
+    let done = false;
+    const close = async (save, step = 0) => {
+      if (done) return;
+      done = true;
+      const typed = inp.value.trim();
+      const name = typed === was.original ? '' : typed;
+      const shown = [...list.querySelectorAll('.name-edit')].filter((s) => s === span || s.offsetParent);
+      const next = step && shown[shown.indexOf(span) + step];
+      if (save && typed !== was.name && name !== was.custom) {
+        inp.disabled = true;
+        if (next) open(next);
+        if (await busy(null, () => send(x, name), t('Enregistré'))) {
+          apply(x, name);
+          const now = read(x);
+          span.firstChild.textContent = now.name;
+          span.nextElementSibling.nextElementSibling.textContent = now.custom ? `(${now.original})` : '';
+        }
+      } else if (next) open(next);
+      inp.remove();
+      span.hidden = false;
+      if (save === 'key' && !next) span.focus();
+    };
+    inp.onblur = () => close(true);
+    inp.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault();
+        if (e.key === 'Escape') inp.value = was.name;
+        close('key');
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        close('key', e.shiftKey ? -1 : 1);
+      }
+    };
+  };
+  list.addEventListener('click', (e) => {
+    const span = e.target.closest('.name-edit');
+    if (span) open(span);
+  });
+  list.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('name-edit')) {
+      e.preventDefault();
+      open(e.target);
     }
   });
 }
@@ -749,16 +812,15 @@ function bindLineup(el, s) {
 async function mergedGroupsSection(el, s, tabs) {
   const { groups } = await api('GET', `/iptv/${s.id}/merged/groups`);
   el.innerHTML = `${tabs}<div class="card" style="margin-top:14px">
-    <div class="card-head"><div><h2>${t('Groupes des chaînes regroupées')}</h2><p>${t('Tirés des groupes du fournisseur, sans pays ni qualité (« FR| FRANCE FHD HD » et « FR| FRANCE HEVC SD » donnent « FRANCE »). Glisse pour réordonner. Un groupe désactivé masque ses chaînes dans les apps. Un nom vide reprend le nom automatique.')}</p></div>
+    <div class="card-head"><div><h2>${t('Groupes des chaînes regroupées')}</h2><p>${t('Tirés des groupes du fournisseur, sans pays ni qualité (« FR| FRANCE FHD HD » et « FR| FRANCE HEVC SD » donnent « FRANCE »). Glisse pour réordonner. Un groupe désactivé masque ses chaînes dans les apps. Un nom vide reprend le nom automatique.')} ${t('Clique sur un nom pour le changer.')}</p></div>
       <div class="row"><button class="btn sm" id="grpOn">${t('Tout activer')}</button><button class="btn sm" id="grpOff">${t('Tout désactiver')}</button><button class="btn sm primary" id="grpAdd">${icon('plus')}${t('Nouveau groupe')}</button></div></div>
     ${groups.length ? `<div class="list" id="grpList">${groups.map((g) => `<div class="item ${g.enabled ? '' : 'off'}" data-key="${esc(g.key)}">
       ${handleBtn(groups.length < 2)}
       ${g.image ? `<div class="logo"><img src="${esc(g.image)}" alt="" loading="lazy" onerror="this.remove()"></div>` : ''}
-      <div class="body"><div class="title">${esc(g.name || t('Sans groupe'))} ${g.customName ? `<span class="faint small">(${esc(g.providerName || t('Sans groupe'))})</span>` : ''} ${g.added ? `<span class="badge accent">${t('Ajouté')}</span>` : ''}</div>
+      <div class="body"><div class="title">${nameEdit(g.name || t('Sans groupe'), g.customName ? g.providerName || t('Sans groupe') : '')} ${g.added ? `<span class="badge accent">${t('Ajouté')}</span>` : ''}</div>
         <div class="meta"><span class="small muted">${t('{on} / {n} chaîne(s) activée(s)', { on: num(g.enabledChannels), n: num(g.channels) })}</span></div></div>
       <div class="actions">
         <a class="btn sm ghost" href="${baseHash()}/${s.id}/channels?group=${encodeURIComponent(g.key)}">${t('Chaînes')}</a>
-        <button class="btn sm ghost" data-rename="${esc(g.key)}">${t('Renommer')}</button>
         <button class="btn sm ghost" data-image="${esc(g.key)}">${icon('camera')}${t('Image')}</button>
         ${g.added ? `<button class="btn ghost icon-only" data-del="${esc(g.key)}" title="${esc(t('Supprimer'))}">${icon('trash')}</button>` : ''}
         ${toggle(`data-enable="${esc(g.key)}" aria-label="${esc(t('Activer'))}"`, g.enabled)}
@@ -776,6 +838,7 @@ async function mergedGroupsSection(el, s, tabs) {
   const list = $('#grpList');
   if (!list) return;
   stateFilter(list);
+  bindNames(list, 120, (k) => groups.find((x) => x.key === k), (g) => ({ name: g.name || t('Sans groupe'), custom: g.customName || '', original: g.providerName || '' }), (g, name) => api('PATCH', base, { key: g.key, name }), (g, name) => Object.assign(g, { customName: name, name: name || g.providerName }));
   sortable(list, async (keys) => (await busy(null, () => api('PUT', `${base}/order`, { keys }), t('Ordre enregistré'))) && again());
   list.addEventListener('change', async (e) => {
     const k = e.target.dataset.enable;
@@ -784,15 +847,10 @@ async function mergedGroupsSection(el, s, tabs) {
     else e.target.checked = !e.target.checked;
   });
   list.addEventListener('click', async (e) => {
-    const ren = e.target.closest('[data-rename]');
     const del = e.target.closest('[data-del]');
     const img = e.target.closest('[data-image]');
     if (img) return groupImage(s, groups.find((x) => x.key === img.dataset.image), again, 'merged/groups');
-    if (ren) {
-      const g = groups.find((x) => x.key === ren.dataset.rename);
-      const r = await modal({ title: t('Renommer le groupe'), okLabel: t('Enregistrer'), body: `<div class="field"><label>${t('Nom')}</label><input name="name" maxlength="120" value="${esc(g.customName)}" placeholder="${esc(g.providerName || '')}"><span class="help">${t('Vide : le nom automatique ({name}).', { name: esc(g.providerName || t('Sans groupe')) })}</span></div>`, onOk: (f) => api('PATCH', base, { key: g.key, name: f.name.value }) });
-      if (r) again();
-    } else if (del && (await confirmDialog(t('Supprimer ce groupe ?'), t('Ses chaînes retournent dans leur groupe automatique.'), t('Supprimer'), true))) {
+    if (del && (await confirmDialog(t('Supprimer ce groupe ?'), t('Ses chaînes retournent dans leur groupe automatique.'), t('Supprimer'), true))) {
       if (await busy(null, () => api('POST', `${base}/remove`, { key: del.dataset.del }), t('Groupe supprimé'))) again();
     }
   });
@@ -839,12 +897,12 @@ async function mergedChannelsSection(el, s) {
       <button class="btn sm" data-bulk="on">${t('Activer')}</button><button class="btn sm" data-bulk="off">${t('Désactiver')}</button><button class="btn sm" data-bulk="move">${t('Déplacer vers…')}</button><button class="btn sm" data-bulk="associate" title="${esc(t('Réunir les chaînes cochées en une seule (même chaîne, noms différents)'))}">${t('Associer')}</button>
       <span class="grow"></span>${sugg.items.length ? `<button class="btn sm ghost" id="mSugg">${esc(t('Suggestions ({n})', { n: sugg.items.length }))}</button>` : ''}
     </div>
-    <p class="small muted">${t('{n} chaîne(s)', { n: num(page.total) })}${reorder ? ' · ' + t('glisse pour réordonner') : f.group ? '' : ' · ' + t('choisis un groupe pour réordonner ses chaînes')}</p>
+    <p class="small muted">${t('{n} chaîne(s)', { n: num(page.total) })} · ${t('clique sur un nom pour le changer')}${reorder ? ' · ' + t('glisse pour réordonner') : f.group ? '' : ' · ' + t('choisis un groupe pour réordonner ses chaînes')}</p>
     ${page.items.length ? `<div class="list" id="chList">${page.items.map((c) => `<div class="item mitem ${c.enabled && !c.hidden ? '' : 'off'}" data-key="${esc(c.mkey)}">
       ${reorder ? handleBtn(page.items.length < 2) : ''}
       <input type="checkbox" class="ch-pick" value="${esc(c.mkey)}" aria-label="${esc(t('Sélectionner'))}">
       <div class="logo">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : icon('tv')}</div>
-      <div class="body"><div class="title">${c.number ? `<span class="faint">${esc(c.number)}</span> ` : ''}${esc(c.name)} ${c.customName ? `<span class="faint small">(${esc(c.autoName)})</span>` : ''}</div>
+      <div class="body"><div class="title">${c.number ? `<span class="faint">${esc(c.number)}</span> ` : ''}${nameEdit(c.name, c.customName ? c.autoName : '')}</div>
         <div class="meta"><span class="badge neutral">${esc(c.groupName || t('Sans groupe'))}</span>${c.hidden ? `<span class="badge warn">${t('Groupe masqué')}</span>` : ''}<span class="mq">${qualityBadges(c)}</span>${c.epg ? '' : `<span class="badge neutral">${t('Sans guide')}</span>`}</div></div>
       <div class="actions"><button class="btn sm ghost" data-vars="1">${c.variants.length > 1 ? esc(t('Qualités ({n})', { n: c.variants.length })) : t('Qualité')}</button><button class="btn sm ghost" data-edit="1">${t('Modifier')}</button>${toggle(`data-enable="${esc(c.mkey)}" aria-label="${esc(t('Activer'))}"`, c.enabled)}</div>
       ${open.has(c.mkey) ? variantRows(c) : ''}</div>`).join('')}</div>` : `<div class="empty">${icon('tv')}<p>${t('Aucune chaîne')}</p></div>`}
@@ -899,6 +957,7 @@ async function mergedChannelsSection(el, s) {
   if (!list) return;
   if (reorder) sortable(list, async (mkeys) => (await busy(null, () => api('PUT', `/iptv/${s.id}/merged/channels/order`, { mkeys }), t('Ordre enregistré'))) && again());
   const itemOf = (mkey) => page.items.find((c) => c.mkey === mkey);
+  bindNames(list, 200, itemOf, (c) => ({ name: c.name, custom: c.customName || '', original: c.autoName }), (c, name) => api('POST', `/iptv/${s.id}/merged/channels/update`, { mkeys: [c.mkey], patch: { name } }), (c, name) => Object.assign(c, { customName: name, name: name || c.autoName }));
   const redraw = (c) => {
     const i = page.items.findIndex((x) => x.mkey === c.mkey);
     if (i >= 0) page.items[i] = c;
@@ -1115,12 +1174,12 @@ async function channelsSection(el, s) {
       <button class="btn sm" data-bulk="on">${t('Activer')}</button><button class="btn sm" data-bulk="off">${t('Désactiver')}</button><button class="btn sm" data-bulk="move">${t('Déplacer vers…')}</button>
       <span class="grow"></span><label class="check-label" title="${esc(t('Modifier le numéro, le nom et le tvg-id directement dans la liste'))}"><input type="checkbox" id="chQuick" ${quick ? 'checked' : ''}> ${t('Édition rapide')}</label><button class="btn sm ghost" id="chKeyword">${t('Modifier par mot-clé…')}</button>
     </div>
-    <p class="small muted">${t('{n} chaîne(s)', { n: num(page.total) })}${reorder ? ' · ' + t('glisse pour réordonner') : f.group ? '' : ' · ' + t('choisis un groupe pour réordonner ses chaînes')}</p>
+    <p class="small muted">${t('{n} chaîne(s)', { n: num(page.total) })} · ${t('clique sur un nom pour le changer')}${reorder ? ' · ' + t('glisse pour réordonner') : f.group ? '' : ' · ' + t('choisis un groupe pour réordonner ses chaînes')}</p>
     ${page.items.length ? `<div class="list" id="chList">${page.items.map((c) => `<div class="item ${c.enabled && c.groupEnabled ? '' : 'off'}" data-key="${esc(c.key)}">
       ${reorder ? handleBtn(page.items.length < 2) : ''}
       <input type="checkbox" class="ch-pick" value="${esc(c.key)}" aria-label="${esc(t('Sélectionner'))}">
       <div class="logo">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : icon('tv')}</div>
-      <div class="body">${quick ? quickFields(c) : `<div class="title">${c.number ? `<span class="faint">${esc(c.number)}</span> ` : ''}${esc(c.name)} ${c.custom.name ? `<span class="faint small">(${esc(c.providerName)})</span>` : ''}</div>`}
+      <div class="body">${quick ? quickFields(c) : `<div class="title">${c.number ? `<span class="faint">${esc(c.number)}</span> ` : ''}${nameEdit(c.name, c.custom.name ? c.providerName : '')}</div>`}
         <div class="meta"><span class="badge neutral">${esc(groupName(c.group))}</span>${c.archiveDays ? `<span class="badge accent">${esc(t('Replay {n} j', { n: c.archiveDays }))}</span>` : ''}${c.groupEnabled ? '' : `<span class="badge warn">${t('Groupe masqué')}</span>`}<span class="ch-guide">${guideBadge(c.guide)}</span></div></div>
       <div class="actions"><button class="btn sm ghost" data-edit="${esc(c.key)}">${t('Modifier')}</button>${toggle(`data-enable="${esc(c.key)}" aria-label="${esc(t('Activer'))}"`, c.enabled)}</div></div>`).join('')}</div>` : `<div class="empty">${icon('tv')}<p>${t('Aucune chaîne')}</p></div>`}
     ${!reorder && page.total > PAGE ? `<div class="row" style="justify-content:center;gap:8px;margin-top:12px">
@@ -1171,6 +1230,11 @@ async function channelsSection(el, s) {
   if (!list) return;
   if (reorder) sortable(list, async (keys) => (await busy(null, () => api('PUT', `/iptv/${s.id}/channels/order`, { keys }), t('Ordre enregistré'))) && again());
   if (quick) bindQuick(list, s, page.items);
+  else
+    bindNames(list, 200, (k) => page.items.find((c) => c.key === k), (c) => ({ name: c.name, custom: c.custom.name || '', original: c.provider.name || c.providerName }), (c, name) => api('POST', `/iptv/${s.id}/channels/update`, { keys: [c.key], patch: { name } }), (c, name) => {
+      c.custom.name = name;
+      c.name = name || c.provider.name || c.providerName;
+    });
   list.addEventListener('change', async (e) => {
     const k = e.target.dataset.enable;
     if (k === undefined) return;

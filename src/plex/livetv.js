@@ -317,6 +317,8 @@ async function tune(profile, c) {
   }
   const s = { id, consumer: '0', chan: c.r.uuid, profileId: profile.id, mode, isHls, src, streams: info.streams, bitrate: info.bitrate, at: Date.now(), startedAt: Date.now(), name: c.r.name, hlsId: null, viewer: activity.viewer() };
   live.set(id, s);
+  // Decoupage lance tout de suite : l'app ne demande la liste qu'environ une demi-seconde plus tard.
+  if (src && !isHls && !jl().providerHls(c.r, src) && hls.available({ copyOnly: true })) hls.warm(remuxOf(s, c.r));
   return s;
 }
 
@@ -409,6 +411,19 @@ function tuneBody(req, s) {
   return { size: 1, identifier: PROVIDER, Metadata: [md], MediaSubscription: [{ key: s.id, type: 12, title: s.name, MediaGrabOperation: op, Timeline: { Metadata: [prog] } }] };
 }
 
+/** Reconditionnement en HLS (sans conversion) d'une chaine MPEG-TS, cree une fois par session. */
+function remuxOf(s, r) {
+  const known = s.hlsId && hls.get(s.hlsId);
+  if (known) return known;
+  const video = s.streams.find((x) => x.Type === 'Video');
+  const audio = s.streams.find((x) => x.Type === 'Audio');
+  const decision = { directPlay: false, reasons: ['ContainerNotSupported'], copyVideo: true, copyAudio: true, transcoding: { container: 'ts', videoCodec: 'h264', audioCodec: 'aac', maxAudioChannels: 8, maxBitrate: 0 } };
+  const input = `http://127.0.0.1:${PORT}/Videos/${r.uuid}/live/stream.ts?ls=${s.id}&relay=1`;
+  const url = hls.prepare({ itemUuid: r.uuid, msid: s.id, token: '', container: 'ts', live: true, input, runtime: 0, decision, audio, video, bitrate: s.bitrate, profileId: s.profileId, name: r.name });
+  s.hlsId = url.match(/\/hls\/([0-9a-f]{32})\//)[1];
+  return hls.get(s.hlsId);
+}
+
 /** Liste HLS de la session : celle du fournisseur (relayee ou lue a la source), sinon FFmpeg (copie). */
 async function serveSession(req, res, s) {
   const r = store.channel(s.chan);
@@ -424,17 +439,8 @@ async function serveSession(req, res, s) {
     return relay.serveChannelPlaylist(req, res, rs, r, src, `/livetv/sessions/${s.id}/${s.consumer}`, urlOf);
   }
   // Flux MPEG-TS sans version HLS : reconditionne en HLS par FFmpeg, sans conversion.
-  let h = s.hlsId && hls.get(s.hlsId);
-  if (!h) {
-    if (!hls.available({ copyOnly: true })) return res.status(503).send('FFmpeg indisponible');
-    const video = s.streams.find((x) => x.Type === 'Video');
-    const audio = s.streams.find((x) => x.Type === 'Audio');
-    const decision = { directPlay: false, reasons: ['ContainerNotSupported'], copyVideo: true, copyAudio: true, transcoding: { container: 'ts', videoCodec: 'h264', audioCodec: 'aac', maxAudioChannels: 8, maxBitrate: 0 } };
-    const input = `http://127.0.0.1:${PORT}/Videos/${r.uuid}/live/stream.ts?ls=${s.id}&relay=1`;
-    const url = hls.prepare({ itemUuid: r.uuid, msid: s.id, token: '', container: 'ts', live: true, input, runtime: 0, decision, audio, video, bitrate: s.bitrate, profileId: s.profileId, name: r.name });
-    s.hlsId = url.match(/\/hls\/([0-9a-f]{32})\//)[1];
-    h = hls.get(s.hlsId);
-  }
+  if (!(s.hlsId && hls.get(s.hlsId)) && !hls.available({ copyOnly: true })) return res.status(503).send('FFmpeg indisponible');
+  const h = remuxOf(s, r);
   res.redirect(302, `/video/:/transcode/universal/session/${h.id}/base/index.m3u8`);
 }
 
@@ -492,7 +498,7 @@ function timeline(req, q) {
   if (String(q.state) !== 'stopped') activity.touch(s.viewer, s.chan, { report: true, paused: q.state === 'paused' });
   else {
     activity.stop(s.viewer, s.chan);
-    if (s.hlsId) hls.stopFor({ itemUuid: s.chan, profileId: s.profileId });
+    if (s.hlsId) hls.stopFor({ sessionId: s.hlsId }); // seulement la sienne : la chaine peut deja etre relancee
     live.delete(s.id);
     log(`${s.name} : lecture arrêtée`);
   }

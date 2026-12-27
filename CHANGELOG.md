@@ -3,6 +3,15 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
+## Non publié
+
+### Modifications
+- **TV en direct** : les groupes et les chaînes se renomment d'un clic sur leur nom, dans la liste. Tab passe au
+  suivant, Échap annule, un nom vide reprend celui d'origine. La fenêtre *Renommer* des groupes disparaît.
+- **TV en direct** : les chaînes s'ouvrent plus vite dans les apps qui les lisent en HLS (Plex, Emby, web). Segments
+  de 2 s au lieu de 4, l'avance envoyée par le fournisseur à l'ouverture est gardée, et Plex n'attend plus pour lancer
+  le découpage.
+
 ## 0.4.1 — 2026-12-27
 
 ### Ajouts

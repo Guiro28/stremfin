@@ -248,8 +248,6 @@ UI.add({
   "Tu pourras y déplacer des chaînes depuis l’onglet Chaînes. Il reste quand la liste change.": "Du kannst Sender über den Reiter Sender hineinverschieben. Sie bleibt, wenn sich die Liste ändert.",
   "Groupe activé": "Gruppe aktiviert",
   "Groupe désactivé": "Gruppe deaktiviert",
-  "Renommer le groupe": "Gruppe umbenennen",
-  "Vide : le nom du fournisseur ({name}).": "Leer: der Name des Anbieters ({name}).",
   "Supprimer ce groupe ?": "Diese Gruppe löschen?",
   "Ses chaînes retournent dans leur groupe d’origine.": "Ihre Sender kehren in ihre ursprüngliche Gruppe zurück.",
   "Groupe supprimé": "Gruppe gelöscht",
@@ -1544,7 +1542,6 @@ UI.add({
   "Profils en « lu à la source » : la meilleure qualité qui répond est choisie au lancement, mais Stremfin ne voit pas le flux et ne peut pas changer de qualité en cours de lecture.": "Profile mit „an der Quelle abgespielt“: Die beste antwortende Qualität wird beim Start gewählt, aber Stremfin sieht den Stream nicht und kann die Qualität während der Wiedergabe nicht wechseln.",
   "Groupes des chaînes regroupées": "Gruppen der zusammengeführten Sender",
   "Tirés des groupes du fournisseur, sans pays ni qualité (« FR| FRANCE FHD HD » et « FR| FRANCE HEVC SD » donnent « FRANCE »). Glisse pour réordonner. Un groupe désactivé masque ses chaînes dans les apps. Un nom vide reprend le nom automatique.": "Aus den Gruppen des Anbieters übernommen, ohne Land und Qualität („FR| FRANCE FHD HD“ und „FR| FRANCE HEVC SD“ ergeben „FRANCE“). Zum Umsortieren ziehen. Eine deaktivierte Gruppe blendet ihre Sender in den Apps aus. Ein leerer Name übernimmt den automatischen Namen.",
-  "Vide : le nom automatique ({name}).": "Leer: der automatische Name ({name}).",
   "Ses chaînes retournent dans leur groupe automatique.": "Seine Sender kehren in ihre automatische Gruppe zurück.",
   "en panne : {why}": "gestört: {why}",
   "à la main": "manuell",
@@ -1867,5 +1864,8 @@ UI.add({
   "Cache vide": "Cache leer",
   "Taille du cache": "Cache-Größe",
   "Mettre à jour yt-dlp automatiquement": "yt-dlp automatisch aktualisieren",
-  "Une vérification par jour. Une nouvelle version officielle est installée toute seule, après contrôle de son empreinte.": "Wird einmal täglich geprüft. Eine neue offizielle Version wird nach Prüfung ihrer Prüfsumme von selbst installiert."
+  "Une vérification par jour. Une nouvelle version officielle est installée toute seule, après contrôle de son empreinte.": "Wird einmal täglich geprüft. Eine neue offizielle Version wird nach Prüfung ihrer Prüfsumme von selbst installiert.",
+  "Clique sur un nom pour le changer.": "Klicke auf einen Namen, um ihn zu ändern.",
+  "clique sur un nom pour le changer": "klicke auf einen Namen, um ihn zu ändern",
+  "Changer le nom": "Namen ändern"
 });

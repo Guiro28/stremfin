@@ -248,8 +248,6 @@ UI.add({
   "Tu pourras y déplacer des chaînes depuis l’onglet Chaînes. Il reste quand la liste change.": "You can move channels into it from the Channels tab. It stays when the list changes.",
   "Groupe activé": "Group turned on",
   "Groupe désactivé": "Group turned off",
-  "Renommer le groupe": "Rename the group",
-  "Vide : le nom du fournisseur ({name}).": "Empty: the provider's name ({name}).",
   "Supprimer ce groupe ?": "Delete this group?",
   "Ses chaînes retournent dans leur groupe d’origine.": "Its channels go back to their own group.",
   "Groupe supprimé": "Group deleted",
@@ -1544,7 +1542,6 @@ UI.add({
   "Profils en « lu à la source » : la meilleure qualité qui répond est choisie au lancement, mais Stremfin ne voit pas le flux et ne peut pas changer de qualité en cours de lecture.": "Profiles in “played at the source”: the best responding quality is chosen at start, but Stremfin doesn't see the stream and can't switch quality during playback.",
   "Groupes des chaînes regroupées": "Groups of merged channels",
   "Tirés des groupes du fournisseur, sans pays ni qualité (« FR| FRANCE FHD HD » et « FR| FRANCE HEVC SD » donnent « FRANCE »). Glisse pour réordonner. Un groupe désactivé masque ses chaînes dans les apps. Un nom vide reprend le nom automatique.": "Taken from the provider's groups, without country or quality (“FR| FRANCE FHD HD” and “FR| FRANCE HEVC SD” give “FRANCE”). Drag to reorder. A turned-off group hides its channels in the apps. An empty name uses the automatic name.",
-  "Vide : le nom automatique ({name}).": "Empty: the automatic name ({name}).",
   "Ses chaînes retournent dans leur groupe automatique.": "Its channels go back to their automatic group.",
   "en panne : {why}": "failing: {why}",
   "à la main": "manual",
@@ -1867,5 +1864,8 @@ UI.add({
   "Cache vide": "Cache empty",
   "Taille du cache": "Cache size",
   "Mettre à jour yt-dlp automatiquement": "Update yt-dlp automatically",
-  "Une vérification par jour. Une nouvelle version officielle est installée toute seule, après contrôle de son empreinte.": "Checked once a day. A new official version is installed on its own, after verifying its checksum."
+  "Une vérification par jour. Une nouvelle version officielle est installée toute seule, après contrôle de son empreinte.": "Checked once a day. A new official version is installed on its own, after verifying its checksum.",
+  "Clique sur un nom pour le changer.": "Click a name to change it.",
+  "clique sur un nom pour le changer": "click a name to change it",
+  "Changer le nom": "Change the name"
 });

@@ -6,7 +6,7 @@
 // loin de ce qu'ecrit FFmpeg (avance rapide, reprise) relance FFmpeg a partir de lui.
 // Une session sans demande depuis 2 minutes, ou dont la lecture s'arrete, est fermee.
 // Chaines en direct (IPTV, opts.live) : pas de duree ni d'avance rapide ; FFmpeg ecrit une fenetre
-// glissante de segments de 4 s (les plus vieux effaces) et la liste servie est la sienne. La
+// glissante de segments de 2 s (les plus vieux effaces) et la liste servie est la sienne. La
 // session se ferme apres une minute sans demande.
 const fs = require('fs');
 const path = require('path');
@@ -20,7 +20,7 @@ const SEGMENT = 6;
 // Des segments plus courts prendraient du retard sur la liste (sauts et fin du film fausses).
 const COPY_SEGMENT = 12;
 const lengthOf = (s) => (s.decision.copyVideo ? COPY_SEGMENT : SEGMENT);
-const LIVE_SEGMENT = 4;
+const LIVE_SEGMENT = 2; // court : l'app attend 2 segments avant la premiere image
 const IDLE = 120e3;
 const LIVE_IDLE = 60e3;
 const FRESH = 10e3;
@@ -156,16 +156,21 @@ async function master(s) {
   return ['#EXTM3U', `#EXT-X-STREAM-INF:BANDWIDTH=${Math.round(bandwidth)},RESOLUTION=${width || 1920}x${height || 1080}${s.fps ? `,FRAME-RATE=${s.fps.toFixed(3)}` : ''}`, `main.m3u8`, ''].join('\n');
 }
 
+/** Direct : lance FFmpeg sans attendre que l'app demande la liste. false si la conversion est refusee. */
+function warm(s) {
+  if (s.proc || s.everStarted) return true;
+  if (!allowed(s)) return false;
+  s.everStarted = true;
+  startAt(s, 0);
+  return true;
+}
+
 /**
  * Direct : liste de FFmpeg (fenetre glissante), servie quand elle a 2 segments (FFmpeg lance a la
  * premiere demande), ou null si FFmpeg n'en ecrit pas dans les 25 s.
  */
 async function livePlaylist(s) {
-  if (!s.proc && !s.everStarted) {
-    if (!allowed(s)) return null;
-    s.everStarted = true;
-    startAt(s, 0);
-  }
+  if (!warm(s)) return null;
   const file = path.join(s.dir, 'ffmpeg.m3u8');
   const deadline = Date.now() + 25000;
   while (Date.now() < deadline) {
@@ -175,7 +180,7 @@ async function livePlaylist(s) {
     } catch {}
     if ((text.match(/#EXTINF/g) || []).length >= 2) return text;
     if (!s.proc) return text || null;
-    await sleep(200);
+    await sleep(50);
   }
   return null;
 }
@@ -286,7 +291,7 @@ function args(s, n) {
     filters.push('format=yuv420p');
     if (enc?.upload) filters.push(enc.upload);
     out.push('-vf', filters.join(','), '-c:v', enc ? enc.name : 'libx264', ...(enc ? enc.options(bitrate) : ['-preset', 'veryfast', '-crf', '21']).map(String));
-    // Une image cle au debut de chaque segment : les segments durent exactement 6 s (4 s en direct).
+    // Une image cle au debut de chaque segment : les segments durent exactement 6 s (2 s en direct).
     out.push('-force_key_frames', `expr:gte(t,n_forced*${s.live ? LIVE_SEGMENT : SEGMENT})`);
   }
   // Son.
@@ -304,9 +309,9 @@ function args(s, n) {
   // Segments, numerotes a partir de n, horodates a leur place dans la video.
   const ext = s.fmp4 ? 'mp4' : 'ts';
   if (s.live) {
-    // Direct : fenetre glissante de 8 segments de 4 s, les plus vieux effaces.
-    out.push('-max_muxing_queue_size', '2048', '-f', 'hls', '-hls_time', String(LIVE_SEGMENT), '-hls_list_size', '8', '-start_number', '0');
-    out.push('-hls_flags', 'delete_segments+temp_file+independent_segments+omit_endlist', '-hls_delete_threshold', '4');
+    // Direct : fenetre glissante de 16 segments de 2 s, les plus vieux effaces.
+    out.push('-max_muxing_queue_size', '2048', '-f', 'hls', '-hls_time', String(LIVE_SEGMENT), '-hls_list_size', '16', '-start_number', '0');
+    out.push('-hls_flags', 'delete_segments+temp_file+independent_segments+omit_endlist', '-hls_delete_threshold', '8');
     out.push('-hls_segment_type', s.fmp4 ? 'fmp4' : 'mpegts');
     if (s.fmp4) out.push('-hls_fmp4_init_filename', 'init.mp4');
     out.push('-hls_segment_filename', `%d.${ext}`, 'ffmpeg.m3u8');
@@ -571,4 +576,4 @@ function list() {
   return [...sessions.values()].map((s) => ({ name: s.name, converting: !!s.proc, copyVideo: s.decision.copyVideo, copyAudio: s.decision.copyAudio, reasons: s.decision.reasons, segment: s.lastSegment }));
 }
 
-module.exports = { prepare, get, master, playlist, segment, init, stopFor, available, running, list, withSubtitle, sendSubtitle, output, methodOf, lightOf, SEGMENT };
+module.exports = { warm, prepare, get, master, playlist, segment, init, stopFor, available, running, list, withSubtitle, sendSubtitle, output, methodOf, lightOf, SEGMENT };
