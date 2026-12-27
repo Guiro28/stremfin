@@ -907,6 +907,11 @@ router.post('/api/collections/:id/groups/:fid/transfer', (req, res) => {
   if (id) res.json({ id });
 });
 
+// Ordre des titres d'un ou plusieurs groupes : { groups: [id], sort } ("" : celui de leurs listes).
+router.put('/api/collections/:id/sort', themeOwner, (req, res) => {
+  if (attempt(res, () => (collections.setSort(req.params.id, req.body?.groups, String(req.body?.sort || '')), true))) res.json({ ok: true });
+});
+
 // Miniature d'un theme ou d'un groupe (?target=groupe), pour l'interface.
 router.get('/api/collections/:id/thumb', async (req, res) => {
   let c = collections.byId(req.params.id);

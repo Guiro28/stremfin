@@ -642,17 +642,20 @@ async function collectionSource(src, skip = 0) {
   }
   // Films realises par quelqu'un (/discover melange tout ce qu'il a fait : production, scenario...).
   if (kind === 'DIRECTOR' && id) {
-    const r = await get(`/person/${id}/movie_credits`, {}, opts);
-    const seen = new Set();
-    const all = (r.crew || [])
-      .filter((x) => x.job === 'Director' && x.vote_count >= 20 && !(x.genre_ids || []).some((g) => g === 99 || g === 10402) && !seen.has(x.id) && seen.add(x.id))
-      .sort((a, b) => b.vote_count - a.vote_count);
+    const all = directed(await get(`/person/${id}/movie_credits`, {}, opts));
     const from = Number(skip) || 0;
     return { metas: all.slice(from, from + 20).map((x) => previewOf(x, 'movie')), total: all.length };
   }
   if (kind === 'COLLECTION' && id) return { metas: page > 1 ? [] : (await collection(id)).parts };
+  const params = { page, ...discoverParams(src, kind, id, mediaType) };
+  const r = await get(`/discover/${mediaType}`, params, opts);
+  return { metas: (r.results || []).map((x) => previewOf(x, type)), total: r.total_results };
+}
+
+/** Parametres de /discover d'une source (sans la page). */
+function discoverParams(src, kind, id, mediaType) {
   const f = src.filters || {};
-  const params = { page, sort_by: src.sortBy || 'popularity.desc' };
+  const params = { sort_by: src.sortBy || 'popularity.desc' };
   if (f.withGenres) params.with_genres = String(f.withGenres);
   if (f.year) params[mediaType === 'movie' ? 'primary_release_year' : 'first_air_date_year'] = Number(f.year);
   for (const [k, v] of Object.entries(f)) {
@@ -664,8 +667,124 @@ async function collectionSource(src, skip = 0) {
   if (kind === 'PERSON' && id) params.with_people = id;
   // Tri par note : seulement des titres assez votes (sinon des inconnus a 10/10 en tete).
   if (/^vote_average/.test(params.sort_by) && !params['vote_count.gte']) params['vote_count.gte'] = 200;
-  const r = await get(`/discover/${mediaType}`, params, opts);
-  return { metas: (r.results || []).map((x) => previewOf(x, type)), total: r.total_results };
+  return params;
+}
+
+// ---- Groupe dans un ordre choisi ------------------------------------------------------------
+
+const dateOf = (x) => x.release_date || x.first_air_date || '';
+const titleOf = (x) => String(x.title || x.name || '');
+const byTitle = new Intl.Collator('fr', { numeric: true, ignorePunctuation: true, sensitivity: 'base' });
+// Ordres au choix d'un groupe : comparaison de deux titres (reponses de TMDB).
+const ORDERS = {
+  popular: (a, b) => (b.popularity || 0) - (a.popularity || 0),
+  recent: (a, b) => dateOf(b).localeCompare(dateOf(a)),
+  rating: (a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0),
+  oldest: (a, b) => dateOf(a).localeCompare(dateOf(b)),
+  name: (a, b) => byTitle.compare(titleOf(a), titleOf(b))
+};
+
+// Pages lues par source pour l'ordre alphabetique (20 titres par page, les plus populaires).
+const NAME_PAGES = 25;
+
+/** Votes demandes par les filtres d'une source, ou 0. */
+const votesOf = (src) => Number(src.filters?.['vote_count.gte'] ?? src.filters?.voteCountGte) || 0;
+
+/** Lecteur d'une source dans cet ordre : page(n) -> titres bruts de TMDB, null a la fin. */
+function orderedReader(src, order, votes) {
+  const mediaType = String(src.mediaType || '').toUpperCase() === 'TV' ? 'tv' : 'movie';
+  const kind = String(src.tmdbSourceType || 'DISCOVER').toUpperCase();
+  const id = Number(src.tmdbId) || null;
+  const opts = { ttl: 3 * HOUR, stale: 2 * DAY };
+  const typed = (x) => ({ ...x, media_type: x.media_type || mediaType });
+  // Liste, saga, realisateur : lus en entier, puis tries ici.
+  const whole = {
+    LIST: async () => {
+      const first = await get(`/list/${id}`, { page: 1 }, opts);
+      const pages = Math.min(LIST_PAGES, Number(first.total_pages) || 1);
+      const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => get(`/list/${id}`, { page: i + 2 }, opts)));
+      return [first, ...rest].flatMap((r) => r.items || []).map(typed).filter((x) => (src.onlyType ? x.media_type === mediaType : ['movie', 'tv'].includes(x.media_type)));
+    },
+    COLLECTION: async () => ((await get(`/collection/${id}`)).parts || []).filter((x) => x.release_date).map((x) => ({ ...x, media_type: 'movie' })),
+    DIRECTOR: async () => directed(await get(`/person/${id}/movie_credits`, {}, opts)).map((x) => ({ ...x, media_type: 'movie' }))
+  }[kind];
+  if (whole && id) return async (n) => (n > 1 ? null : (await whole()).sort(ORDERS[order]));
+
+  const params = discoverParams(src, kind, id, mediaType);
+  const date = mediaType === 'movie' ? 'primary_release_date' : 'first_air_date';
+  params.sort_by = { popular: 'popularity.desc', recent: `${date}.desc`, rating: 'vote_average.desc', oldest: `${date}.asc`, name: 'popularity.desc' }[order];
+  if (votes) params['vote_count.gte'] = Math.max(votes, Number(params['vote_count.gte']) || 0);
+  if (order === 'recent' || order === 'oldest') {
+    // Titres deja sortis seulement (sinon ceux annonces pour dans dix ans ouvrent la liste).
+    const today = new Date().toISOString().slice(0, 10);
+    if (!params[`${date}.lte`] || params[`${date}.lte`] > today) params[`${date}.lte`] = today;
+  }
+  const load = (n) => get(`/discover/${mediaType}`, { page: n, ...params }, opts);
+  const rows = (r) => (r.results || []).map((x) => ({ ...x, media_type: mediaType }));
+  // TMDB range par titre d'origine, pas par le titre affiche : les plus populaires sont tries ici.
+  if (order === 'name') {
+    return async (n) => {
+      if (n > 1) return null;
+      const first = await load(1);
+      const pages = Math.min(NAME_PAGES, Number(first.total_pages) || 1);
+      const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => load(i + 2)));
+      return [first, ...rest].flatMap(rows).sort(ORDERS.name);
+    };
+  }
+  return async (n) => {
+    if (n > 500) return null;
+    const list = rows(await load(n));
+    return list.length ? list : null;
+  };
+}
+
+/**
+ * Plusieurs sources TMDB reunies dans un seul ordre (popular, recent, rating, oldest, name), sans
+ * doublons : a chaque tour, le premier titre des listes, deja triees. partial : une source ne repond pas.
+ */
+async function orderedSources(sources, order, skip = 0, size = 50) {
+  if (!enabled() || !ORDERS[order]) return { metas: [] };
+  // Votes minimum : ceux que demandent les listes du groupe, pour que des inconnus n'ouvrent pas la liste.
+  const asked = sources.map(votesOf).filter(Boolean);
+  const votes = order === 'popular' || order === 'name' ? 0 : order === 'rating' ? (asked.length ? Math.max(...asked) : 200) : asked.length ? Math.min(...asked) : 10;
+  let partial = false;
+  const streams = sources.map((src) => ({ read: orderedReader(src, order, votes), items: [], at: 0, page: 0, done: false }));
+  const next = async (s) => {
+    try {
+      const items = await s.read(++s.page);
+      s.items = items || [];
+      s.done = !items?.length;
+    } catch {
+      s.items = [];
+      s.done = partial = true;
+    }
+    s.at = 0;
+  };
+  await Promise.all(streams.map(next));
+  const want = skip + size;
+  const out = [];
+  const seen = new Set();
+  for (;;) {
+    let best = null;
+    for (const s of streams) if (!s.done && (!best || ORDERS[order](s.items[s.at], best.items[best.at]) < 0)) best = s;
+    if (!best || out.length >= want) break;
+    const x = best.items[best.at++];
+    const key = `${x.media_type}|${x.id}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(x);
+    }
+    if (best.at >= best.items.length) await next(best);
+  }
+  return { metas: out.slice(skip, want).map((x) => previewOf(x, x.media_type === 'tv' ? 'series' : 'movie')), partial };
+}
+
+/** Films realises par quelqu'un, d'apres ses credits, du plus connu au moins connu. */
+function directed(r) {
+  const seen = new Set();
+  return (r.crew || [])
+    .filter((x) => x.job === 'Director' && x.vote_count >= 20 && !(x.genre_ids || []).some((g) => g === 99 || g === 10402) && !seen.has(x.id) && seen.add(x.id))
+    .sort((a, b) => b.vote_count - a.vote_count);
 }
 
 // ---- Sagas -------------------------------------------------------------------------
@@ -782,4 +901,4 @@ async function spotlight(limit = 10) {
   return metas.filter(Boolean);
 }
 
-module.exports = { iso, isDubbed, lookup: get, trending, shortMovies, personCredits, searchId, ADDON_URL, enabled, spotlight, collectionSource, checkKey, resolve, imdbIdOf, meta, previewMeta, released, collection, catalog, addons, warm };
+module.exports = { iso, isDubbed, lookup: get, trending, shortMovies, personCredits, searchId, ADDON_URL, enabled, spotlight, collectionSource, orderedSources, checkKey, resolve, imdbIdOf, meta, previewMeta, released, collection, catalog, addons, warm };

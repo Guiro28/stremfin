@@ -1866,5 +1866,13 @@ UI.add({
   "Une vérification par jour. Une nouvelle version officielle est installée toute seule, après contrôle de son empreinte.": "Controllo una volta al giorno. Una nuova versione ufficiale viene installata da sola, dopo la verifica della sua impronta.",
   "Clique sur un nom pour le changer.": "Fai clic su un nome per cambiarlo.",
   "clique sur un nom pour le changer": "fai clic su un nome per cambiarlo",
-  "Changer le nom": "Cambia il nome"
+  "Changer le nom": "Cambia il nome",
+  "Ordre des titres": "Ordine dei titoli",
+  "Listes mélangées": "Liste mescolate",
+  "Ordre de la liste": "Ordine della lista",
+  "Nouveautés": "Novità",
+  "Mieux notés": "Più votati",
+  "Plus anciens": "Più vecchi",
+  "De A à Z": "Dalla A alla Z",
+  "Le même pour tous les groupes. Chaque groupe peut aussi avoir le sien.": "Lo stesso per tutti i gruppi. Ogni gruppo può anche avere il suo."
 });

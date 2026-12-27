@@ -5,6 +5,11 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 
 ## Non publié
 
+### Ajouts
+- **Bibliothèques** : chaque groupe fait de listes TMDB a son menu *Ordre des titres* : listes mélangées (comme avant),
+  populaires, nouveautés, mieux notés, plus anciens ou de A à Z. Les listes d'un addon gardent leur ordre.
+  Un menu en tête de la bibliothèque donne le même ordre à tous ses groupes (*Personnalisé* s'ils diffèrent).
+
 ### Modifications
 - **TV en direct** : les groupes et les chaînes se renomment d'un clic sur leur nom, dans la liste. Tab passe au
   suivant, Échap annule, un nom vide reprend celui d'origine. La fenêtre *Renommer* des groupes disparaît.

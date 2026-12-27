@@ -145,6 +145,7 @@ function addBuiltins(rawIds) {
     if (c) {
       const kept = new Set(raw.folders.map(fid));
       libraryImages.moveTargets(c, new Map(Object.keys(c.images || {}).filter((t) => !kept.has(t.split(':')[0])).map((t) => [t, null])));
+      delete c.sorts;
     }
     return store(raw, { builtin: true }).id;
   });
@@ -412,6 +413,7 @@ function saveManual(id, body, owner = null) {
   const raw = { autoTile: true, ...c?.data, id: c?.data.id || (main ? MAIN_ID : `stremfin-${crypto.randomBytes(8).toString('hex')}`), title, folders, ...(type ? { type } : {}) };
   const saved = store(raw, { manual: true }, main ? MAIN_ID : null);
   if (!c && owner) saved.owner = owner;
+  pruneSorts(saved);
   config.save();
   log(`« ${title} » ${c ? 'modifiee' : 'creee'} (${folders.length} groupe(s))`);
   return saved.id;
@@ -442,10 +444,12 @@ function transferGroup(fromId, folderId, toId, move = false) {
   };
   libraryImages.copyTarget(a, folderId, b, id);
   put(b, [...b.data.folders, { ...f, id, sources }]);
+  if (orderOf(a, folderId)) b.sorts = { ...b.sorts, [id]: orderOf(a, folderId) };
   if (move) {
     libraryImages.moveTargets(a, new Map([folderId, ...(f.sources || []).map((_, i) => `${folderId}:${i}`)].map((t) => [t, null])));
     put(a, a.data.folders.filter((x) => x !== f));
     libraryImages.dropAuto(a, '');
+    pruneSorts(a);
   }
   config.save();
   log(`groupe « ${f.title} » ${move ? 'deplace' : 'copie'} de « ${a.title} » vers « ${b.title} »`);
@@ -690,8 +694,9 @@ function addon(profile) {
  */
 function folderView(colId, folderId, type) {
   const c = byId(colId);
-  if (type) return { key: `colt|${colId}|${c?.rev || ''}|${folderId}|${type}`, addonUrl: ADDON_URL, type, catId: `colt:${colId}:${folderId}:${type}`, hasSkip: true, warmMax: folderWarmMax(c, folderId) };
-  return { key: `colf|${colId}|${c?.rev || ''}|${folderId}`, addonUrl: ADDON_URL, type: 'movie', catId: `colf:${colId}:${folderId}`, hasSkip: true, warmMax: folderWarmMax(c, folderId) };
+  const order = c && orderOf(c, folderId) ? `|${orderOf(c, folderId)}` : '';
+  if (type) return { key: `colt|${colId}|${c?.rev || ''}|${folderId}|${type}${order}`, addonUrl: ADDON_URL, type, catId: `colt:${colId}:${folderId}:${type}`, hasSkip: true, warmMax: folderWarmMax(c, folderId) };
+  return { key: `colf|${colId}|${c?.rev || ''}|${folderId}${order}`, addonUrl: ADDON_URL, type: 'movie', catId: `colf:${colId}:${folderId}`, hasSkip: true, warmMax: folderWarmMax(c, folderId) };
 }
 
 /** Dossiers d'une collection qui ont des sources de ce type : [{ id, title }]. */
@@ -812,12 +817,50 @@ function warmViews(c) {
   });
 }
 
+// Ordres au choix pour les titres d'un groupe (src/tmdb.js) ; sans choix : ses listes en alternance.
+const SORTS = ['popular', 'recent', 'rating', 'oldest', 'name'];
+
+/** Ordre choisi pour un groupe, ou null. Garde a part du contenu (c.sorts) : une bibliotheque fournie suit toujours Stremfin. */
+const orderOf = (c, folderId) => (SORTS.includes(c.sorts?.[folderId]) ? c.sorts[folderId] : null);
+
+/** Choisit l'ordre des titres d'un ou plusieurs groupes ("" : celui de leurs listes). */
+function setSort(id, folderIds, sort) {
+  const c = byId(id);
+  const known = new Set((c?.data.folders || []).map(fid));
+  if (!Array.isArray(folderIds) || !folderIds.length || !folderIds.every((x) => known.has(x))) throw new Error('Bibliothèque ou groupe introuvable');
+  if (sort && !SORTS.includes(sort)) throw new Error('Ordre inconnu');
+  c.sorts = { ...c.sorts, ...Object.fromEntries(folderIds.map((x) => [x, sort || undefined])) };
+  pruneSorts(c);
+  config.save();
+}
+
+/** Oublie l'ordre des groupes disparus. */
+function pruneSorts(c) {
+  if (!c.sorts) return;
+  const known = new Set((c.data.folders || []).map(fid));
+  c.sorts = Object.fromEntries(Object.entries(c.sorts).filter(([k, v]) => v && known.has(k)));
+  if (!Object.keys(c.sorts).length) delete c.sorts;
+}
+
 /**
- * Contenu d'un dossier : ses sources fusionnees en alternance, sans doublons.
+ * Contenu d'un dossier : ses sources fusionnees en alternance, sans doublons, ou dans l'ordre choisi.
+ * Une liste d'addon garde toujours son ordre : elle alterne avec les listes TMDB, triees ensemble.
  * partial : une source n'a rien donne (addon qui prepare encore sa liste), a refaire bientot.
  */
 function folderPage(c, folderId, skip, type) {
-  return require('./catalog').mergeViews(folderSources(c, folderId, type), skip, { pageSize: PAGE, max: maxItems() });
+  const list = folderCatalogs(c, folderId, type);
+  const order = orderOf(c, folderId);
+  const sorted = order ? list.filter((x) => x.src.provider === 'tmdb') : [];
+  if (sorted.length && sorted.length === list.length) return orderedPage(c, folderId, skip, type);
+  const views = list.filter((x) => !sorted.includes(x)).map((x) => x.view);
+  if (sorted.length) views.unshift({ key: `cols|${c.id}|${c.rev}|${folderId}|${type || ''}|${order}`, addonUrl: ADDON_URL, type: type || 'movie', catId: `cols:${c.id}:${folderId}:${type || ''}`, hasSkip: true });
+  return require('./catalog').mergeViews(views, skip, { pageSize: PAGE, max: maxItems() });
+}
+
+/** Listes TMDB d'un groupe, reunies dans l'ordre choisi. */
+function orderedPage(c, folderId, skip, type) {
+  const sources = folderCatalogs(c, folderId, type).filter((x) => x.src.provider === 'tmdb').map((x) => x.src);
+  return require('./tmdb').orderedSources(sources, orderOf(c, folderId), skip, PAGE);
 }
 
 /** Point d'entree de l'addon virtuel (appele par stremio.catalog). */
@@ -830,6 +873,7 @@ async function catalog(type, id, extra = {}) {
   if (kind === 'colf') return folderPage(c, folderId, skip);
   // Dossier limite a un type (rangee d'une bibliotheque a theme) : index = movie | series.
   if (kind === 'colt') return folderPage(c, folderId, skip, index === 'series' ? 'series' : 'movie');
+  if (kind === 'cols') return orderedPage(c, folderId, skip, index);
   if (kind === 'src') {
     const src = (c.data.folders || []).find((f) => fid(f) === folderId)?.sources?.[Number(index)];
     if (src?.provider === 'tmdb') return require('./tmdb').collectionSource(src, skip);
@@ -876,6 +920,9 @@ function describe(c) {
         image: customImage(c, id),
         ownImage: safeUrl(f.coverImageUrl) || safeUrl(f.heroBackdropUrl),
         autoImage: autoImageOf(c, id),
+        // Ordre des titres (pas pour un groupe fait seulement de listes d'addon).
+        sort: orderOf(c, id) || '',
+        sortable: (f.sources || []).some((src) => src.provider === 'tmdb'),
         sources: (f.sources || []).map((src, i) => ({ ...sourceLabel(src, c), index: i }))
       };
     }),
@@ -906,4 +953,4 @@ function imageTarget(c, target) {
   return index === undefined || (list.length > 1 && list.some((x) => x.index === Number(index)));
 }
 
-module.exports = { ADDON_URL, MAIN_ID, libIdOf, builtinImage, builtins, addBuiltins, addonChoices, saveManual, transferGroup, thumbUrl, tileOf, imageTarget, list, mainTheme, remove, assign, start, addon, folderView, typedFolders, folderMetas, subfolders, sourceViewOf, warmViews, catalog, byId, imageOf, generationSpec };
+module.exports = { ADDON_URL, MAIN_ID, libIdOf, builtinImage, builtins, addBuiltins, addonChoices, saveManual, transferGroup, setSort, thumbUrl, tileOf, imageTarget, list, mainTheme, remove, assign, start, addon, folderView, typedFolders, folderMetas, subfolders, sourceViewOf, warmViews, catalog, byId, imageOf, generationSpec };

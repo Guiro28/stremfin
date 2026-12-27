@@ -1866,5 +1866,13 @@ UI.add({
   "Une vérification par jour. Une nouvelle version officielle est installée toute seule, après contrôle de son empreinte.": "Checked once a day. A new official version is installed on its own, after verifying its checksum.",
   "Clique sur un nom pour le changer.": "Click a name to change it.",
   "clique sur un nom pour le changer": "click a name to change it",
-  "Changer le nom": "Change the name"
+  "Changer le nom": "Change the name",
+  "Ordre des titres": "Title order",
+  "Listes mélangées": "Lists mixed",
+  "Ordre de la liste": "List order",
+  "Nouveautés": "New releases",
+  "Mieux notés": "Top rated",
+  "Plus anciens": "Oldest first",
+  "De A à Z": "A to Z",
+  "Le même pour tous les groupes. Chaque groupe peut aussi avoir le sien.": "The same for every group. Each group can also have its own."
 });

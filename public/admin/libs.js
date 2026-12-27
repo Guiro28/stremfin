@@ -140,8 +140,25 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
         ${c.kind === 'live' ? '' : `<label class="row small muted" style="gap:6px" title="${esc(t("Rangée de la bibliothèque sur l'accueil des apps"))}">${t('Accueil')} ${toggle(`id="libLatest" aria-label="${esc(t("Rangée sur l'accueil"))}"`, c.lib.latest)}</label>`}</div></div>`;
 
   const iconBtn = (attr, id, ic, label) => `<button type="button" class="btn ghost icon-only sm" ${attr}="${esc(id)}" title="${esc(label)}" aria-label="${esc(label)}">${icon(ic)}</button>`;
+  // Ordre des titres des groupes faits de listes : enregistre tout de suite, pour tous les profils.
+  const sortOptions = (mixed, value) => [
+    ['', mixed ? 'Listes mélangées' : 'Ordre de la liste'], ['popular', 'Populaires'], ['recent', 'Nouveautés'], ['rating', 'Mieux notés'], ['oldest', 'Plus anciens'], ['name', 'De A à Z']
+  ].map(([v, label]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(t(label))}</option>`).join('');
+  const sortMenu = (g, folder) => `<select class="lib-sort" data-gsort="${esc(g.id)}" title="${esc(t('Ordre des titres'))}" aria-label="${esc(`${t('Ordre des titres')} : ${nameOf(g)}`)}">${sortOptions(folder.sources.length > 1, folder.sort)}</select>`;
+  /** Groupes de la carte dont l'ordre se choisit, et leur ordre commun (null : ils different). */
+  const sortables = (c) => c.groups.map((g) => g.folderId && themeFor(c).folders.find((f) => f.id === g.folderId)).filter((f) => f?.sortable);
+  const commonSort = (list) => (list.every((f) => f.sort === list[0].sort) ? list[0].sort : null);
+  /** Meme ordre pour tous les groupes de la bibliotheque ; "Personnalise" s'ils different. */
+  const allSortMenu = (c) => {
+    const list = canEditCard(c) ? sortables(c) : [];
+    if (list.length < 2) return '';
+    const value = commonSort(list);
+    return `<div class="setting"><div class="text"><b>${t('Ordre des titres')}</b><span>${t('Le même pour tous les groupes. Chaque groupe peut aussi avoir le sien.')}</span></div>
+      <div class="control"><select id="libSort" aria-label="${esc(t('Ordre des titres'))}">${value === null ? `<option value="custom" selected disabled>${esc(t('Personnalisé'))}</option>` : ''}${sortOptions(list.some((f) => f.sources.length > 1), value)}</select></div></div>`;
+  };
   const groupItem = (c, g) => {
     const edit = canEditCard(c) && !!g.folderId;
+    const folder = edit && themeFor(c).folders.find((f) => f.id === g.folderId);
     // Image : choisie avec le theme pour un groupe fait de listes, dans l'organisation pour un catalogue.
     const img = g.folderId ? themeThumb(themeFor(c), g.folderId) : g.preview;
     const meta = c.kind === 'theme' ? (g.lists ? `<span class="small faint">${esc(t('{n} liste(s)', { n: g.lists }))}</span>` : `<span class="badge warn">${t('Aucune liste')}</span>`) : `<span class="badge ${g.source === 'TMDB' ? 'accent' : ''}">${esc(g.source || t('Groupe ajouté'))}</span>`;
@@ -150,7 +167,7 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
       ${toggle(`data-row="${esc(g.id)}" aria-label="${esc(t('Afficher le groupe'))}"`, !g.hidden)}
       ${edit || !g.folderId ? `<button type="button" class="col-mini" data-gimg="${esc(g.id)}" title="${esc(t("Changer l'image"))}" aria-label="${esc(`${t("Changer l'image")} : ${nameOf(g)}`)}">${icon('camera')}${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</button>` : `<span class="col-mini">${icon('layers')}<img src="${esc(img)}" alt="" loading="lazy"></span>`}
       <div class="body"><input class="inline-name" data-rowname="${esc(g.id)}" value="${esc(g.name)}" placeholder="${esc(g.defaultName)}" maxlength="60" aria-label="${esc(t('Nom du groupe'))}">
-        <div class="meta">${meta}${g.broken ? `<span class="badge warn">${t('Addon introuvable')}</span>` : ''}</div></div>
+        <div class="meta">${meta}${folder?.sortable ? sortMenu(g, folder) : ''}${g.broken ? `<span class="badge warn">${t('Addon introuvable')}</span>` : ''}</div></div>
       ${edit ? `<div class="actions">${iconBtn('data-glists', g.id, 'pencil', t('Listes du groupe'))}${iconBtn('data-gmove', g.id, 'copy', t('Copier ou déplacer'))}${iconBtn('data-grm', g.id, 'trash', t('Supprimer le groupe'))}</div>` : ''}</div>`;
   };
 
@@ -178,6 +195,7 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
       ${c.sagas ? `<div class="setting"><div class="text"><b>${t('Sagas')}</b><span>${t('Ajoute les sagas TMDB (Star Wars, Dune…) aux collections de cette bibliothèque, après ses groupes.')}</span></div><div class="control">${toggle('id="libSagas"', c.sagas.enabled)}</div></div>` : ''}
       ${live || `<div class="row lib-sub-row"><h3 class="lib-sub">${t('Groupes')}</h3>${edit ? `<button type="button" class="btn sm" id="grNew">${icon('plus')}${t('Nouveau groupe')}</button>` : ''}</div>
       <p class="small faint" style="margin:-2px 0 10px">${t('Une rangée dans Plex, une collection dans Plex, Emby et Jellyfin. Glisse les poignées pour changer l’ordre, clique sur un nom pour le changer.')}</p>
+      ${allSortMenu(c)}
       ${c.groups.length ? `<div class="list" id="rowList">${c.groups.map((g) => groupItem(c, g)).join('')}</div>` : `<div class="empty">${icon('layers')}<p>${t('Aucun groupe.')}</p></div>`}`}
     </div>`;
   };
@@ -289,8 +307,16 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
     const box = $('#libDetail');
     const groupOf = (id) => c.groups.find((g) => g.id === id);
     box.addEventListener('error', (e) => e.target.tagName === 'IMG' && e.target.remove(), true);
-    box.addEventListener('change', (e) => {
-      const { row } = e.target.dataset;
+    box.addEventListener('change', async (e) => {
+      const { row, gsort } = e.target.dataset;
+      if (gsort || e.target.id === 'libSort') {
+        const theme = themeFor(c);
+        const folders = gsort ? [theme.folders.find((f) => f.id === groupOf(gsort).folderId)] : sortables(c);
+        const sort = e.target.value;
+        if (await busy(null, () => api('PUT', `/collections/${encodeURIComponent(theme.id)}/sort`, { groups: folders.map((f) => f.id), sort }), t('Ordre enregistré'))) folders.forEach((f) => (f.sort = sort));
+        if (box.isConnected) draw();
+        return;
+      }
       if (e.target.id === 'libShown') c.lib.hidden = !e.target.checked;
       else if (e.target.id === 'libLatest') c.lib.latest = e.target.checked;
       else if (row) groupOf(row).hidden = !e.target.checked;
