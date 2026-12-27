@@ -197,7 +197,8 @@ function mediaItem(uuid, kind, m, udRow, { full = false } = {}) {
   if (Array.isArray(m.trailers)) {
     d.RemoteTrailers = m.trailers
       .filter((x) => x?.source)
-      .map((x) => ({ Url: `https://www.youtube.com/watch?v=${x.source}`, Name: 'Trailer' }));
+      // dubbed (dans la langue des fiches) : pour trailers.js, pas envoye aux apps.
+      .map((x) => Object.defineProperty({ Url: `https://www.youtube.com/watch?v=${x.source}`, Name: 'Trailer' }, 'dubbed', { value: !!x.dubbed }));
   }
   if (isSeries) {
     const ri = String(m.releaseInfo || '');

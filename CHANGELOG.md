@@ -3,6 +3,26 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
+## 0.4.1 — 2026-12-27
+
+### Ajouts
+- **Bandes-annonces dans Plex** : un bouton sur les fiches des films et des séries. Celles de Plex d'abord, si le
+  compte relié y a droit (Plex Pass), sinon celles de YouTube, lues par yt-dlp. YouTube est désactivé par défaut et
+  yt-dlp n'est pas fourni : il s'installe d'un bouton dans la page *Apps Plex*, et peut se mettre à jour tout
+  seul. L'adresse de la vidéo est cherchée pendant que la fiche est ouverte, la vidéo est téléchargée au lancement,
+  puis gardée dans un cache dont la taille se règle (512 Mo au départ).
+
+### Modifications
+- **Apps Plex** : la carte *Bon à savoir* est retirée.
+- **Compte Plex** : si plex.tv ne répond pas, les fonctions du compte restent celles de la dernière lecture, et
+  Stremfin réessaie chaque minute.
+
+### Corrections
+- **Bandes-annonces en français** : la version doublée (VF) passe avant la version sous-titrée (VOST), que TMDB range
+  dans la même langue. Vaut aussi pour les liens donnés à Jellyfin et Emby, et pour les autres langues. Dans Plex,
+  si TMDB n'a pas de version dans la langue des fiches, yt-dlp en cherche une sur YouTube, qui passe avant une
+  version de Plex dans une autre langue.
+
 ## 0.4.0 — 2026-12-27
 
 ### Modifications

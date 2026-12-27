@@ -17,13 +17,14 @@ const LIB_ID = 'com.plexapp.plugins.library';
 const DEFAULT_PAGE = 50;
 
 const L = {
-  fr: { continue: 'Reprendre', recent: (n) => `Ajouts récents dans ${n}`, popular: (n) => `Populaires dans ${n}`, similar: 'Titres similaires', movies: 'Films', shows: 'Séries', episodes: 'Épisodes', nextUp: 'À suivre' },
-  en: { continue: 'Continue Watching', recent: (n) => `Recently Added in ${n}`, popular: (n) => `Popular in ${n}`, similar: 'More Like This', movies: 'Movies', shows: 'TV Shows', episodes: 'Episodes', nextUp: 'Up Next' },
-  es: { continue: 'Seguir viendo', recent: (n) => `Añadido recientemente en ${n}`, popular: (n) => `Populares en ${n}`, similar: 'Similares', movies: 'Películas', shows: 'Series', episodes: 'Episodios', nextUp: 'A continuación' },
-  de: { continue: 'Weiterschauen', recent: (n) => `Kürzlich hinzugefügt in ${n}`, popular: (n) => `Beliebt in ${n}`, similar: 'Ähnliche Titel', movies: 'Filme', shows: 'Serien', episodes: 'Folgen', nextUp: 'Als Nächstes' },
-  it: { continue: 'Continua a guardare', recent: (n) => `Aggiunti di recente in ${n}`, popular: (n) => `Popolari in ${n}`, similar: 'Titoli simili', movies: 'Film', shows: 'Serie TV', episodes: 'Episodi', nextUp: 'Prossimi' }
+  fr: { continue: 'Reprendre', recent: (n) => `Ajouts récents dans ${n}`, popular: (n) => `Populaires dans ${n}`, similar: 'Titres similaires', movies: 'Films', shows: 'Séries', episodes: 'Épisodes', nextUp: 'À suivre', trailer: 'Bande-annonce', trailerFailed: 'Bande-annonce indisponible pour le moment.' },
+  en: { continue: 'Continue Watching', recent: (n) => `Recently Added in ${n}`, popular: (n) => `Popular in ${n}`, similar: 'More Like This', movies: 'Movies', shows: 'TV Shows', episodes: 'Episodes', nextUp: 'Up Next', trailer: 'Trailer', trailerFailed: 'Trailer unavailable right now.' },
+  es: { continue: 'Seguir viendo', recent: (n) => `Añadido recientemente en ${n}`, popular: (n) => `Populares en ${n}`, similar: 'Similares', movies: 'Películas', shows: 'Series', episodes: 'Episodios', nextUp: 'A continuación', trailer: 'Tráiler', trailerFailed: 'Tráiler no disponible por el momento.' },
+  de: { continue: 'Weiterschauen', recent: (n) => `Kürzlich hinzugefügt in ${n}`, popular: (n) => `Beliebt in ${n}`, similar: 'Ähnliche Titel', movies: 'Filme', shows: 'Serien', episodes: 'Folgen', nextUp: 'Als Nächstes', trailer: 'Trailer', trailerFailed: 'Trailer derzeit nicht verfügbar.' },
+  it: { continue: 'Continua a guardare', recent: (n) => `Aggiunti di recente in ${n}`, popular: (n) => `Popolari in ${n}`, similar: 'Titoli simili', movies: 'Film', shows: 'Serie TV', episodes: 'Episodi', nextUp: 'Prossimi', trailer: 'Trailer', trailerFailed: 'Trailer al momento non disponibile.' }
 };
 const t = () => L[config.get().settings.language] || L.en;
+const label = (k) => t()[k];
 
 const int = (v, d) => {
   const n = parseInt(v, 10);
@@ -849,6 +850,7 @@ function routes(app) {
     if (col) return send(req, res, { allowSync: false, identifier: LIB_ID, librarySectionID: col.section?.key, librarySectionTitle: col.section?.title, Metadata: [collectionMeta(col.c, col.section, 0)] });
     const d = uuid && (await jlib.itemDto(p, uuid));
     if (!d) return notFound(res);
+    require('../trailers').ahead(p.id, d); // en meme temps que les versions, plus longues a venir
     const entry = ids.get(uuid);
     if (d.Type === 'Series') await jlib.withSeriesCounts(p, [d]);
     const playable = d.Type === 'Movie' || d.Type === 'Episode';
@@ -856,6 +858,7 @@ function routes(app) {
     // Ordre des versions retenu : l'app designe ensuite la sienne par son rang (mediaIndex).
     if (sources) require('./playback').rememberVersions(p, d.Id, sources);
     const m = toMeta(d, { full: true, section: sectionOf(p, entry), sources });
+    await require('./trailer').attach(m, d);
     // Film d'une saga TMDB : balise Collection (lien vers la saga, collection de Films).
     if (d.Type === 'Movie' && entry?.data?.sid) {
       const full = await jlib.metaFor(p, 'movie', entry.data.sid).catch(() => null);
@@ -1062,4 +1065,4 @@ function routes(app) {
   });
 }
 
-module.exports = { routes, sectionsFor, sectionByKey, toMeta, toMetas, mediaOf, qp, paging, LIB_ID };
+module.exports = { routes, label, sectionsFor, sectionByKey, toMeta, toMetas, mediaOf, qp, paging, LIB_ID };

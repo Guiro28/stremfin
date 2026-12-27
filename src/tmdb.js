@@ -250,6 +250,27 @@ function pickLogo(logos) {
   return (by(iso()) || by('en') || list[0])?.file_path;
 }
 
+// TMDB donne la meme langue a une bande-annonce doublee et a sa version sous-titree : seul le nom
+// les distingue (« VF » ou « VOST », selon les langues).
+const SUBBED = /\bv\.?o\.?(s\.?t?\.?)?([afe]|fr|vf)?\b|sous-?\s?titr|subtitul|sottotitol|untertitel|\bomu\b|\bsub(s|bed|titled|title|titles)?\b|\bsub[ -]?ita\b/i;
+const DUBBED = {
+  fr: /\bv\.?f\.?[fiq]?\b|version française|doublé/i,
+  es: /doblad|\bcastellano\b|en español/i,
+  de: /\bdeutsch\b/i,
+  it: /\bitaliano\b|doppiat/i
+};
+/** Le nom d'une video dit-il qu'elle est doublee dans la langue des fiches ? */
+const isDubbed = (name) => !SUBBED.test(name || '') && !!DUBBED[iso()]?.test(name || '');
+
+/** Ordre des videos : bande-annonce doublee, puis teaser double, puis version sous-titree, puis les autres langues. */
+function videoRank(v) {
+  const trailer = v.type === 'Trailer';
+  if (v.iso_639_1 !== iso()) return trailer ? 6 : 7;
+  if (SUBBED.test(v.name || '')) return trailer ? 3 : 5;
+  if (isDubbed(v.name)) return trailer ? 0 : 2;
+  return trailer ? 1 : 4;
+}
+
 function certification(d, mediaType) {
   if (mediaType === 'movie') {
     const r = (d.release_dates?.results || []).find((x) => x.iso_3166_1 === region());
@@ -294,7 +315,7 @@ function toMeta(type, sid, d, mediaType) {
   for (const c of crew.filter((x) => ['Screenplay', 'Writer'].includes(x.job)).slice(0, 4)) links.push({ name: c.name, category: 'Writers' });
   const videos = (d.videos?.results || [])
     .filter((v) => v.site === 'YouTube' && ['Trailer', 'Teaser'].includes(v.type))
-    .sort((a, b) => (a.iso_639_1 === iso() ? 0 : 1) - (b.iso_639_1 === iso() ? 0 : 1) || (a.type === 'Trailer' ? 0 : 1) - (b.type === 'Trailer' ? 0 : 1));
+    .sort((a, b) => videoRank(a) - videoRank(b));
   return {
     id: sid,
     type,
@@ -317,7 +338,7 @@ function toMeta(type, sid, d, mediaType) {
       cast: (d.credits?.cast || []).slice(0, 25).map((c) => ({ name: c.name, character: c.character, photo: img(c.profile_path, 'w185') }))
     },
     links,
-    trailers: videos.slice(0, 3).map((v) => ({ source: v.key, type: v.type })),
+    trailers: videos.slice(0, 3).map((v) => ({ source: v.key, type: v.type, dubbed: videoRank(v) <= 2 })),
     collection: d.belongs_to_collection
       ? { id: d.belongs_to_collection.id, name: d.belongs_to_collection.name, poster: img(d.belongs_to_collection.poster_path, 'w500'), background: img(d.belongs_to_collection.backdrop_path, 'w1280') }
       : undefined,
@@ -761,4 +782,4 @@ async function spotlight(limit = 10) {
   return metas.filter(Boolean);
 }
 
-module.exports = { lookup: get, trending, shortMovies, personCredits, searchId, ADDON_URL, enabled, spotlight, collectionSource, checkKey, resolve, imdbIdOf, meta, previewMeta, released, collection, catalog, addons, warm };
+module.exports = { iso, isDubbed, lookup: get, trending, shortMovies, personCredits, searchId, ADDON_URL, enabled, spotlight, collectionSource, checkKey, resolve, imdbIdOf, meta, previewMeta, released, collection, catalog, addons, warm };

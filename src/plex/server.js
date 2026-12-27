@@ -215,6 +215,7 @@ function build() {
     req.on('close', () => clearInterval(t));
   });
 
+  require('./trailer').routes(app); // avant les routes des titres : ses numeros sont a part
   require('./library').routes(app, { serverAttrs });
   require('./playback').routes(app);
   require('./livetv').routes(app);

@@ -84,6 +84,14 @@ function defaultSettings() {
     transcodeMaxBitrate: 10,
     // Chemin de FFmpeg (vide : FFMPEG_PATH, puis ffmpeg/bin dans le dossier de Stremfin, puis le PATH).
     ffmpegPath: '',
+    // Bandes-annonces de Plex sur les fiches Plex (si le compte rattache y a droit).
+    trailersPlex: true,
+    // Bandes-annonces YouTube dans Plex, lues par yt-dlp (src/trailers.js), que l'admin installe.
+    trailersYtdlp: false,
+    // yt-dlp mis a jour tout seul (une verification par jour).
+    trailersYtdlpAuto: false,
+    // Taille du cache des bandes-annonces, en Mo (les moins recentes sont retirees au-dela).
+    trailersCacheMb: 512,
     // Cle API TMDB (v3) : fiches traduites, catalogues Stremfin (tendances, sagas, collections).
     tmdbApiKey: process.env.TMDB_API_KEY || '',
     // Applications Trakt (client id + secret) et Simkl (client id) : suivi des profils.
@@ -475,6 +483,7 @@ function updateSettings(patch) {
   if (!['auto', 'nvenc', 'qsv', 'vaapi', 'videotoolbox', 'amf', 'software'].includes(s.transcodeHw)) s.transcodeHw = 'auto';
   s.transcodeMaxSessions = Math.min(10, Math.max(1, Math.round(Number(s.transcodeMaxSessions)) || 2));
   s.transcodeMaxBitrate = Math.min(100, Math.max(1, Math.round(Number(s.transcodeMaxBitrate)) || 10));
+  s.trailersCacheMb = Math.min(50000, Math.max(100, Math.round(Number(s.trailersCacheMb)) || 512));
   s.catalogMaxItems = Math.min(10000, Math.max(100, Math.round(Number(s.catalogMaxItems)) || 1000));
   if (!['fr', 'en', 'es', 'de', 'it'].includes(s.language)) s.language = 'fr';
   s.backupHour = Math.min(23, Math.max(0, Math.round(Number(s.backupHour)) || 0));

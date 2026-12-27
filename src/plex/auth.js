@@ -61,11 +61,7 @@ function sync() {
       lastError = '';
       // Fonctions du compte proprietaire, telles que plex.tv les donne (annoncees aux apps comme le
       // fait PMS dans ownerFeatures). Rien n'est ajoute : un compte sans Plex Pass reste sans.
-      try {
-        ownerFeatureList = await plextv.features(serverIdent(p), p.serverToken);
-      } catch (e) {
-        log('fonctions du compte Plex illisibles :', e.message || e.status);
-      }
+      await readFeatures();
     } catch (e) {
       lastError = String(e.message || '').trim() || `HTTP ${e.status || '?'}`;
       log('liste des comptes Plex illisible :', lastError);
@@ -103,6 +99,26 @@ function profileFor(acc) {
 }
 
 let ownerFeatureList = [];
+let featuresKnown = false; // liste lue au moins une fois depuis le demarrage
+let featuresRetry = null;
+
+/** Lit les fonctions du compte. Echec : la derniere liste lue reste valable, nouvel essai dans une minute. */
+async function readFeatures() {
+  const p = plexCfg();
+  clearTimeout(featuresRetry);
+  featuresRetry = null;
+  if (!p.serverToken) return;
+  try {
+    const list = await plextv.features(serverIdent(p), p.serverToken);
+    if (!list.length) throw new Error('liste vide');
+    ownerFeatureList = list;
+    featuresKnown = true;
+  } catch (e) {
+    log('fonctions du compte Plex illisibles, nouvel essai dans une minute :', e.message || e.status);
+    featuresRetry = setTimeout(readFeatures, 60000).unref();
+  }
+}
+
 const serverIdent = (p) => ({ product: 'Plex Media Server', version: plextv.PMS_VERSION, clientId: p.machineId, name: serverName(), provides: 'server' });
 
 /** Fonctions du compte Plex proprietaire (liste de plex.tv). */
@@ -215,7 +231,9 @@ function reset() {
   identified.clear();
   refused.clear();
   ownerFeatureList = [];
+  featuresKnown = false;
+  clearTimeout(featuresRetry);
   lastSync = 0;
 }
 
-module.exports = { ownerFeatures, attach, required, plexInfo, sync, startSync, listAccounts, status, reset, profileFor, accountOf };
+module.exports = { ownerFeatures, featuresKnown: () => featuresKnown, attach, required, plexInfo, sync, startSync, listAccounts, status, reset, profileFor, accountOf };

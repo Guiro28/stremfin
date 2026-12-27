@@ -672,6 +672,24 @@ défaut se règle dans Admin › **Accueil** ; chaque profil peut avoir le sien 
 - une **rangée d'une bibliothèque** (Netflix, Action, Populaires…) ;
 - **Bibliothèques** : une rangée par bibliothèque (celles dont « Accueil » est actif).
 
+**Bandes-annonces** : un bouton sur les fiches des films et des séries, dans cet ordre :
+
+1. **Plex**, seulement si plex.tv donne cette fonction au compte relié (Plex Pass) ;
+2. **YouTube**, lu par [yt-dlp](https://github.com/yt-dlp/yt-dlp). Désactivé par défaut, et yt-dlp n'est pas fourni :
+   Admin › *Apps Plex* › *Bandes-annonces* › **Installer** prend la version officielle sur GitHub et contrôle son
+   empreinte (fichier dans `data/tools`). YouTube n'autorise que son propre lecteur et bloque souvent les serveurs
+   loués : à toi de choisir. S'il ne marche plus, commence par **Mettre à jour**. La mise à jour peut aussi
+   se faire toute seule (une vérification par jour, désactivée au départ).
+
+Chaque source s'active ou se coupe dans la même carte, où se trouvent aussi la taille du cache, la place
+utilisée et le bouton **Vider le cache**.
+
+La version doublée dans la langue des fiches passe avant la version sous-titrée. Si TMDB n'en a pas, yt-dlp en
+cherche une sur YouTube (titre et année doivent correspondre), sinon la vidéo de TMDB est lue telle quelle.
+
+La vidéo (1080p au plus, 360p sans FFmpeg) est téléchargée au lancement, puis gardée dans `data/cache/trailers` (taille au
+choix, 512 Mo au départ). Son adresse est cherchée dès que la fiche reste ouverte plus d'une seconde, pour un départ plus rapide. Jellyfin et Emby reçoivent toujours le lien YouTube, que leurs apps ouvrent elles-mêmes.
+
 **TV en direct** dans les apps Plex : si le profil a des sources IPTV, Stremfin annonce le
 guide comme un serveur Plex avec un DVR (onglets *En ce moment* et *Guide*) :
 - les chaînes du profil, avec leur numéro et leur logo ; les **groupes** de chaînes servent

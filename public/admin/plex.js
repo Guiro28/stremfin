@@ -87,9 +87,31 @@ function accountsCard(v) {
   </div>`;
 }
 
-const notes = () => `<div class="card"><h2>${t('Bon à savoir')}</h2>
-  <p class="muted">${t('Chez toi (même réseau), la lecture dans les apps Plex est gratuite. Hors de chez toi, Plex demande un Plex Pass sur ton compte, ou un Remote Watch Pass pour la personne qui regarde ; Stremfin ne contourne pas cette règle.')}</p>
-  <p class="muted">${t('L’app web Plex (app.plex.tv) convertit en DASH, que Stremfin ne fait pas encore : elle lit seulement les vidéos qu’elle peut lire telles quelles.')}</p></div>`;
+function trailersCard(v) {
+  const x = v.trailers;
+  const max = Math.round(x.cache.max / 1e6);
+  const sizes = [...new Set([256, 512, 1000, 2000, 5000, 10000, max])].sort((a, b) => a - b);
+  const ytState = !x.supported
+    ? `<span class="badge bad">${t('Pas disponible pour ce système')}</span>`
+    : `${x.installed ? `<span class="badge ok">${esc(x.version)}</span>` : `<span class="badge">${t('Pas installé')}</span>`}
+        <button class="btn" type="button" id="ytInstall">${x.installed ? t('Mettre à jour') : t('Installer')}</button>`;
+  return `<div class="card" id="plexTrailers">
+    <h2>${t('Bandes-annonces')}</h2>
+    <p class="muted">${t('Un bouton « Bande-annonce » sur les fiches des films et des séries, dans les apps Plex.')}</p>
+    <div class="setting"><div class="text"><b>${t('Bandes-annonces de Plex')}</b><span>${t('Utilisées en premier quand elles sont dans la langue des fiches.')}</span></div>
+      <div class="control">${x.plex === 'on' ? '' : `<span class="badge">${x.plex === 'checking' ? t('Vérification en cours') : t('Pas sur ton compte')}</span>`}
+        ${toggle(`id="plexTrailersOn" aria-label="${esc(t('Bandes-annonces de Plex'))}"`, x.plexEnabled && x.plex !== 'off', x.plex === 'off')}</div></div>
+    <div class="setting"><div class="text"><b>${t('Bandes-annonces de YouTube')}</b><span>${t('Quand Plex n’en donne pas dans la langue des fiches. Lues avec yt-dlp, à installer ci-dessous.')}</span></div>
+      <div class="control">${toggle(`id="ytEnabled" aria-label="${esc(t('Bandes-annonces de YouTube'))}"`, x.enabled && x.installed, !x.installed)}</div></div>
+    <div class="setting"><div class="text"><b>yt-dlp</b><span>${t('Version officielle, téléchargée depuis GitHub (environ 40 Mo) et vérifiée. À mettre à jour si les bandes-annonces ne se lancent plus.')}${x.ffmpeg ? '' : ` ${t('Sans FFmpeg, la qualité est limitée à 360p.')}`}</span></div>
+      <div class="control">${ytState}</div></div>
+    <div class="setting"><div class="text"><b>${t('Mettre à jour yt-dlp automatiquement')}</b><span>${t('Une vérification par jour. Une nouvelle version officielle est installée toute seule, après contrôle de son empreinte.')}</span></div>
+      <div class="control">${toggle(`id="ytAuto" aria-label="${esc(t('Mettre à jour yt-dlp automatiquement'))}"`, x.auto && x.installed, !x.installed)}</div></div>
+    <div class="setting"><div class="text"><b>${t('Cache des bandes-annonces')}</b><span>${t('Pour relancer une bande-annonce sans la télécharger à nouveau. Quand la taille choisie est dépassée, les moins récentes sont supprimées.')}</span><br><span id="trailersUsed">${x.cache.count ? t('Utilisé : {size} sur {max} ({n} vidéos)', { size: fmtSize(x.cache.bytes), max: fmtSize(x.cache.max), n: x.cache.count }) : t('Cache vide')}</span></div>
+      <div class="control" style="display:flex;align-items:center;gap:8px;white-space:nowrap"><select id="trailersMax" style="width:auto;flex:none" aria-label="${esc(t('Taille du cache'))}">${sizes.map((n) => `<option value="${n}" ${n === max ? 'selected' : ''}>${fmtSize(n * 1e6)}</option>`).join('')}</select>
+        <button class="btn" type="button" id="trailersClear" ${x.cache.count ? '' : 'disabled'}>${t('Vider le cache')}</button></div></div>
+  </div>`;
+}
 
 PAGES.plex = async (main) => {
   stopPoll();
@@ -97,7 +119,7 @@ PAGES.plex = async (main) => {
   if (!v) return;
   const draw = (view) => {
     main.innerHTML = `${head(t('Apps Plex'), t('Les apps Plex (téléphone, TV, ordinateur) se connectent à Stremfin comme à un serveur Plex.'))}
-      ${serverCard(view)}<div style="margin-top:16px">${linkCard(view)}</div><div style="margin-top:16px">${accountsCard(view)}</div><div style="margin-top:16px">${notes()}</div>`;
+      ${serverCard(view)}<div style="margin-top:16px">${linkCard(view)}</div><div style="margin-top:16px">${accountsCard(view)}</div><div style="margin-top:16px">${trailersCard(view)}</div>`;
     bind(view);
   };
 
@@ -159,6 +181,34 @@ PAGES.plex = async (main) => {
         if (!r) return;
         toast(r.removed ? t('Serveur détaché') : t('Détaché ici ; retire-le aussi dans plex.tv › Appareils autorisés'));
         draw(r.view);
+      };
+    $('#ytEnabled').onchange = async (e) => {
+      const box = e.target;
+      if (!(await busy(null, () => api('PUT', '/plex/trailers', { enabled: box.checked }), t('Enregistré')))) box.checked = !box.checked;
+    };
+    $('#ytAuto').onchange = async (e) => {
+      const box = e.target;
+      if (!(await busy(null, () => api('PUT', '/plex/trailers', { auto: box.checked }), t('Enregistré')))) box.checked = !box.checked;
+    };
+    $('#plexTrailersOn').onchange = async (e) => {
+      const box = e.target;
+      if (!(await busy(null, () => api('PUT', '/plex/trailers', { plex: box.checked }), t('Enregistré')))) box.checked = !box.checked;
+    };
+    $('#trailersMax').onchange = async (e) => {
+      const r = await busy(null, () => api('PUT', '/plex/trailers', { cacheMb: Number(e.target.value) }), t('Enregistré'));
+      draw(r || view);
+    };
+    $('#trailersClear').onclick = async (e) => {
+      const r = await busy(e.currentTarget, () => api('DELETE', '/plex/trailers/cache'), t('Cache vidé'));
+      if (r) draw(r);
+    };
+    const ytInstall = $('#ytInstall');
+    if (ytInstall)
+      ytInstall.onclick = async () => {
+        const r = await busy(ytInstall, () => api('POST', '/plex/trailers/install'));
+        if (!r) return;
+        toast(r.trailers.enabled ? t('yt-dlp est à jour') : t('yt-dlp est installé : tu peux activer les bandes-annonces de YouTube'));
+        draw(r);
       };
     $$('#plexAccounts select[data-acc]').forEach((sel) => {
       sel.onchange = async () => {

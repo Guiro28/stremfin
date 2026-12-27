@@ -480,6 +480,7 @@ function plexView() {
   return {
     ...plex.status(),
     accounts: auth.listAccounts(),
+    trailers: require('./trailers').view(),
     profiles: config.get().profiles.map((p) => ({ id: p.id, name: p.name, disabled: !!p.disabled }))
   };
 }
@@ -507,6 +508,27 @@ router.put('/api/plex', adminOnly, async (req, res) => {
   await plex.apply();
   if (patch.extraUrls || patch.port) plex.publish();
   res.json(plexView());
+});
+
+// Bandes-annonces YouTube : yt-dlp active ou non, installe (ou mis a jour) sur demande de l'admin.
+router.put('/api/plex/trailers', adminOnly, (req, res) => {
+  const { enabled, auto, plex, cacheMb } = req.body || {};
+  config.updateSettings({ ...(enabled !== undefined && { trailersYtdlp: !!enabled }), ...(auto !== undefined && { trailersYtdlpAuto: !!auto }), ...(plex !== undefined && { trailersPlex: !!plex }), ...(cacheMb !== undefined && { trailersCacheMb: Number(cacheMb) }) });
+  if (auto) require('./trailers').autoUpdate(true); // verifie tout de suite, en arriere-plan
+  if (cacheMb !== undefined) require('./trailers').trim(); // plus petit : la place est rendue tout de suite
+  res.json(plexView());
+});
+router.delete('/api/plex/trailers/cache', adminOnly, (req, res) => {
+  require('./trailers').clearCache();
+  res.json(plexView());
+});
+router.post('/api/plex/trailers/install', adminOnly, async (req, res) => {
+  try {
+    await require('./trailers').install();
+    res.json(plexView());
+  } catch (e) {
+    fail(res, 502, e.message);
+  }
 });
 
 router.post('/api/plex/link', adminOnly, async (req, res) => {
