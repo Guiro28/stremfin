@@ -58,7 +58,7 @@ function librariesForPlexTv() {
   try {
     const prof = config.get().profiles.find((x) => !x.disabled);
     if (!prof) return [];
-    return require('./library').sectionsFor(prof).map((s) => ({ key: s.key, type: s.type, title: s.title, uuid: s.uuid }));
+    return require('./library').allSections(prof).map((s) => ({ key: s.key, type: s.type, title: s.title, uuid: s.uuid }));
   } catch {
     return [];
   }

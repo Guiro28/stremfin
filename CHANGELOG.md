@@ -15,6 +15,9 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - **Enregistrement des séries** : les réglages choisis dans l'app sont gardés et appliqués (marges, nouveaux épisodes
   seulement, jours, horaire, chaînes, nombre à garder, durée maximale, épisodes déjà enregistrés). Une série ne se
   programme plus deux fois, et un épisode annulé à la main ne revient plus.
+- **Enregistrer depuis les apps Plex**, pour les utilisateurs qui en ont le droit : bouton Enregistrer du guide (film,
+  émission ou série, avec ses réglages), icône des programmes prévus, onglet *DVR Schedule* pour les voir et les annuler,
+  et deux bibliothèques, *Films enregistrés* et *Séries enregistrées*, avec reprise de la lecture.
 
 ### Modifications
 - **TV en direct** : les groupes et les chaînes se renomment d'un clic sur leur nom, dans la liste. Tab passe au
@@ -22,6 +25,10 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - **TV en direct** : les chaînes s'ouvrent plus vite dans les apps qui les lisent en HLS (Plex, Emby, web). Segments
   de 2 s au lieu de 4, l'avance envoyée par le fournisseur à l'ouverture est gardée, et Plex n'attend plus pour lancer
   le découpage.
+
+### Corrections
+- **Enregistrements** : une émission dont l'enregistrement a échoué sans rien garder peut être programmée de nouveau.
+- **Guide des apps Plex** : après un redémarrage de Stremfin, les fiches des programmes s'ouvrent sans recharger le guide.
 
 ## 0.4.1 — 2026-12-27
 

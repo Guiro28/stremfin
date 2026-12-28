@@ -38,7 +38,7 @@ function serverAttrs(req) {
     allowMediaDeletion: false,
     allowSharing: true,
     allowSync: false,
-    allowTuners: false,
+    allowTuners: require('./dvr').canRecord(req?.profile),
     apiVersion: '1.1.1',
     backgroundProcessing: false,
     certificate: false,
@@ -216,6 +216,7 @@ function build() {
   });
 
   require('./trailer').routes(app); // avant les routes des titres : ses numeros sont a part
+  require('./dvr').routes(app); // avant les titres et le direct : il leur laisse ce qui n'est pas a lui
   require('./library').routes(app, { serverAttrs });
   require('./playback').routes(app);
   require('./livetv').routes(app);
@@ -237,6 +238,8 @@ function build() {
   });
 
   app.use((err, req, res, next) => {
+    // Demande refusee par l'envoi d'un fichier (morceau hors du fichier : 416) : pas une erreur du serveur.
+    if (err.status >= 400 && err.status < 500 && !res.headersSent) return res.status(err.status).end();
     log(`erreur ${req.method} ${req.path} : ${plextv.redact(err.stack || err.message)}`);
     if (!res.headersSent) res.status(500).end();
   });

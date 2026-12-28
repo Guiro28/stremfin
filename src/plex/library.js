@@ -69,9 +69,14 @@ function sectionsFor(profile) {
   });
 }
 
+/** Toutes les bibliotheques montrees aux apps : celles du profil, puis ses enregistrements (dvr.js). */
+function allSections(profile) {
+  return [...sectionsFor(profile), ...require('./dvr').sections(profile)];
+}
+
 function sectionByKey(profile, n) {
   const uuid = keys.uuidOf(n);
-  return uuid ? sectionsFor(profile).find((s) => s.id === uuid) || null : null;
+  return uuid ? allSections(profile).find((s) => s.id === uuid) || null : null;
 }
 
 function sectionDir(s) {
@@ -358,7 +363,7 @@ setInterval(() => warmTop10().catch(() => {}), 30 * 60e3).unref();
 function toMetas(profile, items, opts = {}) {
   return items
     .filter((d) => d && !isCollection(d))
-    .map((d) => toMeta(d, { ...opts, sources: d.Type === 'Movie' || d.Type === 'Episode' ? playback.qualitySources(profile, d.Id).slice(0, 1) : undefined }))
+    .map((d) => (d.TimerId ? require('./dvr').metaOf(profile, d) : toMeta(d, { ...opts, sources: d.Type === 'Movie' || d.Type === 'Episode' ? playback.qualitySources(profile, d.Id).slice(0, 1) : undefined })))
     .filter(Boolean);
 }
 
@@ -588,6 +593,7 @@ const inTime = (promise, ms = ROW_BUDGET_MS) => Promise.race([promise, new Promi
 async function sectionHubs(req, section, count = 12) {
   const p = req.profile;
   const out = [];
+  if (section.recordings) return require('./dvr').sectionHubs(req, section, count);
   // Comme Ether : pas de "Reprendre" dans une bibliotheque (il est sur l'accueil), seulement ses rangees.
   const rows = await Promise.all(
     section.lib.rows.map((row) =>
@@ -672,7 +678,7 @@ function routes(app) {
             feature('content', '/library/sections', {
               Directory: [
                 { hubKey: '/hubs', title: 'Home' },
-                ...sectionsFor(req.profile).map((x) => ({
+                ...allSections(req.profile).map((x) => ({
                   ...sectionDir(x),
                   id: x.key,
                   key: `/library/sections/${x.key}`,
@@ -706,7 +712,7 @@ function routes(app) {
   });
 
   app.get(['/library/sections', '/library/sections/all'], (req, res) =>
-    send(req, res, { allowSync: false, identifier: LIB_ID, mediaTagPrefix: '/system/bundle/media/flags/', mediaTagVersion: 1700000000, title1: 'Plex Library', Directory: sectionsFor(req.profile).map(sectionDir) })
+    send(req, res, { allowSync: false, identifier: LIB_ID, mediaTagPrefix: '/system/bundle/media/flags/', mediaTagVersion: 1700000000, title1: 'Plex Library', Directory: allSections(req.profile).map(sectionDir) })
   );
 
   app.get('/library/sections/:n', (req, res) => {
@@ -735,6 +741,7 @@ function routes(app) {
   app.get(['/library/sections/:n/all', '/library/sections/:n/unwatched', '/library/sections/:n/newest', '/library/sections/:n/recentlyAdded'], wrap(async (req, res) => {
     const s = sectionByKey(req.profile, req.params.n);
     if (!s) return notFound(res);
+    if (s.recordings) return require('./dvr').listAll(req, res, s);
     // Filtre par personne (acteur, realisateur, scenariste) : sa filmographie, de ce type.
     const who = qp(req, 'actor') || qp(req, 'director') || qp(req, 'writer');
     if (who) return personList(req, res, who, s.type === 'show' ? 'Series' : 'Movie', s);
@@ -789,14 +796,14 @@ function routes(app) {
     const s = sectionByKey(req.profile, req.params.n);
     if (!s) return notFound(res);
     const { start, limit } = paging(req);
-    const { items, total } = await libraries.collectionsOf(req.profile, s.lib, { start, limit: limit || DEFAULT_PAGE });
+    const { items, total } = s.recordings ? { items: [], total: 0 } : await libraries.collectionsOf(req.profile, s.lib, { start, limit: limit || DEFAULT_PAGE });
     send(req, res, { allowSync: false, identifier: LIB_ID, librarySectionID: s.key, librarySectionTitle: s.title, librarySectionUUID: s.uuid, title1: s.title, title2: 'Collections', viewGroup: 'collection', offset: start, totalSize: total, Metadata: items.map((c, i) => collectionMeta(c, s, start + i)) });
   }));
   // "Par collection" : la liste des collections, chacune filtrant la bibliotheque.
   app.get('/library/sections/:n/collection', wrap(async (req, res) => {
     const s = sectionByKey(req.profile, req.params.n);
     if (!s) return notFound(res);
-    const { items } = await libraries.collectionsOf(req.profile, s.lib, { start: 0, limit: 300 });
+    const { items } = s.recordings ? { items: [] } : await libraries.collectionsOf(req.profile, s.lib, { start: 0, limit: 300 });
     send(req, res, {
       allowSync: false,
       content: 'secondary',
@@ -1065,4 +1072,4 @@ function routes(app) {
   });
 }
 
-module.exports = { routes, label, sectionsFor, sectionByKey, toMeta, toMetas, mediaOf, qp, paging, LIB_ID };
+module.exports = { routes, label, allSections, sectionByKey, toMeta, toMetas, mediaOf, qp, paging, LIB_ID };

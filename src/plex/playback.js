@@ -309,6 +309,14 @@ function playedVersion(req, uuid, q) {
  */
 async function preparePlay(req, uuid, q) {
   const p = req.profile;
+  const entry = ids.get(uuid);
+  if (entry?.kind === 'recording') {
+    const pick = picks.get(`${p.id}|${keys.keyOf(uuid)}`) || {};
+    const request = deviceRequest(req, q);
+    if (Number.isInteger(pick.audio)) request.AudioStreamIndex = pick.audio;
+    const play = await require('./dvr').preparePlay(req, entry, request);
+    return play && { ...play, pick };
+  }
   let d = await jlib.itemDto(p, uuid);
   if (!d || !(d.Type === 'Movie' || d.Type === 'Episode')) return null;
   if (!versions.get(`${p.id}|${d.Id}`)) rememberVersions(p, d.Id, await jplay.versionSources(p, d.Id));
@@ -355,8 +363,8 @@ function sessionKey(req, q) {
 /** Element de reponse "decision" / file de lecture : fiche + version avec ses pistes. */
 function playMeta(req, play) {
   const L = lib();
-  const m = L.toMeta(play.d, { full: false });
-  const media = L.mediaOf(play.d, [play.src])[0];
+  const m = play.meta || L.toMeta(play.d, { full: false });
+  const media = play.meta ? play.meta.Media[0] : L.mediaOf(play.d, [play.src])[0];
   const part = media.Part[0];
   part.Stream = streamsOf(play.partN, play.src, play.pick, media.bitrate);
   if (play.direct) {
@@ -419,8 +427,10 @@ function publicRoutes(app) {
     // Jeton accepte, ou adresse signee (lecteurs qui ne renvoient pas le jeton).
     if (!req.profile && !keys.partSigOk(msid, req.params.ts)) return res.status(401).end();
     const e = ids.get(msid);
+    // Enregistrement : a son profil seulement (ou par son adresse signee).
+    if (e?.kind === 'recording' && e.data.profileId !== req.profile?.id && !keys.partSigOk(msid, req.params.ts)) return res.status(404).end();
     const itemId = e?.kind === 'quality' ? e.data.itemUuid : msid;
-    const src = await jplay.resolveSource(req, itemId, msid);
+    const src = e?.kind === 'recording' ? require('./dvr').fileOf(e) : await jplay.resolveSource(req, itemId, msid);
     if (!src) return res.status(404).end();
     if (!src.clip) {
       // Lecteur qui ne renvoie ni jeton ni appareil : celui de la decision de lecture.

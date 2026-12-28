@@ -700,8 +700,11 @@ function recordingFromEntry(profile, entry) {
   return t && t.profile === profile.id && t.file ? recordingDto(profile, t) : null;
 }
 
-/** PlaybackInfo d'un enregistrement : son fichier, lu comme une video (conversion si besoin). */
-function recordingPlaybackInfo(req, entry, request = {}) {
+/**
+ * PlaybackInfo d'un enregistrement : son fichier, lu comme une video (conversion si besoin).
+ * streams : ses pistes, si elles ont ete lues (probeFile), sinon elles sont supposees.
+ */
+function recordingPlaybackInfo(req, entry, request = {}, streams = undefined) {
   const t = dvr.timer(entry.data.timer);
   const res = { MediaSources: [], PlaySessionId: crypto.randomBytes(16).toString('hex') };
   const fs = require('fs');
@@ -712,7 +715,7 @@ function recordingPlaybackInfo(req, entry, request = {}) {
   const id = crypto.createHash('sha1').update(`${entry.uuid}|${t.file}`).digest('hex').slice(0, 32);
   const s = { id, uuid: entry.uuid, file: t.file, url: 'file', name: t.name, addon: 'Stremfin', relay: true, container: 'ts', text: '', bucket: 'unknown', size: fs.statSync(t.file).size };
   cache.put('src|' + id, s, 12 * 3600e3);
-  res.MediaSources = [require('./playback').mediaSource(entry.uuid, s, req.tok?.token || '', [], { profile: req.profile, request, name: t.name })];
+  res.MediaSources = [require('./playback').mediaSource(entry.uuid, s, req.tok?.token || '', [], { profile: req.profile, request, name: t.name, streams })];
   return res;
 }
 
@@ -942,6 +945,30 @@ async function probe(r, sessId, isHls) {
   const v = { streams, bitrate: Number(parsed.format?.bit_rate) || 0 };
   log(`${r.name} : ${streams.map((s) => `${s.Type === 'Video' ? `${s.Codec} ${s.Width}x${s.Height}${s.IsInterlaced ? 'i' : ''}` : `${s.Codec} ${s.Channels}ch`}`).join(', ')} (${Date.now() - t0} ms)`);
   cache.put(key, v, 7 * 864e5);
+  return v;
+}
+
+const fileKey = (t) => `recprobe|${t.id}|${t.size || 0}`;
+
+/** Pistes et duree (ms) d'un enregistrement termine deja analyse, ou null. */
+function fileInfo(t) {
+  return (t.status === 'done' && cache.peek(fileKey(t))?.v) || null;
+}
+
+/** Analyse le fichier d'un enregistrement : { streams, duration }, ou null. Gardee une fois termine. */
+async function probeFile(t) {
+  const known = t && fileInfo(t);
+  if (known || !t?.file) return known || null;
+  const st = ffmpeg.status();
+  if (!st.probe) return null;
+  let parsed = null;
+  try {
+    parsed = JSON.parse(await run(st.probe, ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', t.file], 5000));
+  } catch {}
+  const streams = streamsOf(parsed);
+  if (!streams.length) return null;
+  const v = { streams, duration: Math.round(Number(parsed.format?.duration) * 1000) || 0 };
+  if (t.status === 'done') cache.put(fileKey(t), v, 7 * 864e5);
   return v;
 }
 
@@ -1229,4 +1256,4 @@ function imageUrl(entry) {
   return r?.logo || entry.data.logo || null;
 }
 
-module.exports = { viewImage, logosOf, remember, probe, providerHls, flagsOf, programUuid, GUESS, liveLabel, replayLabel, hasReplay, replayViewUuid, tagsOf, tagFromEntry, tagImage, tagChannels, groupsFromQuery, streamsOf, run, recordingFromEntry, recordingPlaybackInfo, recordingDto, timerDto, replayViewDto, replayFolderDto, replayEntryDto, replayChildren, replayPlaybackInfo, replayImage, routes, publicRoutes, viewDto, channelDto, channelFromEntry, channelsOf, playbackInfo, hasChannels, forget, imageUrl, viewUuid, itemFor, programImage, programByUuid, programDto, programsList };
+module.exports = { probeFile, fileInfo, viewImage, logosOf, remember, probe, providerHls, flagsOf, programUuid, GUESS, liveLabel, replayLabel, hasReplay, replayViewUuid, tagsOf, tagFromEntry, tagImage, tagChannels, groupsFromQuery, streamsOf, run, recordingFromEntry, recordingPlaybackInfo, recordingDto, timerDto, replayViewDto, replayFolderDto, replayEntryDto, replayChildren, replayPlaybackInfo, replayImage, routes, publicRoutes, viewDto, channelDto, channelFromEntry, channelsOf, playbackInfo, hasChannels, forget, imageUrl, viewUuid, itemFor, programImage, programByUuid, programDto, programsList };

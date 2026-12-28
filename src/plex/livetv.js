@@ -85,10 +85,36 @@ function programOf(profile, key) {
     const c = channelOf(profile, m[1]);
     return c ? { c, p: fillerAt(c, Number(m[2]) * 1000) } : null;
   }
-  const x = jl().programByUuid(k);
+  const x = recallProgram(profile, k);
   if (!x) return null;
   const c = lineup(profile).byUuid.get(x.r.uuid);
   return c ? { c, p: x.p } : null;
+}
+
+/**
+ * Programme d'un id du guide. Apres un redemarrage, les ids servis sont oublies alors que l'app garde
+ * son guide : l'id est retrouve en parcourant le guide des chaines du profil (d'hier a dans 8 jours),
+ * le jour en cours d'abord.
+ */
+const unknownIds = new Map(); // id introuvable -> heure (pas de nouvelle recherche pendant une minute)
+function recallProgram(profile, uuid) {
+  const x = jl().programByUuid(uuid);
+  if (x || !profile || !/^[0-9a-f]{32}$/.test(uuid || '')) return x || null;
+  const day = 864e5;
+  const now = Date.now();
+  if (now - (unknownIds.get(`${profile.id}|${uuid}`) || 0) < 60e3) return null;
+  for (const [from, to] of [[now - day / 4, now + day], [now + day, now + 8 * day], [now - day, now - day / 4]]) {
+    for (const c of lineup(profile).list) {
+      for (const p of epg.programs(c.r, from, to)) {
+        if (jl().programUuid(c.r.uuid, p.start) !== uuid) continue;
+        jl().remember(uuid, { chan: c.r.uuid, start: p.start });
+        return jl().programByUuid(uuid);
+      }
+    }
+  }
+  if (unknownIds.size > 500) unknownIds.clear();
+  unknownIds.set(`${profile.id}|${uuid}`, now);
+  return null;
 }
 
 /** Element Plex (Video : film ou episode) d'un programme, avec sa chaine dans Media. */
@@ -119,7 +145,7 @@ function imageOfMark(mark) {
   return /^https?:\/\//i.test(u) ? u : null;
 }
 
-function programMeta(c, p) {
+function programMeta(c, p, profile) {
   const now = Date.now();
   const uuid = p.filler ? fillerKey(c, p) : jl().programUuid(c.r.uuid, p.start);
   // Programme retenu (fiche demandee ensuite par l'app), comme pour les apps Emby.
@@ -176,6 +202,7 @@ function programMeta(c, p) {
   if (image) m.Image.push({ alt, type: 'coverPoster', url: image }, { alt, type: 'snapshot', url: image });
   if (icon) m.Image.push({ alt, type: 'background', url: icon });
   if (!m.Image.length) delete m.Image;
+  if (!p.filler) require('./dvr').stamp(profile, m, c.r.uuid, p);
   return m;
 }
 
@@ -197,6 +224,7 @@ function airing(c) {
 
 function provider(req) {
   const groups = store.visibleGroups(sources.liveSourcesFor(req.profile));
+  const canRecord = require('./dvr').canRecord(req.profile);
   return {
     id: 1,
     parentID: Number(DVR_KEY),
@@ -218,7 +246,9 @@ function provider(req) {
             title: 'Live TV & DVR',
             Pivot: [
               { id: 'dvr.whatson', key: `${P}/hubs/discover`, type: 'hub', title: "What's On", context: 'content.dvr.discover', symbol: 'star' },
-              { id: 'dvr.guide', key: 'view://dvr/guide', type: 'view', title: 'Guide', context: 'content.dvr.guide', symbol: 'guide' }
+              { id: 'dvr.guide', key: 'view://dvr/guide', type: 'view', title: 'Guide', context: 'content.dvr.guide', symbol: 'guide' },
+              // Onglet des programmations (voir dvr.js).
+              ...(canRecord ? [{ id: 'dvr.schedule', key: 'view://dvr/recording-schedule', type: 'view', title: 'DVR Schedule', context: 'content.dvr.schedule', symbol: 'schedule' }] : [])
             ]
           },
           { type: 'mixed', key: `${P}/watchnow`, title: 'Guide', icon: '/:/resources/dvr/dvr-watchnow-icon.png' }
@@ -227,6 +257,8 @@ function provider(req) {
       { type: 'search', key: `${P}/hubs/search` },
       { type: 'metadata', key: `${P}/metadata` },
       { type: 'livetv', key: '/livetv/dvrs' },
+      // Bouton Enregistrer des apps (sans key, comme PMS).
+      ...(canRecord ? [{ type: 'subscribe', flavor: 'record' }] : []),
       { type: 'imagetranscoder', key: '/photo/:/transcode' },
       { type: 'promoted', key: `${P}/hubs/discover?promoted=1&includeTypeFirst=1` },
       {
@@ -655,7 +687,7 @@ function routes(app) {
     from = from ?? Date.now() - 3600e3;
     to = to ?? from + (wanted.length ? 864e5 : 3 * 3600e3);
     const items = [];
-    for (const c of chans) for (const p of programsOf(c, from, to, { fill: wanted.length > 0 })) items.push(programMeta(c, p));
+    for (const c of chans) for (const p of programsOf(c, from, to, { fill: wanted.length > 0 })) items.push(programMeta(c, p, req.profile));
     items.sort((a, b) => a.Media[0].beginsAt - b.Media[0].beginsAt);
     send(req, res, { identifier: PROVIDER, Metadata: items });
   });
@@ -675,20 +707,20 @@ function routes(app) {
     if (!need(req, res)) return;
     const x = programOf(req.profile, req.params.id);
     if (!x) return res.status(404).end();
-    send(req, res, { Metadata: [programMeta(x.c, x.p)] });
+    send(req, res, { Metadata: [programMeta(x.c, x.p, req.profile)] });
   });
 
   // "En ce moment" : ce qui passe sur les chaines (premieres chaines, puis par groupe).
-  const nowOn = (list, max) => list.slice(0, max).map((c) => programMeta(c, airing(c)));
+  const nowOn = (list, max, profile) => list.slice(0, max).map((c) => programMeta(c, airing(c), profile));
   const hub = (id, title, items, key) => ({ hubKey: key, key, hubIdentifier: id, title, type: 'mixed', context: 'hub.tv.whatson', style: 'shelf', more: 1, size: items.length, Metadata: items });
   app.get(`${R}/hubs/discover`, (req, res) => {
     if (!need(req, res)) return;
     const l = lineup(req.profile);
-    const hubs = [hub('tv.whatson', 'En ce moment', nowOn(l.list, 30), `${P}/watchnow/all`)];
+    const hubs = [hub('tv.whatson', 'En ce moment', nowOn(l.list, 30, req.profile), `${P}/watchnow/all`)];
     for (const g of store.visibleGroups(sources.liveSourcesFor(req.profile)).slice(0, 8)) {
       const gk = `${g.source}|${g.key}`;
       const list = l.list.filter((c) => `${c.r.source}|${c.r.group_key}` === gk);
-      if (list.length) hubs.push(hub(`tv.whatson.${gk}`, g.name, nowOn(list, 20), `${P}/lineups/dvr/channels?genre=${encodeURIComponent(gk)}`));
+      if (list.length) hubs.push(hub(`tv.whatson.${gk}`, g.name, nowOn(list, 20, req.profile), `${P}/lineups/dvr/channels?genre=${encodeURIComponent(gk)}`));
     }
     send(req, res, { identifier: PROVIDER, Hub: hubs });
   });
@@ -702,7 +734,7 @@ function routes(app) {
     const l = lineup(req.profile).list;
     const start = Math.max(0, parseInt(q['X-Plex-Container-Start'] || req.headers['x-plex-container-start'] || 0, 10) || 0);
     const size = Math.min(200, parseInt(q['X-Plex-Container-Size'] || req.headers['x-plex-container-size'] || 100, 10) || 100);
-    const items = l.slice(start, start + size).map((c) => programMeta(c, airing(c)));
+    const items = l.slice(start, start + size).map((c) => programMeta(c, airing(c), req.profile));
     send(req, res, { offset: start, totalSize: l.length, Metadata: items });
   });
 
@@ -711,8 +743,8 @@ function routes(app) {
     if (!need(req, res)) return;
     const needle = String(qOf(req).query || '').trim().toLowerCase();
     const found = needle ? lineup(req.profile).list.filter((c) => c.r.name.toLowerCase().includes(needle)).slice(0, 30) : [];
-    send(req, res, { identifier: PROVIDER, Hub: [hub('tv.search', 'Chaînes', found.map((c) => programMeta(c, airing(c))), `${P}/hubs/search`)] });
+    send(req, res, { identifier: PROVIDER, Hub: [hub('tv.search', 'Chaînes', found.map((c) => programMeta(c, airing(c), req.profile)), `${P}/hubs/search`)] });
   });
 }
 
-module.exports = { enabledFor, provider, routes, publicRoutes, isLivePath, decision, start, timeline, PROVIDER, imageOfMark };
+module.exports = { enabledFor, provider, routes, publicRoutes, isLivePath, decision, start, timeline, PROVIDER, imageOfMark, channelOf, programMeta, recallProgram };

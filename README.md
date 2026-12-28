@@ -692,7 +692,8 @@ La vidéo (1080p au plus, 360p sans FFmpeg) est téléchargée au lancement, pui
 choix, 512 Mo au départ). Son adresse est cherchée dès que la fiche reste ouverte plus d'une seconde, pour un départ plus rapide. Jellyfin et Emby reçoivent toujours le lien YouTube, que leurs apps ouvrent elles-mêmes.
 
 **TV en direct** dans les apps Plex : si le profil a des sources IPTV, Stremfin annonce le
-guide comme un serveur Plex avec un DVR (onglets *En ce moment* et *Guide*) :
+guide comme un serveur Plex avec un DVR (onglets *En ce moment* et *Guide*, plus *DVR Schedule* si le
+profil peut enregistrer) :
 - les chaînes du profil, avec leur numéro et leur logo ; les **groupes** de chaînes servent
   de filtres du guide ;
 - le guide des programmes (sources EPG, dans l'ordre de priorité) ; une chaîne sans guide
@@ -705,7 +706,15 @@ guide comme un serveur Plex avec un DVR (onglets *En ce moment* et *Guide*) :
   les films restent servis tels quels).
 - Stremfin ne fait pas croire à Plex que ton compte a le Plex Pass : les fonctions du compte
   restent celles que donne plex.tv, et c'est l'app qui décide d'afficher ou non la TV en
-  direct. Pas d'enregistrement depuis les apps Plex pour l'instant.
+  direct.
+
+**Enregistrer** depuis les apps Plex, si l'admin a donné ce droit au profil (sa fiche › *Connexion*) :
+- bouton Enregistrer d'un programme du guide : ce film, cette émission, ou toute la série (toutes les
+  diffusions ou les nouvelles seulement, nombre à garder), avec ses marges ;
+- une icône marque les programmes prévus dans le guide ; l'onglet *DVR Schedule* les liste et les annule ;
+- deux bibliothèques, *Films enregistrés* et *Séries enregistrées*, propres à chaque profil : Plex range un
+  enregistrement selon son type. La reprise est commune avec les apps Emby et Jellyfin ;
+- un abonnement IPTV limité à une connexion ne peut pas enregistrer une chaîne pendant qu'une autre est regardée.
 
 Chaque rangée peut être renommée ou masquée ; « Tout voir » ouvre la liste complète. Une
 rangée vide n'apparaît pas. L'accueil de départ : Reprendre, Top 10 du jour, Tendances de

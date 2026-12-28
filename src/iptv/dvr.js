@@ -56,6 +56,8 @@ db.exec(`
 `);
 // Reglages d'une serie (JSON), ajoutes apres coup.
 if (!db.prepare('PRAGMA table_info(dvr_series)').all().some((c) => c.name === 'options')) db.exec('ALTER TABLE dvr_series ADD COLUMN options TEXT');
+// Film ou emission, d'apres les categories du guide (vide : programmation d'avant cette colonne).
+if (!db.prepare('PRAGMA table_info(dvr_timers)').all().some((c) => c.name === 'movie')) db.exec('ALTER TABLE dvr_timers ADD COLUMN movie INTEGER');
 
 const q = {
   timer: db.prepare('SELECT * FROM dvr_timers WHERE id = ?'),
@@ -64,8 +66,8 @@ const q = {
   due: db.prepare("SELECT * FROM dvr_timers WHERE status = 'scheduled' AND start - pre <= ? AND stop + post > ?"),
   missed: db.prepare("UPDATE dvr_timers SET status = 'failed', error = ? WHERE status = 'scheduled' AND stop + post <= ?"),
   byProg: db.prepare('SELECT * FROM dvr_timers WHERE profile = ? AND chan = ? AND program_start = ?'),
-  put: db.prepare(`INSERT OR IGNORE INTO dvr_timers (id, profile, chan, program_start, start, stop, pre, post, name, episode, overview, image, series_timer, status, created)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?)`),
+  put: db.prepare(`INSERT OR IGNORE INTO dvr_timers (id, profile, chan, program_start, start, stop, pre, post, name, episode, overview, image, series_timer, status, created, movie)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?)`),
   setStatus: db.prepare('UPDATE dvr_timers SET status = ?, error = ?, file = COALESCE(?, file), size = COALESCE(?, size) WHERE id = ?'),
   setPadding: db.prepare('UPDATE dvr_timers SET pre = ?, post = ? WHERE id = ?'),
   del: db.prepare('DELETE FROM dvr_timers WHERE id = ?'),
@@ -98,6 +100,15 @@ function padding() {
 function announce(type, t, start) {
   const programId = start ? require('../jellyfin/livetv').programUuid(t.chan, start) : undefined;
   require('../jellyfin/socket').timerChanged(t.profile, type, t.id, programId);
+  require('../plex/notify').timerChanged(t.profile, type, t.id);
+}
+
+/** Film (true) ou emission (false) ? Anciennes programmations : sans titre d'episode, un film. */
+const isMovie = (t) => (t.movie == null ? !t.episode : !!t.movie);
+
+/** Essai rate qui n'a rien laisse sur le disque : l'emission peut etre programmee de nouveau. */
+function lost(t) {
+  return t.status === 'failed' && !(t.file && fs.statSync(t.file, { throwIfNoEntry: false })?.size);
 }
 
 /** Droit d'enregistrer, donne par l'admin dans la fiche du profil. */
@@ -114,11 +125,12 @@ function schedule(profile, ch, p, { pre, post, series } = {}) {
   const known = q.byProg.get(profile.id, ch.uuid, p.start);
   if (known) {
     if (known.status === 'cancelled') q.del.run(known.id);
+    else if (!series && lost(known)) removeRecording(known.id);
     else return known;
   }
   const id = newId();
   const episode = p.subtitle || null;
-  q.put.run(id, profile.id, ch.uuid, p.start, p.start, p.stop, pre ?? pad.pre, post ?? pad.post, p.title, episode, p.descr || null, p.icon || ch.logo || null, series || null, Date.now());
+  q.put.run(id, profile.id, ch.uuid, p.start, p.start, p.stop, pre ?? pad.pre, post ?? pad.post, p.title, episode, p.descr || null, p.icon || ch.logo || null, series || null, Date.now(), require('../jellyfin/livetv').flagsOf(p).IsMovie ? 1 : 0);
   log(`${profile.name} : « ${p.title} » programmé sur ${ch.name} (${new Date(p.start).toISOString().slice(0, 16)})`);
   const t = q.timer.get(id);
   // Series : une seule annonce pour toutes ses emissions (addSeries).
@@ -394,4 +406,4 @@ function overview() {
   return { timers: all, series: q.allSeries.all(), used, folder: folder() };
 }
 
-module.exports = { schedule, timersOf, timer, cancel, setPadding, removeRecording, seriesOf, oneSeries, optionsOf, seriesFor, addSeries, updateSeries, removeSeries, planSeries, startScheduler, isRecording, overview, folder, padding };
+module.exports = { isMovie, schedule, timersOf, timer, cancel, setPadding, removeRecording, seriesOf, oneSeries, optionsOf, seriesFor, addSeries, updateSeries, removeSeries, planSeries, startScheduler, isRecording, overview, folder, padding };
