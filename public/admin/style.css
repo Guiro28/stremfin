@@ -299,6 +299,8 @@ select option { background: var(--panel-solid); color: var(--text); }
 .howto ol { margin: 10px 0 0; padding-left: 20px; color: var(--text-2); }
 .howto ol li { margin: 4px 0; }
 .howto b, .howto code { color: var(--text); }
+.howto code, .howto li a { overflow-wrap: anywhere; }
+.connect-title { display: flex; align-items: center; gap: 10px; }
 code { font-family: var(--mono); font-size: 12.5px; background: var(--input); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); }
 
 /* ---- Listes ordonnables ---- */

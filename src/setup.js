@@ -38,11 +38,14 @@ const onProfile = {
   iptv: (p) => (p.iptv || []).map((a) => a.lib)
 };
 
-/** Ouvre la configuration d'un invite : propositions de l'admin, et ce que donne deja le profil modele. */
-function open(p, offers) {
+/**
+ * Ouvre la configuration d'un invite : propositions de l'admin, et ce que donne deja le profil modele.
+ * addonMode : proxy des addons proposes, choisi dans l'invitation (null = celui des Reglages).
+ */
+function open(p, offers, addonMode = null) {
   const clean = cleanOffers(offers);
   const own = cleanOffers(Object.fromEntries(KINDS.map((k) => [k, onProfile[k](p)])));
-  p.setup = { at: Date.now(), offers: Object.fromEntries(KINDS.map((k) => [k, [...new Set([...own[k], ...clean[k]])]])) };
+  p.setup = { at: Date.now(), offers: Object.fromEntries(KINDS.map((k) => [k, [...new Set([...own[k], ...clean[k]])]])), ...(config.MODES.includes(addonMode) ? { addonMode } : {}) };
   config.save();
 }
 
@@ -109,7 +112,7 @@ function choose(p, admin, { kind, id, on } = {}) {
   const allowed = admin || offered(p, kind, item.id) || (has && !on && kind !== 'collections');
   if (!allowed) throw error('Accès refusé', 403);
   if (!!on === has) return;
-  const mode = c.settings.addonMode;
+  const mode = (offered(p, 'addons', item.id) && p.setup.addonMode) || c.settings.addonMode;
   if (kind === 'collections') p.collections = on ? [...(p.collections || []), item.id] : p.collections.filter((x) => x !== item.id);
   else if (kind === 'addons') {
     if (on) addons.install(p, item, mode);

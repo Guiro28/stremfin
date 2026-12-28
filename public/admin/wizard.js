@@ -340,23 +340,10 @@ async function doneStep(el, p, base) {
       ${line('iptv', esc(names(view.iptv, 'name')))}
       ${line('accounts', esc([...new Set(linked)].join(', ')))}
     </div>
-    <div class="howto">
-      <h3>${t('Se connecter depuis une app')}</h3>
-      <ol><li>${t('Adresse du serveur : {address}', { address: `<code>${esc(serverAddress())}</code>` })}</li>
-        <li>${t('Nom {name} + son mot de passe', { name: `<b>${esc(p.name)}</b>` })}</li>
-        <li>${t("Ou <b>Quick Connect</b> : l'app affiche un code à 6 chiffres, à saisir ici :")}</li></ol>
-      <form class="row" id="wzQc" style="margin-top:12px" novalidate><input class="grow" name="code" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000" aria-label="${esc(t('Code Quick Connect'))}" style="width:auto;font-family:var(--mono);letter-spacing:.2em">
-        <button class="btn" type="submit">${t('Approuver')}</button></form>
-      ${(p.plexAccounts || []).length ? `<p class="small" style="margin-top:12px">${t('Apps Plex : connecte-toi avec le compte Plex lié, Stremfin apparaît dans les serveurs.')}</p>` : ''}
-      ${p.downloadsCount ? `<p class="small" style="margin-top:12px"><a href="${p.self ? '#/me/downloads' : `#/profiles/${p.id}/downloads`}">${t('Télécharger les apps proposées')}</a></p>` : ''}
-    </div>
+    <div class="stack">${connectCards(p)}
+      ${p.downloadsCount ? `<p class="small" style="margin:0"><a href="${p.self ? '#/me/downloads' : `#/profiles/${p.id}/downloads`}">${t('Télécharger les apps proposées')}</a></p>` : ''}</div>
   </div>`;
-  $('#wzQc', el).onsubmit = async (e) => {
-    e.preventDefault();
-    const code = e.target.elements.code.value.trim();
-    if (!/^\d{6}$/.test(code)) return toast(t('Le code fait 6 chiffres'), true);
-    if (await busy($('#wzQc button', el), () => api('POST', '/quickconnect', { code, profileId: p.id }), t('Appareil approuvé'))) e.target.reset();
-  };
+  bindConnect(el, p, () => doneStep(el, p, base));
 }
 
 const BODY = { avatar: avatarStep, prefs: prefsStep, addons: addonsStep, collections: themesStep, iptv: iptvStep, accounts: accountsStep, done: doneStep };

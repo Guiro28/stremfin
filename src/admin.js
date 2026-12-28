@@ -626,7 +626,7 @@ router.get('/api/invites', adminOnly, (req, res) => res.json(require('./invites'
 router.post('/api/invites', adminOnly, (req, res) => {
   const b = req.body || {};
   try {
-    const r = require('./invites').create({ template: b.template || null, days: b.days, note: b.note, offers: b.offers, maxStreams: b.maxStreams });
+    const r = require('./invites').create({ template: b.template || null, days: b.days, note: b.note, offers: b.offers, maxStreams: b.maxStreams, addonMode: b.addonMode || null });
     res.json({ ...r, invites: require('./invites').view() });
   } catch (e) {
     fail(res, e.status || 400, e.message);

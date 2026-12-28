@@ -19,8 +19,12 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   émission ou série, avec ses réglages), icône des programmes prévus, onglet *DVR Schedule* pour les voir et les annuler,
   et deux bibliothèques, *Films enregistrés* et *Séries enregistrées*, avec reprise de la lecture et suppression.
 - **Tout supprimer** dans la page *Enregistrements* de l'admin : les enregistrements terminés ou échoués, avec leurs fichiers.
+- **Invitations** : le proxy des addons proposés se choisit à la création du lien (sans proxy, interne ou externe).
+  Par défaut, c'est celui des *Réglages*. Les addons du profil modèle gardent le leur.
 
 ### Modifications
+- **Se connecter depuis une app** : un bloc pour chaque app, Jellyfin, Emby et Plex, dans la fiche du profil et à la fin
+  de la configuration guidée. Pour Emby, l'hôte et le port à saisir ; pour Plex, le compte se lie sur place.
 - **Enregistrements** : une programmation annulée disparaît de la liste. Dans l'admin, arrêter un enregistrement en cours
   supprime aussi son fichier.
 - **TV en direct** : les groupes et les chaînes se renomment d'un clic sur leur nom, dans la liste. Tab passe au

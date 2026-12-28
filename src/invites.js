@@ -40,6 +40,7 @@ function view() {
       usedAt: i.usedAt || null,
       state: stateOf(i, now),
       maxStreams: i.maxStreams ?? null,
+      addonMode: i.addonMode || null,
       template: i.template ? config.getProfile(i.template)?.name || null : null,
       profile: i.profileId ? config.getProfile(i.profileId)?.name || null : null
     }))
@@ -47,12 +48,13 @@ function view() {
 }
 
 /** Nouveau lien : renvoie le jeton (a mettre dans l'adresse, affiche une seule fois). */
-function create({ template = null, days = 7, note = '', offers = null, maxStreams = null } = {}) {
+function create({ template = null, days = 7, note = '', offers = null, maxStreams = null, addonMode = null } = {}) {
   if (template && !config.getProfile(template)) throw Object.assign(new Error('Profil modèle introuvable'), { status: 400 });
+  if (addonMode && !config.MODES.includes(addonMode)) throw Object.assign(new Error('Mode de connexion invalide'), { status: 400 });
   const d = DURATIONS.includes(Number(days)) ? Number(days) : 7;
   const token = crypto.randomBytes(24).toString('base64url');
   const now = Date.now();
-  const inv = { id: crypto.randomBytes(6).toString('hex'), hash: sha256(token), createdAt: now, expiresAt: now + d * DAY, template: template || null, note: String(note || '').trim().slice(0, 60), offers: require('./setup').cleanOffers(offers), maxStreams: config.cleanStreams(maxStreams), usedAt: null, profileId: null };
+  const inv = { id: crypto.randomBytes(6).toString('hex'), hash: sha256(token), createdAt: now, expiresAt: now + d * DAY, template: template || null, note: String(note || '').trim().slice(0, 60), offers: require('./setup').cleanOffers(offers), maxStreams: config.cleanStreams(maxStreams), addonMode: addonMode || null, usedAt: null, profileId: null };
   save([...list(), inv]);
   return { id: inv.id, token };
 }
@@ -93,7 +95,7 @@ function use(token, name, password) {
   inv.profileId = p.id;
   save(list());
   // Configuration guidee, avec ce que l'admin propose a cette personne.
-  require('./setup').open(p, inv.offers);
+  require('./setup').open(p, inv.offers, inv.addonMode);
   return p;
 }
 

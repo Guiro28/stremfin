@@ -295,7 +295,8 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
   masquer un catalogue le désactive aussi pour la recherche). Les catalogues qui ne
   servent qu'à la recherche s'activent à part.
 - **Invitations** (page *Profils*) : lien à usage unique (1, 7 ou 30 jours, révocable), avec
-  un profil modèle facultatif, et les addons, bibliothèques et sources TV à proposer. La personne
+  un profil modèle facultatif, les addons, bibliothèques et sources TV à proposer, et le proxy des
+  addons proposés (sans proxy, interne ou externe ; sinon celui des *Réglages*). La personne
   crée elle-même son profil (nom + mot de passe) sur la page `/invite/…`, utilisable dans les
   apps Jellyfin, Emby et Plex, puis suit la configuration guidée. Seule l'empreinte du lien est
   gardée. Les propositions restent valables 7 jours, ou jusqu'à la fin de la configuration.
@@ -315,7 +316,7 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
   en cours continuent. Une app fermée sans prévenir libère sa place après 90 s (5 min en pause).
 - **Configuration guidée** (nouveau profil, invitation, ou bouton de la fiche d'un profil) :
   identifiants, avatar, langues et lecture, addons, bibliothèques, TV en direct, comptes liés,
-  récapitulatif. Un utilisateur choisit parmi ce que l'admin lui propose et ajoute ses propres
+  récapitulatif, avec comment se connecter depuis les apps Jellyfin, Emby et Plex. Un utilisateur choisit parmi ce que l'admin lui propose et ajoute ses propres
   addons, bibliothèques et sources TV ; ses bibliothèques et ses sources sont privées. Il ne voit pas
   l'adresse des addons donnés par l'admin (elle contient souvent un jeton).
 - **Téléchargements** (page du menu) : applications et fichiers proposés aux profils. Pour

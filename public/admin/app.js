@@ -621,6 +621,9 @@ function inviteWhen(ts) {
   return ts ? new Date(ts).toLocaleString(UI.locale, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 }
 
+/** Nom d'un mode de connexion d'addon (memes libelles que la page Addons). */
+const addonModeName = (mode) => t((window.StremfinLibrary.MODES.find(([m]) => m === mode) || [mode, mode])[1]);
+
 function invitesCard(list, fresh) {
   const rows = (list || [])
     .map((i) => {
@@ -632,7 +635,7 @@ function invitesCard(list, fresh) {
             ? t('Valable jusqu’au {date}', { date: inviteWhen(i.expiresAt) })
             : t('Expiré le {date}', { date: inviteWhen(i.expiresAt) });
       const tpl = i.template ? ' · ' + t('Copie de {name}', { name: esc(i.template) }) : '';
-      return `<div class="setting"><div class="text"><b>${esc(i.note || t('Invitation'))} <span class="badge ${cls}">${t(label)}</span></b><span>${detail}${tpl}${i.maxStreams === null ? '' : ` · ${t('Lectures simultanées : {n}', { n: streamsLabel(i.maxStreams) })}`}</span></div>
+      return `<div class="setting"><div class="text"><b>${esc(i.note || t('Invitation'))} <span class="badge ${cls}">${t(label)}</span></b><span>${detail}${tpl}${i.maxStreams === null ? '' : ` · ${t('Lectures simultanées : {n}', { n: streamsLabel(i.maxStreams) })}`}${i.addonMode ? ` · ${t('Addons : {mode}', { mode: addonModeName(i.addonMode) })}` : ''}</span></div>
         <div class="control">${i.state === 'pending' ? `<button class="btn sm danger" type="button" data-invite-revoke="${esc(i.id)}">${t('Révoquer')}</button>` : `<button class="btn sm ghost" type="button" data-invite-revoke="${esc(i.id)}">${t('Retirer')}</button>`}</div></div>`;
     })
     .join('');
@@ -666,8 +669,13 @@ async function inviteDialog() {
   };
   // Bibliotheques proposees d'office ; addons et TV engagent un compte : a choisir.
   const offers = OFFERS.filter(([k]) => items[k].length)
-    .map(([k, label, help]) => `<div class="field"><label>${t(label)}</label><div class="chips" data-offer="${k}">${items[k].map(([id, name]) => `<button type="button" class="chip ${k === 'collections' ? 'on' : ''}" data-id="${esc(id)}" aria-pressed="${k === 'collections'}">${esc(name)}</button>`).join('')}</div>${help ? `<span class="help">${t(help)}</span>` : ''}</div>`)
+    .map(([k, label, help]) => `<div class="field"><label>${t(label)}</label><div class="chips" data-offer="${k}">${items[k].map(([id, name]) => `<button type="button" class="chip ${k === 'collections' ? 'on' : ''}" data-id="${esc(id)}" aria-pressed="${k === 'collections'}">${esc(name)}</button>`).join('')}</div>${help ? `<span class="help">${t(help)}</span>` : ''}</div>${k === 'addons' ? '<!--proxy-->' : ''}`)
     .join('');
+  // Proxy des addons proposes : utile seulement s'il y a des addons sur le serveur.
+  const proxyField = `<div class="field" id="inviteProxy" hidden><label>${t('Proxy des addons proposés')}</label>
+        <select name="addonMode"><option value="">${t('Par défaut ({mode})', { mode: addonModeName(lib.defaultMode) })}</option>${window.StremfinLibrary.MODES.map(([m, label]) => `<option value="${m}">${t(label)}</option>`).join('')}</select>
+        <span class="help">${t('Appliqué aux addons qu’elle coche. Ceux du profil modèle gardent leur réglage.')}</span>
+        <span class="help" id="inviteProxyWarn" style="color:var(--warn)" hidden>${t('Aucun proxy externe configuré (Réglages → Lecture et réseau).')}</span></div>`;
   const done = modal({
     title: t('Nouveau lien d’invitation'),
     body: `<div class="stack"><div class="field"><label>${t('Profil modèle')}</label>
@@ -676,7 +684,7 @@ async function inviteDialog() {
         <select name="days"><option value="1">${t('1 jour')}</option><option value="7" selected>${t('7 jours')}</option><option value="30">${t('30 jours')}</option></select></div>
       <div class="field"><label>${t('Lectures simultanées')}</label>${streamsSelect('name="maxStreams"', null, t('Par défaut, ou celles du profil modèle'))}<span class="help">${t('Un appareil compte pour une lecture.')}</span></div>
       <div class="field"><label>${t('Note (facultatif)')}</label><input name="note" type="text" maxlength="60" placeholder="${esc(t('Pour Julie'))}"></div>
-      ${offers ? `<div class="divider" style="margin:4px 0"></div><div><b>${t('Proposés pendant sa configuration')}</b><p class="small muted">${t('Après avoir choisi son mot de passe, la personne règle son profil étape par étape. Elle coche ce qu’elle veut parmi ces éléments, et peut ajouter les siens. Ce que contient le profil modèle est déjà coché.')}</p></div>${offers}` : ''}</div>`,
+      ${offers ? `<div class="divider" style="margin:4px 0"></div><div><b>${t('Proposés pendant sa configuration')}</b><p class="small muted">${t('Après avoir choisi son mot de passe, la personne règle son profil étape par étape. Elle coche ce qu’elle veut parmi ces éléments, et peut ajouter les siens. Ce que contient le profil modèle est déjà coché.')}</p></div>${offers.replace('<!--proxy-->', () => proxyField)}` : ''}</div>`,
     wide: true,
     okLabel: t('Créer'),
     onOk: (f) =>
@@ -685,6 +693,7 @@ async function inviteDialog() {
         days: Number(f.days.value),
         note: f.note.value,
         maxStreams: streamsValue(f.maxStreams),
+        addonMode: (!$('#inviteProxy', f)?.hidden && f.addonMode?.value) || null,
         offers: Object.fromEntries($$('[data-offer]', f).map((box) => [box.dataset.offer, $$('.chip.on', box).map((x) => x.dataset.id)]))
       })
   });
@@ -692,7 +701,10 @@ async function inviteDialog() {
     box.onclick = (e) => {
       const chip = e.target.closest('.chip');
       if (chip) chip.setAttribute('aria-pressed', chip.classList.toggle('on'));
+      if (box.dataset.offer === 'addons') $('#inviteProxy').hidden = !$('.chip.on', box);
     };
+  const proxySelect = $('#inviteProxy select');
+  if (proxySelect) proxySelect.onchange = () => ($('#inviteProxyWarn').hidden = proxySelect.value !== 'proxy' || lib.external);
   return done;
 }
 
@@ -957,7 +969,7 @@ function tabLogin(el, p) {
   el.innerHTML = `<div class="grid grid-2">
     <div class="stack">
       <div class="card">
-        <div class="card-head"><div><h2>${t('Identifiants')}</h2><p>${p.self ? t('Pour les apps Jellyfin et pour cet espace.') : t("Pour les apps Jellyfin et pour l'espace utilisateur du profil.")}</p></div></div>
+        <div class="card-head"><div><h2>${t('Identifiants')}</h2><p>${p.self ? t('Pour les apps Jellyfin et Emby, et pour cet espace.') : t("Pour les apps Jellyfin et Emby, et pour l'espace utilisateur du profil.")}</p></div></div>
         ${p.self
           ? `<div class="field"><label>${t("Nom d'utilisateur")}</label><input type="text" value="${esc(p.name)}" disabled><span class="help">${t("Modifiable par l'administrateur.")}</span></div>`
           : `<form class="field" id="nameForm"><label>${t("Nom d'utilisateur")}</label>
@@ -967,7 +979,6 @@ function tabLogin(el, p) {
           <button class="btn sm ${p.hasPassword ? '' : 'primary'}" id="pwSet">${p.hasPassword ? t('Changer') : t('Définir')}</button></div>
         ${p.self && p.streamLimit ? `<div class="divider"></div><div class="row between"><div><b>${t('Lectures simultanées')}</b><div class="small muted">${t('Un appareil compte pour une lecture. Modifiable par l’administrateur.')}</div></div><span class="badge">${p.streamLimit}</span></div>` : ''}
       </div>
-      ${plexAccountCard(p)}
       ${p.self ? '' : `<div class="card">
         <div class="card-head"><div><h2>${t('Accès')}</h2></div></div>
         <div class="setting"><div class="text"><b>${t('Visible à la connexion')}</b><span>${t("Le profil apparaît sur l'écran « Qui regarde ? » de tous les appareils (sinon, seulement sur ceux déjà connectés).")}</span></div>
@@ -980,14 +991,7 @@ function tabLogin(el, p) {
           <div class="control">${toggle('id="disabled"', p.disabled)}</div></div>
       </div>`}
     </div>
-    <div class="howto">
-      <h3>${t('Se connecter depuis une app')}</h3>
-      <ol><li>${t('Adresse du serveur : {address}', { address: `<code>${esc(serverAddress())}</code>` })}</li>
-        <li>${t('Nom {name} + son mot de passe', { name: `<b>${esc(p.name)}</b>` })}</li>
-        <li>${t("Ou <b>Quick Connect</b> : l'app affiche un code à 6 chiffres, à saisir sur {link} ou ici :", { link: `<a href="/pin" target="_blank">${esc(serverAddress())}/pin</a>` })}</li></ol>
-      <form class="row" id="qcForm" style="margin-top:12px"><input class="grow" name="code" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000" style="width:auto;font-family:var(--mono);letter-spacing:.2em">
-        <button class="btn primary" type="submit">${t('Approuver')}</button></form>
-    </div>
+    <div class="stack">${connectCards(p)}</div>
   </div>`;
 
   if ($('#nameForm')) $('#nameForm').onsubmit = async (e) => {
@@ -1011,13 +1015,44 @@ function tabLogin(el, p) {
     }
     if (await patchProfile(p, { disabled: e.target.checked }, e.target.checked ? t('Profil désactivé') : t('Profil réactivé'))) render();
   };
-  $('#qcForm').onsubmit = async (e) => {
+  bindConnect(el, p, () => tabLogin(el, p));
+}
+
+// ---- Se connecter depuis une app (onglet Connexion, fin de la configuration guidee) ---------------
+// Un bloc par app : Jellyfin (mot de passe ou Quick Connect), Emby (mot de passe seulement ; ses apps
+// demandent l'adresse et le port dans deux champs), Plex (compte Plex lie au profil).
+
+const connectTitle = (name, title) => `<h3 class="connect-title">${brandLogo(name, 28)}<span>${title}</span></h3>`;
+
+function connectCards(p) {
+  const url = new URL(serverAddress());
+  const port = url.port || (url.protocol === 'https:' ? '443' : '80');
+  const login = `<li>${t('Nom {name} + son mot de passe', { name: `<b>${esc(p.name)}</b>` })}</li>`;
+  return `<div class="howto">
+      ${connectTitle('Jellyfin', t('Se connecter depuis une app Jellyfin'))}
+      <ol><li>${t('Adresse du serveur : {address}', { address: `<code>${esc(serverAddress())}</code>` })}</li>
+        ${login}
+        <li>${t("Ou <b>Quick Connect</b> : l'app affiche un code à 6 chiffres, à saisir sur {link} ou ici :", { link: `<a href="/pin" target="_blank">${esc(serverAddress())}/pin</a>` })}</li></ol>
+      <form class="row" id="qcForm" style="margin-top:12px" novalidate><input class="grow" name="code" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000" aria-label="${esc(t('Code Quick Connect'))}" style="width:auto;font-family:var(--mono);letter-spacing:.2em">
+        <button class="btn primary" type="submit">${t('Approuver')}</button></form>
+    </div>
+    <div class="howto">
+      ${connectTitle('Emby', t('Se connecter depuis une app Emby'))}
+      <ol><li>${t('Si l’app propose Emby Connect, passe cette étape : ajoute le serveur à la main.')}</li>
+        <li>${t('Hôte : {host} · Port : {port}', { host: `<code>${esc(`${url.protocol}//${url.hostname}`)}</code>`, port: `<code>${esc(port)}</code>` })}</li>
+        ${login}</ol>
+    </div>
+    ${plexAccountCard(p, null, true)}`;
+}
+
+function bindConnect(el, p, redraw) {
+  $('#qcForm', el).onsubmit = async (e) => {
     e.preventDefault();
     const code = e.target.code.value.trim();
     if (!/^\d{6}$/.test(code)) return toast(t('Le code fait 6 chiffres'), true);
-    if (await busy($('#qcForm button'), () => api('POST', '/quickconnect', { code, profileId: p.id }), t('Appareil approuvé'))) e.target.reset();
+    if (await busy($('#qcForm button', el), () => api('POST', '/quickconnect', { code, profileId: p.id }), t('Appareil approuvé'))) e.target.reset();
   };
-  bindPlexAccount(el, p, () => tabLogin(el, p));
+  bindPlexAccount(el, p, redraw);
 }
 
 // ---- Compte Plex d'un profil (onglet Connexion) ------------------------------------------------
@@ -1031,7 +1066,8 @@ const PLEX_LINK_WARNINGS = {
   refused: 'Compte lié, mais plex.tv a refusé l’ajout au foyer Plex : ajoute-le depuis Plex (Paramètres › Plex Home).'
 };
 
-function plexAccountCard(p, linking = null) {
+/** connect : presente comme les blocs Jellyfin et Emby (connectCards), avec les etapes. */
+function plexAccountCard(p, linking = null, connect = false) {
   if (!p.plexAccounts) return '';
   const admin = state.role === 'admin';
   const rows = p.plexAccounts
@@ -1051,8 +1087,10 @@ function plexAccountCard(p, linking = null) {
         <div class="control"><a class="btn" href="${esc(linking.url)}" target="_blank" rel="noopener">${t('Ouvrir plex.tv')}</a></div></div>`
     : '';
   const ownerHere = p.plexAccounts.some((a) => a.owner);
-  return `<div class="card" id="plexAccount">
-    <div class="card-head"><div><h2>${t('Compte Plex')}</h2><p>${p.self ? t('Lie ton compte Plex : Stremfin apparaîtra dans tes apps Plex, avec ce profil.') : t('Le compte Plex qui regarde avec ce profil dans les apps Plex. Il rejoint ton foyer Plex.')}</p></div></div>
+  return `<div class="${connect ? 'howto' : 'card'}" id="plexAccount">
+    ${connect ? `${connectTitle('Plex', t('Se connecter depuis une app Plex'))}
+      ${rows ? `<p class="small muted" style="margin:10px 0 0">${t('Apps Plex : connecte-toi avec le compte Plex lié, Stremfin apparaît dans les serveurs.')}</p>` : `<ol style="margin-bottom:12px"><li>${p.self ? t('Lie ton compte Plex avec le bouton ci-dessous.') : t('Lie le compte Plex de la personne avec le bouton ci-dessous : il rejoint ton foyer Plex.')}</li>
+        <li>${t('Dans l’app Plex, connecte-toi avec ce compte : Stremfin apparaît dans les serveurs.')}</li></ol>`}` : `<div class="card-head"><div><h2>${t('Compte Plex')}</h2><p>${p.self ? t('Lie ton compte Plex : Stremfin apparaîtra dans tes apps Plex, avec ce profil.') : t('Le compte Plex qui regarde avec ce profil dans les apps Plex. Il rejoint ton foyer Plex.')}</p></div></div>`}
     ${rows || `<p class="small muted">${t('Aucun compte Plex lié.')}</p>`}
     ${wait}
     <div class="row end" style="margin-top:8px;gap:8px;flex-wrap:wrap">
@@ -1105,7 +1143,7 @@ function bindPlexAccount(el, p, redraw) {
     const r = await busy(e.currentTarget, () => api('POST', `${base}/link`));
     if (!r) return w?.close();
     if (w) w.location.href = r.url;
-    card.outerHTML = plexAccountCard(p, r);
+    card.outerHTML = plexAccountCard(p, r, card.classList.contains('howto'));
     bindPlexAccount(el, p, redraw);
     poll();
   };
