@@ -316,7 +316,8 @@ la racine : elles sont reconnues et envoyées directement sur `/web`.
   en cours continuent. Une app fermée sans prévenir libère sa place après 90 s (5 min en pause).
 - **Configuration guidée** (nouveau profil, invitation, ou bouton de la fiche d'un profil) :
   identifiants, avatar, langues et lecture, addons, bibliothèques, TV en direct, comptes liés,
-  récapitulatif, avec comment se connecter depuis les apps Jellyfin, Emby et Plex. Un utilisateur choisit parmi ce que l'admin lui propose et ajoute ses propres
+  récapitulatif, avec comment se connecter depuis les apps Jellyfin, Emby et Plex, puis les
+  applications à télécharger s'il y en a pour ce profil. Un utilisateur choisit parmi ce que l'admin lui propose et ajoute ses propres
   addons, bibliothèques et sources TV ; ses bibliothèques et ses sources sont privées. Il ne voit pas
   l'adresse des addons donnés par l'admin (elle contient souvent un jeton).
 - **Téléchargements** (page du menu) : applications et fichiers proposés aux profils. Pour

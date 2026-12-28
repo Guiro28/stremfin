@@ -13,8 +13,11 @@ const STEPS = [
   { id: 'collections', label: 'Bibliothèques', icon: 'layers' },
   { id: 'iptv', label: 'TV en direct', icon: 'tv' },
   { id: 'accounts', label: 'Comptes liés', icon: 'link' },
-  { id: 'done', label: 'Récapitulatif', icon: 'check' }
+  { id: 'done', label: 'Récapitulatif', icon: 'check' },
+  { id: 'apps', label: 'Applications', icon: 'download' }
 ];
+// Derniere etape seulement si des telechargements sont proposes au profil.
+const stepsFor = (apps) => (apps ? STEPS : STEPS.filter((s) => s.id !== 'apps'));
 const isAdmin = () => state.role === 'admin';
 
 PAGES.setup = async (main, parts) => {
@@ -22,30 +25,31 @@ PAGES.setup = async (main, parts) => {
   const key = isAdmin() ? parts[1] : 'me';
   const p = (state.profile = await api('GET', `/profiles/${isAdmin() ? key : state.profileId}`));
   p.self = !isAdmin();
-  const i = Math.max(1, STEPS.findIndex((s) => s.id === (parts[2] || '').split('?')[0]));
-  const el = frame(main, i, { p, base: `#/setup/${key}/` });
-  await BODY[STEPS[i].id](el, p, `#/setup/${key}/`);
+  const steps = stepsFor(p.downloadsCount);
+  const i = Math.max(1, steps.findIndex((s) => s.id === (parts[2] || '').split('?')[0]));
+  const el = frame(main, i, { p, steps, base: `#/setup/${key}/` });
+  await BODY[steps[i].id](el, p, `#/setup/${key}/`);
 };
 
 /** Cadre commun : avancement, titre, contenu de l'etape, boutons. Renvoie la zone de contenu. */
-function frame(main, i, { p = null, base = '' }) {
-  const [title, lead] = TITLES[STEPS[i].id](p);
-  const last = i === STEPS.length - 1;
+function frame(main, i, { p = null, steps = STEPS, base = '' }) {
+  const [title, lead] = TITLES[steps[i].id](p);
+  const last = i === steps.length - 1;
   main.innerHTML = `<div class="wizard">
-    <ol class="wiz-steps" aria-label="${esc(t('Étapes'))}">${STEPS.map((s, n) => {
+    <ol class="wiz-steps" aria-label="${esc(t('Étapes'))}">${steps.map((s, n) => {
       const inner = `<span class="wiz-dot">${n < i ? icon('check') : icon(s.icon)}</span><span class="wiz-label">${esc(t(s.label))}</span>`;
       const cls = n === i ? 'current' : n < i ? 'past' : '';
       // Identifiants : crees une fois ; ils se changent ensuite dans la fiche du profil.
       return `<li class="${cls}" ${n === i ? 'aria-current="step"' : ''}>${p && n > 0 && n !== i ? `<a href="${base}${s.id}">${inner}</a>` : `<span>${inner}</span>`}</li>`;
     }).join('')}</ol>
-    <div class="wiz-count small muted">${t('Étape {n} sur {total}', { n: i + 1, total: STEPS.length })}</div>
+    <div class="wiz-count small muted">${t('Étape {n} sur {total}', { n: i + 1, total: steps.length })}</div>
     <div class="wiz-head"><h1>${title}</h1><p class="muted">${lead}</p></div>
     <div id="wizBody"></div>
     ${p ? `<div class="wiz-foot">
-      ${i > 1 ? `<a class="btn ghost" href="${base}${STEPS[i - 1].id}">${t('Précédent')}</a>` : ''}
+      ${i > 1 ? `<a class="btn ghost" href="${base}${steps[i - 1].id}">${t('Précédent')}</a>` : ''}
       <span class="grow"></span>
       ${last ? `<button type="button" class="btn primary" id="wizEnd">${icon('check')}${t('Terminer')}</button>`
-        : `<button type="button" class="btn ghost" id="wizLater">${t('Finir plus tard')}</button><a class="btn primary" href="${base}${STEPS[i + 1].id}">${t('Continuer')}</a>`}
+        : `<button type="button" class="btn ghost" id="wizLater">${t('Finir plus tard')}</button><a class="btn primary" href="${base}${steps[i + 1].id}">${t('Continuer')}</a>`}
     </div>` : ''}
   </div>`;
   const out = p && (isAdmin() ? `#/profiles/${p.id}` : '#/me/login');
@@ -66,14 +70,15 @@ const TITLES = {
   collections: () => [t('Bibliothèques'), t('En plus de Films et Séries : des bibliothèques à thème, faites de groupes de films et de séries.')],
   iptv: () => [t('TV en direct'), t('Facultatif : un compte Xtream, une liste M3U ou un portail Stalker pour regarder les chaînes dans les apps.')],
   accounts: (p) => [t('Comptes liés'), p.self ? t('Facultatif : retrouve ce que tu as déjà vu ailleurs, et ouvre Stremfin dans tes apps Plex.') : t('Facultatif : ces comptes sont ceux de la personne. Elle peut aussi les lier plus tard depuis son espace.')],
-  done: (p) => [p.self ? t('C’est prêt, {name} !', { name: esc(p.name) }) : t('Le profil de {name} est prêt', { name: esc(p.name) }), t('Vérifie tes choix, puis connecte une première app.')]
+  done: (p) => [p.self ? t('C’est prêt, {name} !', { name: esc(p.name) }) : t('Le profil de {name} est prêt', { name: esc(p.name) }), t('Vérifie tes choix, puis connecte une première app.')],
+  apps: (p) => [p.self ? t('Installe tes applications') : t('Les applications de {name}', { name: esc(p.name) }), p.self ? t('Choisis celles qu’il te faut, sur ta TV, ton téléphone ou ton ordinateur.') : t('Ce que cette personne peut télécharger, tel qu’elle le voit.')]
 };
 
 // ---- 1. Identifiants (admin : le profil est cree ici) ------------------------------------------
 
 async function createStep(main) {
-  const others = await api('GET', '/profiles');
-  const el = frame(main, 0, {});
+  const [others, files] = await Promise.all([api('GET', '/profiles'), api('GET', '/downloads').catch(() => [])]);
+  const el = frame(main, 0, { steps: stepsFor(files.some((d) => d.all)) });
   el.innerHTML = `<form class="card stack" id="wizNew" novalidate>
     <div class="field"><label for="wzName">${t("Nom d'utilisateur")}</label><input id="wzName" name="name" type="text" maxlength="40" autocomplete="off" required></div>
     <div class="grid grid-2"><div class="field"><label for="wzPw">${t('Mot de passe')}</label><input id="wzPw" name="password" type="password" autocomplete="new-password" required><span class="help">${t('8 caractères minimum.')}</span></div>
@@ -341,12 +346,16 @@ async function doneStep(el, p, base) {
       ${line('accounts', esc([...new Set(linked)].join(', ')))}
     </div>
     <div class="stack">${connectCards(p)}
-      ${p.downloadsCount ? `<p class="small" style="margin:0"><a href="${p.self ? '#/me/downloads' : `#/profiles/${p.id}/downloads`}">${t('Télécharger les apps proposées')}</a></p>` : ''}</div>
+      ${p.downloadsCount ? `<p class="small" style="margin:0"><a href="${base}apps">${t('Télécharger les apps proposées')}</a></p>` : ''}</div>
   </div>`;
   bindConnect(el, p, () => doneStep(el, p, base));
 }
 
-const BODY = { avatar: avatarStep, prefs: prefsStep, addons: addonsStep, collections: themesStep, iptv: iptvStep, accounts: accountsStep, done: doneStep };
+// ---- 9. Applications a telecharger ---------------------------------------------------------------------
+
+const appsStep = (el, p, base) => downloadShowcase(el, p, `${base}done`);
+
+const BODY = { avatar: avatarStep, prefs: prefsStep, addons: addonsStep, collections: themesStep, iptv: iptvStep, accounts: accountsStep, done: doneStep, apps: appsStep };
 
 window.StremfinWizard = { themePicks };
 })();

@@ -21,6 +21,9 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - **Tout supprimer** dans la page *Enregistrements* de l'admin : les enregistrements terminés ou échoués, avec leurs fichiers.
 - **Invitations** : le proxy des addons proposés se choisit à la création du lien (sans proxy, interne ou externe).
   Par défaut, c'est celui des *Réglages*. Les addons du profil modèle gardent le leur.
+- **Applications à télécharger** : nouvelle présentation dans l'onglet *Téléchargements* du profil, reprise en dernière
+  page de la configuration guidée si le profil en a. Elle explique les deux façons d'installer un APK : avec un code
+  Downloader sur la TV, ou avec le bouton *Télécharger*.
 
 ### Modifications
 - **Se connecter depuis une app** : un bloc pour chaque app, Jellyfin, Emby et Plex, dans la fiche du profil et à la fin
@@ -34,6 +37,7 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   le découpage.
 
 ### Corrections
+- **Mode clair** : la carte *Ajouter un profil* n'a plus de fond gris sombre.
 - **Enregistrements** : une émission dont l'enregistrement a échoué sans rien garder peut être programmée de nouveau.
   Supprimer un enregistrement en cours efface aussi son fichier sous Windows, et le dossier du titre s'il est vide.
 - **Guide des apps Plex** : après un redémarrage de Stremfin, les fiches des programmes s'ouvrent sans recharger le guide.

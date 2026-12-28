@@ -243,34 +243,73 @@ PAGES.downloads = async (main) => {
 
 /** Onglet Telechargements de la page d'un profil (admin ou utilisateur). */
 async function tabDownloads(el, p) {
+  el.innerHTML = `<div class="row between" style="margin-bottom:16px"><div><h2>${t('Téléchargements')}</h2><p class="muted" style="margin:4px 0 0">${p.self ? t('Applications et fichiers proposés par l’administrateur.') : t('Ressources proposées à ce profil (page Téléchargements).')}</p></div>
+      ${state.role === 'admin' ? `<a class="btn sm" href="#/downloads">${icon('settings')}${t('Gérer les téléchargements')}</a>` : ''}</div>
+    <div id="dlShow"></div>`;
+  await downloadShowcase($('#dlShow', el), p, p.self ? '#/me/login' : `#/profiles/${p.id}/login`);
+}
+
+/**
+ * Telechargements d'un profil en cartes (vignette, code Downloader, bouton), et comment installer un
+ * APK : onglet Telechargements et derniere page de la configuration guidee. back : page qui explique
+ * comment se connecter.
+ */
+async function downloadShowcase(el, p, back) {
   const list = (await api('GET', `/profiles/${p.id}/downloads`)) || [];
+  if (!el.isConnected) return;
+  // Fichier exact, comme dans l'onglet Telechargements : la personne voit ce qu'elle installe.
+  const kind = (d) => (d.file ? `${esc(d.file.name)} · ${fmtSize(d.file.size)}` : d.url ? esc(d.urlFile || shortUrl(d.url)) : '');
   const card = (d) => {
     const href = dlHref(d);
-    const what = d.file ? `${esc(d.file.name)} · ${fmtSize(d.file.size)}` : d.url ? esc(d.urlFile || shortUrl(d.url)) : '';
-    // En haut : icone, nom, fichier et description ; en bas : le code Downloader (consigne a cote
-    // du code) et le bouton Telecharger.
-    return `<div class="dl-card">
-      <div class="dl-top">
-        <div class="dl-banner">${d.banner ? `<img src="${esc(d.banner)}" alt="" loading="lazy">` : icon('download')}</div>
-        <div class="dl-info">
-          <div class="dl-name">${esc(d.name)}</div>
-          ${what ? `<div class="dl-file">${what}</div>` : ''}
-          ${d.note ? `<div class="dl-note">${esc(d.note)}</div>` : ''}
-        </div>
-      </div>
-      ${d.code || href ? `<div class="dl-get">
-        ${d.code ? codeBox(d) : ''}
-        ${href ? `<div class="dl-btns"><button type="button" class="btn ghost icon-only" data-copy="${esc(href)}" data-msg="link" title="${esc(t('Copier le lien'))}" aria-label="${esc(t('Copier le lien'))}">${icon('link')}</button><a class="btn primary" href="${esc(href)}" ${d.file ? 'download' : 'target="_blank" rel="noopener noreferrer"'}>${icon('download')}${t('Télécharger')}</a></div>` : ''}
-      </div>` : ''}
-    </div>`;
+    const meta = kind(d);
+    return `<article class="app-card">
+      <header><div class="app-cover">${d.banner ? `<img src="${esc(d.banner)}" alt="" loading="lazy">` : `<span>${esc(d.name.slice(0, 1).toUpperCase())}</span>`}</div>
+        <div><h3>${esc(d.name)}</h3>${meta ? `<div class="app-meta">${meta}</div>` : ''}</div></header>
+      ${d.note ? `<p>${esc(d.note)}</p>` : ''}
+      ${d.code ? `<div class="app-code"><span class="small muted">${t('Code Downloader')}</span><b>${esc(d.code)}</b>
+          <button type="button" class="btn ghost icon-only sm" data-copy="${esc(d.code)}" data-msg="code" title="${esc(t('Copier le code'))}" aria-label="${esc(t('Copier le code'))}">${icon('copy')}</button></div>` : ''}
+      ${href ? `<div class="app-actions"><a class="btn primary" href="${esc(href)}" ${d.file ? 'download' : 'target="_blank" rel="noopener noreferrer"'}>${icon('download')}${t('Télécharger')}</a>
+          <button type="button" class="btn icon-only" data-copy="${esc(href)}" data-msg="link" title="${esc(t('Copier le lien'))}" aria-label="${esc(t('Copier le lien'))}">${icon('link')}</button></div>` : ''}
+    </article>`;
   };
-  el.innerHTML = `<div class="card">
-    <div class="card-head"><div><h2>${t('Téléchargements')}</h2><p>${p.self ? t('Applications et fichiers proposés par l’administrateur.') : t('Ressources proposées à ce profil (page Téléchargements).')}</p></div>
-      ${state.role === 'admin' ? `<a class="btn sm" href="#/downloads">${icon('settings')}${t('Gérer les téléchargements')}</a>` : ''}</div>
-    ${list.length ? `<div class="list">${list.map(card).join('')}</div>` : `<div class="empty">${icon('download')}<p>${t('Aucun téléchargement proposé.')}</p></div>`}
-  </div>`;
-  el.addEventListener('click', (e) => {
+  // Mini-tuto des deux facons d'installer un APK : code tape sur la TV, ou bouton Telecharger.
+  const coded = list.filter((d) => d.code);
+  const apk = coded.length || list.some((d) => /\.(apk|apks|xapk)$/i.test(d.file?.name || d.urlFile || ''));
+  const methods = [
+    coded.length && [
+      'tv', t('Sur la TV, avec un code'), t('Le plus simple pour une Android TV ou un Fire TV.'),
+      [
+        t('Sur la TV, installe <b>Downloader</b> (AFTVnews) depuis le Play Store ou l’Appstore.'),
+        t('Ouvre Downloader et tape le code de l’application : {code}, puis valide.', { code: coded.map((d) => `<code>${esc(d.code)}</code> (${esc(d.name)})`).join(', ') }),
+        t('Si la TV le demande, autorise Downloader à installer des applications inconnues, puis reviens en arrière.'),
+        t('À la fin du téléchargement, choisis <b>Installer</b>.')
+      ], ''
+    ],
+    apk && [
+      'download', t('Avec le bouton Télécharger'), t('Pour un téléphone ou une tablette Android.'),
+      [
+        t('Ouvre cette page sur l’appareil et appuie sur <b>Télécharger</b>.'),
+        t('Ouvre le fichier reçu, depuis la notification ou l’app Fichiers.'),
+        t('Si Android le demande, autorise ton navigateur à installer des applications inconnues, puis reviens en arrière.'),
+        t('Appuie sur <b>Installer</b>.')
+      ],
+      t('Pour une TV sans code : télécharge le fichier sur un ordinateur, copie-le sur une clé USB, puis ouvre-le sur la TV avec un gestionnaire de fichiers.')
+    ]
+  ].filter(Boolean);
+  const method = ([name, title, lead, steps, note], n) => `<section class="app-method">
+      <header><span>${icon(name)}</span><div><small>${t('Méthode {n}', { n: n + 1 })}</small><h3>${title}</h3><p>${lead}</p></div></header>
+      <ol>${steps.map((x) => `<li><span>${x}</span></li>`).join('')}</ol>
+      ${note ? `<p class="app-note">${note}</p>` : ''}
+    </section>`;
+  el.innerHTML = list.length
+    ? `<div class="app-grid">${list.map(card).join('')}</div>
+      ${methods.length ? `<div class="app-howto"><h2>${t('Comment installer un APK')}</h2>
+        <p class="muted">${t('Un APK est le fichier d’installation d’une application Android.')}</p>
+        <div class="app-methods">${methods.map(method).join('')}</div></div>` : ''}
+      <p class="app-next">${icon('key')}<span>${t('Une fois installée, ouvre l’application et connecte-toi : {link}.', { link: `<a href="${back}">${t('voir comment faire')}</a>` })}</span></p>`
+    : `<div class="card"><div class="empty">${icon('download')}<p>${t('Aucun téléchargement proposé.')}</p></div></div>`;
+  el.onclick = (e) => {
     const b = e.target.closest('[data-copy]');
     if (b) copyText(b.dataset.copy, b.dataset.msg === 'code' ? t('Code copié') : t('Lien copié'));
-  });
+  };
 }
