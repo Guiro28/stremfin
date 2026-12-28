@@ -1688,7 +1688,6 @@ UI.add({
   "Aucun addon de sources": "No source addon",
   "Les films et séries s’affichent, mais ne pourront pas être lus. Ajoute un addon qui fournit des sources.": "Movies and series are shown, but cannot be played. Add an addon that provides sources.",
   "Mot de passe défini": "Password set",
-  "Télécharger les apps proposées": "Download the offered apps",
   "Avatar": "Avatar",
   "Récapitulatif": "Summary",
   "Tu règles ensuite ton profil étape par étape : avatar, langues, addons, bibliothèques, chaînes TV…": "You then set up your profile step by step: avatar, languages, addons, libraries, TV channels…",

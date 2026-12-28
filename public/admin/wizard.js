@@ -345,8 +345,7 @@ async function doneStep(el, p, base) {
       ${line('iptv', esc(names(view.iptv, 'name')))}
       ${line('accounts', esc([...new Set(linked)].join(', ')))}
     </div>
-    <div class="stack">${connectCards(p)}
-      ${p.downloadsCount ? `<p class="small" style="margin:0"><a href="${base}apps">${t('Télécharger les apps proposées')}</a></p>` : ''}</div>
+    <div class="stack">${connectCards(p)}</div>
   </div>`;
   bindConnect(el, p, () => doneStep(el, p, base));
 }
