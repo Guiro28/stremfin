@@ -17,9 +17,12 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   programme plus deux fois, et un épisode annulé à la main ne revient plus.
 - **Enregistrer depuis les apps Plex**, pour les utilisateurs qui en ont le droit : bouton Enregistrer du guide (film,
   émission ou série, avec ses réglages), icône des programmes prévus, onglet *DVR Schedule* pour les voir et les annuler,
-  et deux bibliothèques, *Films enregistrés* et *Séries enregistrées*, avec reprise de la lecture.
+  et deux bibliothèques, *Films enregistrés* et *Séries enregistrées*, avec reprise de la lecture et suppression.
+- **Tout supprimer** dans la page *Enregistrements* de l'admin : les enregistrements terminés ou échoués, avec leurs fichiers.
 
 ### Modifications
+- **Enregistrements** : une programmation annulée disparaît de la liste. Dans l'admin, arrêter un enregistrement en cours
+  supprime aussi son fichier.
 - **TV en direct** : les groupes et les chaînes se renomment d'un clic sur leur nom, dans la liste. Tab passe au
   suivant, Échap annule, un nom vide reprend celui d'origine. La fenêtre *Renommer* des groupes disparaît.
 - **TV en direct** : les chaînes s'ouvrent plus vite dans les apps qui les lisent en HLS (Plex, Emby, web). Segments
@@ -28,6 +31,7 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 
 ### Corrections
 - **Enregistrements** : une émission dont l'enregistrement a échoué sans rien garder peut être programmée de nouveau.
+  Supprimer un enregistrement en cours efface aussi son fichier sous Windows, et le dossier du titre s'il est vide.
 - **Guide des apps Plex** : après un redémarrage de Stremfin, les fiches des programmes s'ouvrent sans recharger le guide.
 
 ## 0.4.1 — 2026-12-27

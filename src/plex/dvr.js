@@ -98,6 +98,12 @@ function metaOf(profile, d, info = null) {
   return m;
 }
 
+/**
+ * Le profil a-t-il des enregistrements a supprimer ? Plex n'a qu'un reglage pour tout le serveur
+ * (allowMediaDeletion) : l'app propose alors Supprimer partout, et la route refuse les autres titres.
+ */
+const canDelete = (profile) => sections(profile).length > 0;
+
 /** Contenu d'une bibliotheque d'enregistrements (/library/sections/N/all). */
 function listAll(req, res, s) {
   const { start, limit } = lib().paging(req);
@@ -360,6 +366,16 @@ function routes(app) {
     send(req, res, { allowSync: false, identifier: lib().LIB_ID, librarySectionID: m.librarySectionID, librarySectionTitle: m.librarySectionTitle, Metadata: [m] });
   }));
 
+  // Suppression (fichier compris) d'un ou plusieurs enregistrements (1,2,3) ; aucun autre titre ne s'efface.
+  app.delete('/library/metadata/:n', (req, res) => {
+    const list = req.params.n.split(',').map((n) => ids.get(keys.uuidOf(n) || ''));
+    if (list.some((e) => e?.kind !== 'recording')) return res.status(403).end();
+    const timers = list.map((e) => own(req, dvr.timer(e.data.timer)));
+    if (timers.includes(null)) return res.status(404).end();
+    const kept = timers.filter((t) => !dvr.removeRecording(t.id));
+    res.status(kept.length ? 500 : 200).end();
+  });
+
   app.get('/media/subscriptions/template', (req, res) => {
     if (!canRecord(req.profile)) return res.status(403).end();
     const x = airingOf(req);
@@ -438,4 +454,4 @@ function routes(app) {
   }));
 }
 
-module.exports = { canRecord, sections, listAll, sectionHubs, metaOf, preparePlay, fileOf, stamp, routes };
+module.exports = { canRecord, canDelete, sections, listAll, sectionHubs, metaOf, preparePlay, fileOf, stamp, routes };

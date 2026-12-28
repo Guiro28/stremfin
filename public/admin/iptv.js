@@ -1568,7 +1568,7 @@ async function profileTab(el, p, sub = []) {
 
 // ---- Page "Enregistrements" (admin) -----------------------------------------------------------
 
-const REC_STATUS = { scheduled: ['Programmé', 'neutral'], recording: ['En cours', 'warn'], done: ['Terminé', 'ok'], failed: ['Échoué', 'bad'], cancelled: ['Annulé', 'neutral'] };
+const REC_STATUS = { scheduled: ['Programmé', 'neutral'], recording: ['En cours', 'warn'], done: ['Terminé', 'ok'], failed: ['Échoué', 'bad'] };
 
 async function renderRecordings(main) {
   const r = await api('GET', '/recordings');
@@ -1587,9 +1587,9 @@ async function renderRecordings(main) {
       <div class="setting"><div class="text"><b>${t('Marges')}</b><span>${t('Minutes enregistrées avant le début et après la fin prévus.')}</span></div><div class="control"><div class="row"><input name="pre" type="number" min="0" max="60" value="${s.recordingPrePadding}" style="width:80px"><input name="post" type="number" min="0" max="120" value="${s.recordingPostPadding}" style="width:80px"><span class="muted">min</span></div></div></div>
       <div class="setting"><div class="text"><b>${t('Enregistrements simultanés')}</b><span>${t('Chacun prend une connexion du compte IPTV (sauf si quelqu’un regarde déjà la chaîne).')}</span></div><div class="control"><input name="max" type="number" min="1" max="10" value="${s.recordingMaxConcurrent}" style="width:80px"></div></div>
       <div class="row end"><button class="btn primary" type="submit">${t('Enregistrer')}</button></div></form></div>
-    <div class="card"><h2>${t('À venir et en cours')}</h2>${upcoming.length ? `<div class="list">${upcoming.map(row).join('')}</div>` : `<p class="muted">${t('Aucun enregistrement programmé.')}</p>`}</div>
-    ${r.series.length ? `<div class="card"><h2>${t('Séries')}</h2><div class="list">${r.series.map((x) => `<div class="item"><div class="body"><div class="title">${esc(x.title)}</div><div class="meta"><span class="small muted">${esc(x.channel || t('Toutes les chaînes'))} · ${esc(x.profile)}</span></div></div><div class="actions"><button class="btn ghost icon-only" data-series="${esc(x.id)}" title="${esc(t('Supprimer'))}">${icon('trash')}</button></div></div>`).join('')}</div></div>` : ''}
-    <div class="card"><h2>${t('Terminés')}</h2>${done.length ? `<div class="list">${done.map(row).join('')}</div>` : `<p class="muted">${t('Aucun enregistrement.')}</p>`}</div></div>`;
+    <div class="card"><div class="card-head"><h2>${t('À venir et en cours')}</h2></div>${upcoming.length ? `<div class="list">${upcoming.map(row).join('')}</div>` : `<p class="muted">${t('Aucun enregistrement programmé.')}</p>`}</div>
+    ${r.series.length ? `<div class="card"><div class="card-head"><h2>${t('Séries')}</h2></div><div class="list">${r.series.map((x) => `<div class="item"><div class="body"><div class="title">${esc(x.title)}</div><div class="meta"><span class="small muted">${esc(x.channel || t('Toutes les chaînes'))} · ${esc(x.profile)}</span></div></div><div class="actions"><button class="btn ghost icon-only" data-series="${esc(x.id)}" title="${esc(t('Supprimer'))}">${icon('trash')}</button></div></div>`).join('')}</div></div>` : ''}
+    <div class="card"><div class="card-head"><h2>${t('Terminés')}</h2>${done.length ? `<button class="btn sm danger" type="button" data-del-all>${icon('trash')}${t('Tout supprimer')}</button>` : ''}</div>${done.length ? `<div class="list">${done.map(row).join('')}</div>` : `<p class="muted">${t('Aucun enregistrement.')}</p>`}</div></div>`;
   const again = () => renderRecordings(main);
   $('#recForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -1600,9 +1600,16 @@ async function renderRecordings(main) {
   $('#recPage').onclick = async (e) => {
     const b = e.target.closest('[data-del]');
     const sr = e.target.closest('[data-series]');
-    if (b) {
+    if (e.target.closest('[data-del-all]')) {
+      const bytes = done.reduce((n, x) => n + (x.size || 0), 0);
+      if (!(await confirmDialog(t('Supprimer tous les enregistrements terminés ?'), t('{n} enregistrement(s), {s}. Leurs fichiers sont supprimés du serveur. Ce qui est programmé ou en cours reste.', { n: done.length, s: bytes ? fmtSize(bytes) : '0' }), t('Tout supprimer'), true))) return;
+      const res = await busy(null, () => api('DELETE', '/recordings'));
+      if (!res) return;
+      toast(res.failed ? t('{n} fichier(s) impossible(s) à supprimer : un autre programme les utilise.', { n: res.failed }) : t('{n} enregistrement(s) supprimé(s)', { n: res.removed }), !!res.failed);
+      again();
+    } else if (b) {
       const cancel = !!b.dataset.active;
-      const lead = cancel ? (b.dataset.status === 'recording' ? t('L’enregistrement s’arrête ; ce qui est déjà enregistré reste.') : '') : t('Le fichier est supprimé du serveur.');
+      const lead = cancel ? (b.dataset.status === 'recording' ? t('L’enregistrement s’arrête et son fichier est supprimé du serveur.') : '') : t('Le fichier est supprimé du serveur.');
       const ok = await confirmDialog(cancel ? t('Annuler cet enregistrement ?') : t('Supprimer cet enregistrement ?'), lead, cancel ? t('Annuler l’enregistrement') : t('Supprimer'), true);
       if (ok && (await busy(null, () => api('DELETE', `/recordings/${b.dataset.del}`), t('Fait')))) again();
     } else if (sr && (await confirmDialog(t('Supprimer cette série ?'), t('Ses prochaines diffusions ne seront plus enregistrées.'), t('Supprimer'), true))) {

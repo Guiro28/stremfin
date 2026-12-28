@@ -2052,12 +2052,14 @@ router.delete('/api/recordings/series/:id', adminOnly, (req, res) => {
   if (!require('./iptv/dvr').removeSeries(req.params.id)) return fail(res, 404, 'Série introuvable');
   res.json({ ok: true });
 });
+// Tous les enregistrements termines ou echoues (ce qui est programme ou en cours reste).
+router.delete('/api/recordings', adminOnly, (req, res) => res.json(require('./iptv/dvr').removeAll()));
 router.delete('/api/recordings/:id', adminOnly, (req, res) => {
   const dvr = require('./iptv/dvr');
   const t = dvr.timer(req.params.id);
   if (!t) return fail(res, 404, 'Enregistrement introuvable');
-  if (t.status === 'scheduled' || t.status === 'recording') dvr.cancel(t.id);
-  else dvr.removeRecording(t.id);
+  if (t.status === 'scheduled') dvr.cancel(t.id);
+  else if (!dvr.removeRecording(t.id)) return fail(res, 409, 'Fichier impossible à supprimer : un autre programme l’utilise.');
   res.json({ ok: true });
 });
 

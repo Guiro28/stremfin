@@ -71,6 +71,8 @@ const q = {
   setStatus: db.prepare('UPDATE dvr_timers SET status = ?, error = ?, file = COALESCE(?, file), size = COALESCE(?, size) WHERE id = ?'),
   setPadding: db.prepare('UPDATE dvr_timers SET pre = ?, post = ? WHERE id = ?'),
   del: db.prepare('DELETE FROM dvr_timers WHERE id = ?'),
+  hide: db.prepare("UPDATE dvr_timers SET status = 'cancelled', error = NULL, file = NULL, size = NULL, series_timer = ? WHERE id = ?"),
+  cancelled: db.prepare("SELECT * FROM dvr_timers WHERE status = 'cancelled'"),
   series: db.prepare('SELECT * FROM dvr_series WHERE profile = ? ORDER BY created'),
   allSeries: db.prepare('SELECT * FROM dvr_series'),
   oneSeries: db.prepare('SELECT * FROM dvr_series WHERE id = ?'),
@@ -125,8 +127,10 @@ function schedule(profile, ch, p, { pre, post, series } = {}) {
   const known = q.byProg.get(profile.id, ch.uuid, p.start);
   if (known) {
     if (known.status === 'cancelled') q.del.run(known.id);
-    else if (!series && lost(known)) removeRecording(known.id);
-    else return known;
+    else if (!series && lost(known)) {
+      removeRecording(known.id);
+      q.del.run(known.id);
+    } else return known;
   }
   const id = newId();
   const episode = p.subtitle || null;
@@ -145,13 +149,31 @@ function timer(id) {
   return q.timer.get(String(id || '').replace(/-/g, '').toLowerCase());
 }
 
-/** Annule une programmation (et arrete l'enregistrement en cours). */
+/**
+ * Oublie une programmation. A venir et voulue par une serie : gardee, annulee et cachee, jusqu'a l'heure
+ * de l'emission (voir purge), sinon la serie la programmerait de nouveau.
+ */
+function forget(t) {
+  const series = t.program_start > Date.now() && (oneSeries(t.series_timer) || seriesFor({ id: t.profile }, t.chan, t.name));
+  if (series) q.hide.run(series.id, t.id);
+  else q.del.run(t.id);
+}
+
+/** Retire les programmations annulees qui ne servent plus. */
+function purge() {
+  for (const t of q.cancelled.all()) {
+    if (t.file && !sizeOf(t.file)) removeFile(t.file);
+    forget(t);
+  }
+}
+
+/** Annule une programmation : elle disparait. En cours : l'enregistrement s'arrete, ce qui est fait reste. */
 function cancel(id) {
   const t = timer(id);
   if (!t) return false;
   const job = jobs.get(t.id);
   if (job) job.stop('annulé');
-  if (t.status === 'scheduled') q.setStatus.run('cancelled', null, null, null, t.id);
+  if (t.status === 'scheduled') forget(t);
   if (['scheduled', 'recording'].includes(t.status)) announce('TimerCancelled', t, t.program_start);
   return true;
 }
@@ -161,19 +183,43 @@ function setPadding(id, pre, post) {
   if (t) q.setPadding.run(Math.max(0, pre ?? t.pre), Math.max(0, post ?? t.post), t.id);
 }
 
-/** Supprime un enregistrement (son fichier aussi). */
+const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size || 0;
+
+/** Efface le fichier d'un enregistrement, et le dossier de son titre s'il est vide. false : fichier retenu. */
+function removeFile(file) {
+  try {
+    fs.unlinkSync(file);
+  } catch (e) {
+    if (e.code !== 'ENOENT') {
+      log(`fichier impossible à supprimer (${e.code}) : ${file}`);
+      return false;
+    }
+  }
+  try {
+    if (path.resolve(path.dirname(file)) !== path.resolve(folder())) fs.rmdirSync(path.dirname(file));
+  } catch {}
+  return true;
+}
+
+/** Supprime un enregistrement (son fichier aussi). false : inconnu, ou fichier retenu par un autre programme. */
 function removeRecording(id) {
   const t = timer(id);
   if (!t) return false;
+  const job = jobs.get(t.id);
+  // Encore en cours : le fichier n'est effacable (Windows) qu'une fois FFmpeg arrete (voir start).
+  if (job) job.removed = true;
+  else if (t.file && !removeFile(t.file)) return false;
   cancel(t.id);
-  if (t.file) {
-    try {
-      fs.unlinkSync(t.file);
-    } catch {}
-  }
-  q.del.run(t.id);
+  forget(t);
   log(`enregistrement supprimé : ${t.name}`);
   return true;
+}
+
+/** Supprime tous les enregistrements termines ou echoues, fichiers compris : { removed, failed }. */
+function removeAll() {
+  const list = q.allTimers.all().filter((t) => ['done', 'failed'].includes(t.status));
+  const removed = list.filter((t) => removeRecording(t.id)).length;
+  return { removed, failed: list.length - removed };
 }
 
 // ---- Series --------------------------------------------------------------------------------
@@ -358,13 +404,15 @@ function start(t) {
   log(`« ${t.name} » : enregistrement commencé (${ch.name}, ${Math.round(remain / 60)} min)`);
   proc.on('exit', (code) => {
     jobs.delete(t.id);
-    let size = 0;
-    try {
-      size = fs.statSync(file).size;
-    } catch {}
+    const size = sizeOf(file);
     const cancelled = job.why === 'annulé';
+    if (job.removed || (cancelled && !size)) {
+      removeFile(file);
+      if (!job.removed) forget(t);
+      return;
+    }
     const ok = size > 100 * 1024 && (code === 0 || job.why || Date.now() >= t.stop);
-    q.setStatus.run(cancelled ? (size ? 'done' : 'cancelled') : ok ? 'done' : 'failed', ok || cancelled ? null : (err.trim().split('\n').pop() || `FFmpeg arrêté (code ${code})`).slice(0, 300), file, size, t.id);
+    q.setStatus.run(cancelled || ok ? 'done' : 'failed', ok || cancelled ? null : (err.trim().split('\n').pop() || `FFmpeg arrêté (code ${code})`).slice(0, 300), file, size, t.id);
     log(`« ${t.name} » : enregistrement ${ok ? 'terminé' : cancelled ? 'arrêté' : 'échoué'} (${Math.round(size / 1e6)} Mo)`);
     if (ok) trimSeries(t.series_timer);
   });
@@ -381,7 +429,8 @@ function startScheduler() {
   for (const x of timers) clearInterval(x);
   // Enregistrements coupes par un arret du serveur : termines avec ce qu'ils ont.
   db.prepare("UPDATE dvr_timers SET status = 'done' WHERE status = 'recording' AND file IS NOT NULL").run();
-  timers = [setInterval(tick, 10e3), setInterval(() => planSeries(), 10 * 60e3)];
+  purge();
+  timers = [setInterval(tick, 10e3), setInterval(() => planSeries(), 10 * 60e3), setInterval(purge, 10 * 60e3)];
   timers.forEach((x) => x.unref());
   setTimeout(() => planSeries(), 60e3).unref();
 }
@@ -399,11 +448,11 @@ function isRecording(id) {
   return jobs.has(id);
 }
 
-/** Etat pour l'admin : programmations de tous les profils et place utilisee. */
+/** Etat pour l'admin : programmations de tous les profils (sauf les annulees) et place utilisee. */
 function overview() {
-  const all = q.allTimers.all();
+  const all = q.allTimers.all().filter((t) => t.status !== 'cancelled');
   const used = all.reduce((n, t) => n + (t.size || 0), 0);
   return { timers: all, series: q.allSeries.all(), used, folder: folder() };
 }
 
-module.exports = { isMovie, schedule, timersOf, timer, cancel, setPadding, removeRecording, seriesOf, oneSeries, optionsOf, seriesFor, addSeries, updateSeries, removeSeries, planSeries, startScheduler, isRecording, overview, folder, padding };
+module.exports = { isMovie, schedule, timersOf, timer, cancel, setPadding, removeRecording, removeAll, seriesOf, oneSeries, optionsOf, seriesFor, addSeries, updateSeries, removeSeries, planSeries, startScheduler, isRecording, overview, folder, padding };

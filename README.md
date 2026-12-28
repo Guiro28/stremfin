@@ -628,7 +628,8 @@ Page **TV en direct** de l'interface (admin), et onglet **TV en direct** de chaq
 - **Enregistrements** : droit à donner à chaque utilisateur (sa fiche › *Connexion*), puis bouton Enregistrer du
   guide des apps (une émission ou une série ; les apps Emby peuvent demander Emby Premiere),
   marges réglables, fichiers `.ts` dans `data/recordings` (page **Enregistrements**). Ils ne
-  sont pas dans les sauvegardes.
+  sont pas dans les sauvegardes. Supprimer un enregistrement dans l'admin, un par un ou avec *Tout
+  supprimer*, efface aussi son fichier ; une programmation annulée disparaît de la liste.
 
 ## Se connecter depuis une app Jellyfin
 
@@ -714,6 +715,8 @@ profil peut enregistrer) :
 - une icône marque les programmes prévus dans le guide ; l'onglet *DVR Schedule* les liste et les annule ;
 - deux bibliothèques, *Films enregistrés* et *Séries enregistrées*, propres à chaque profil : Plex range un
   enregistrement selon son type. La reprise est commune avec les apps Emby et Jellyfin ;
+- **Supprimer** un enregistrement (son fichier aussi) depuis ces bibliothèques, avec le compte propriétaire du
+  serveur. Plex affiche alors *Supprimer* sur tous les titres : Stremfin le refuse pour les autres ;
 - un abonnement IPTV limité à une connexion ne peut pas enregistrer une chaîne pendant qu'une autre est regardée.
 
 Chaque rangée peut être renommée ou masquée ; « Tout voir » ouvre la liste complète. Une

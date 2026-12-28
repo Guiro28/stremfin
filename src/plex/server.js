@@ -35,7 +35,7 @@ function serverAttrs(req) {
   return {
     allowCameraUpload: false,
     allowChannelAccess: false,
-    allowMediaDeletion: false,
+    allowMediaDeletion: require('./dvr').canDelete(req?.profile),
     allowSharing: true,
     allowSync: false,
     allowTuners: require('./dvr').canRecord(req?.profile),
@@ -178,6 +178,7 @@ function build() {
     send(req, res, {
       Setting: [
         { id: 'FriendlyName', label: 'Friendly name', summary: '', type: 'text', default: '', value: serverName(), hidden: false, advanced: false, group: 'general' },
+        { id: 'allowMediaDeletion', label: 'Allow media deletion', summary: '', type: 'bool', default: 'true', value: String(require('./dvr').canDelete(req.profile)), hidden: false, advanced: false, group: 'library' },
         { id: 'MinutesAllowedPaused', label: 'Minutes allowed paused', summary: '', type: 'int', default: '0', value: '0', hidden: true, advanced: true, group: 'transcoder' }
       ]
     })
