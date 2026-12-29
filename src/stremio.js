@@ -17,6 +17,8 @@ function netOf(a) {
 }
 
 /** Nom affiche d'un addon : celui choisi dans la bibliotheque, sinon celui du manifest. */
+const fileBase = require('./fileBase');
+
 function nameOf(a) {
   return a.name || a.manifest?.name || a.url;
 }
@@ -150,7 +152,7 @@ async function meta(profile, type, id) {
  * Sources de tous les addons du profil, interrogees en parallele.
  * `ids` : identifiants equivalents par ordre de preference (ex: tt..., tmdb:...) ;
  * chaque addon recoit le premier qu'il sait traiter.
- * Renvoie [{ addon, addonLogo, mode, stream }] dans l'ordre des addons. Cache 30 min.
+ * Renvoie [{ from, addon, addonLogo, mode, stream }] dans l'ordre des addons. Cache 30 min.
  */
 async function streams(profile, type, ids) {
   const timeout = config.get().settings.streamTimeout;
@@ -172,7 +174,7 @@ async function streams(profile, type, ids) {
           // On ne met pas en cache une reponse vide : l'addon peut avoir eu un raté.
           return list.length ? { streams: list } : null;
         });
-        return (r?.streams || []).map((stream) => ({ addon: nameOf(a), addonLogo: a.manifest.logo || null, mode: a.mode, stream }));
+        return (r?.streams || []).map((stream) => ({ from: fileBase.addonKey(a), addon: nameOf(a), addonLogo: a.manifest.logo || null, mode: a.mode, stream }));
       } catch (e) {
         log(`[addon] streams KO ${nameOf(a)} ${type}/${id}: ${e.message}`);
         return [];

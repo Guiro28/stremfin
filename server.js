@@ -183,6 +183,8 @@ server.listen(PORT, () => {
   require('./src/tracking').start();
   // Alkodiques : catalogue tenu a jour, si l'option est activee.
   require('./src/alko').start();
+  // Pistes absentes de son catalogue, lues peu a peu pour les titres de l'accueil.
+  require('./src/complete').start();
   // Apps Plex : serveur Plex (port a part) et lien avec plex.tv, si active.
   require('./src/plex').start();
 });

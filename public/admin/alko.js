@@ -26,6 +26,8 @@ function statusHtml(v) {
   else if (v.active) lines.push(t('Utilisé à sa place dans l’ordre de recherche (Réglages → Lecture et réseau).'));
   else lines.push(t('Tes addons servent encore, le temps de lire le catalogue.'));
   if (v.counts) lines.push(t('{films} films, {episodes} épisodes de {series} séries ({files} fichiers).', { films: num(v.counts.movies), episodes: num(v.counts.episodes), series: num(v.counts.series), files: num(v.counts.files) }));
+  if (v.found?.alko) lines.push(t('Pistes complétées par Stremfin : {n} fichiers.', { n: num(v.found.alko) }));
+  if (v.found?.addons) lines.push(t('Fichiers trouvés par les addons et gardés : {n}.', { n: num(v.found.addons) }));
   if (v.enabled && s.running && s.full) lines.push(t('Lecture du catalogue en cours : {n} fichiers.', { n: num(s.done) }));
   else if (v.enabled && v.syncAt) lines.push(t('Dernière mise à jour : {when}.', { when: ago(v.syncAt) }));
   if (v.enabled && s.error) lines.push(`<span style="color:var(--bad)">${esc(t(s.error))}</span>`);

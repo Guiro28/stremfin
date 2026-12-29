@@ -11,6 +11,7 @@ const fs = require('fs');
 const { DatabaseSync } = require('node:sqlite');
 const config = require('./config');
 const background = require('./background');
+const fileBase = require('./fileBase');
 const { request, readAll } = require('./http');
 
 const FILE = path.join(config.DATA_DIR, 'alko.db');
@@ -365,12 +366,18 @@ function active() {
 /** Change quand les versions proposees peuvent changer (cle des recherches gardees en memoire). */
 const stamp = () => (active() ? `alko:${mode()}:${meta().gen}` : '');
 
-/** Fichiers d'un film (tmdb) ou d'un episode (tmdb de la serie, saison, episode). */
+/**
+ * Fichiers d'un film (tmdb) ou d'un episode (tmdb de la serie, saison, episode). Pistes absentes du
+ * catalogue : celles que Stremfin a lues lui-meme dans le fichier (fileBase).
+ */
 function files(kind, tmdb, season, episode) {
   if (!active() || !Number.isInteger(tmdb)) return [];
   const rows = kind === 'movie' ? open().movie.all(tmdb) : open().episode.all(tmdb, season, episode);
   return rows
-    .map((r) => ({ id: r.id, name: r.name, size: r.size || undefined, tracks: r.tracks ? JSON.parse(r.tracks) : null }))
+    .map((r) => {
+      const file = fileBase.alkoKey(r);
+      return { id: r.id, file, name: r.name, size: r.size || undefined, tracks: r.tracks ? JSON.parse(r.tracks) : fileBase.get(file)?.tracks || null };
+    })
     // Fichiers aux pistes connues d'abord (fiche complete tout de suite), puis les plus gros.
     .sort((a, b) => !!b.tracks - !!a.tracks || (b.size || 0) - (a.size || 0));
 }
@@ -419,6 +426,9 @@ const links = new Map(); // fichier + chemin -> { url, at }
 const asking = new Map();
 let downUntil = 0;
 const down = () => Date.now() < downUntil;
+// Panne vue par le travail de fond (complete.js) : il s'arrete, sans ecarter Alkodiques des lectures.
+let troubleAt = 0;
+const calm = () => !down() && Date.now() - troubleAt > 10 * 60e3;
 const linkKey = (id) => `${id}|${mode()}`;
 
 /** Lien de lecture d'un fichier : lien source relu chez StreamFusion, puis debride. Garde en memoire seulement. */
@@ -444,7 +454,10 @@ function link(id) {
       return d.link;
     } catch (e) {
       // Fichier retire : lui seul. Autre panne : toutes les versions Alkodiques sont ecartees un moment.
-      if (e.code !== 'file') downUntil = Date.now() + DOWN_TTL;
+      if (e.code !== 'file') {
+        if (background.active()) troubleAt = Date.now();
+        else downUntil = Date.now() + DOWN_TTL;
+      }
       log(`lien indisponible : ${e.message}`);
       throw e;
     } finally {
@@ -476,6 +489,7 @@ function view() {
     active: active(),
     ready: m.ready,
     counts: m.counts,
+    found: fileBase.counts(),
     syncAt: m.syncAt,
     sync: { running: progress.running, full: progress.full, done: progress.done, error: progress.error }
   };
@@ -568,4 +582,4 @@ async function test(body) {
   return { streamfusion, debrid };
 }
 
-module.exports = { tracksOf: tracksFrom, start, sync, active, stamp, mode, upstream, files, link, forget, down, view, save, reset, test, _test: { tracksFrom, cleanUrl, cycle, open, meta } };
+module.exports = { tracksOf: tracksFrom, start, sync, active, stamp, mode, upstream, files, link, forget, down, calm, view, save, reset, test, _test: { tracksFrom, cleanUrl, cycle, open, meta } };

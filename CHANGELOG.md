@@ -24,6 +24,11 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - **Applications à télécharger** : nouvelle présentation dans l'onglet *Téléchargements* du profil, reprise en dernière
   page de la configuration guidée si le profil en a. Elle explique les deux façons d'installer un APK : avec un code
   Downloader sur la TV, ou avec le bouton *Télécharger*.
+- **Base des fichiers déjà lus** : les pistes et les chapitres d'un fichier sont lus une seule fois, puis gardés pour
+  tous les profils. Les versions données par les addons sont gardées aussi (jamais leurs liens) : la fiche les propose
+  toutes à l'ouverture suivante, sans attendre les addons, qui donnent un lien frais au lancement.
+- **Alkodiques** : les pistes absentes du catalogue sont complétées par Stremfin, à l'ouverture d'une fiche et peu à
+  peu en arrière-plan pour les titres de l'accueil et les prochains épisodes. L'onglet affiche les compteurs.
 
 ### Modifications
 - **Se connecter depuis une app** : un bloc pour chaque app, Jellyfin, Emby et Plex, dans la fiche du profil et à la fin
@@ -40,6 +45,7 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - **Mode clair** : la carte *Ajouter un profil* n'a plus de fond gris sombre.
 - **Enregistrements** : une émission dont l'enregistrement a échoué sans rien garder peut être programmée de nouveau.
   Supprimer un enregistrement en cours efface aussi son fichier sous Windows, et le dossier du titre s'il est vide.
+- **Guide TV** : une chaîne nommée « |FR| NOVO19 » retrouve son guide et ses images par son nom, comme « FR | NOVO19 ».
 - **Guide des apps Plex** : après un redémarrage de Stremfin, les fiches des programmes s'ouvrent sans recharger le guide.
 
 ## 0.4.1 — 2026-12-27

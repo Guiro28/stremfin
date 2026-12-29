@@ -139,6 +139,24 @@ serveur au catalogue Alkodiques d'un StreamFusion Reborn, en lecture seule.
   externe, la demande de lien et la vidéo passent toutes les deux par lui.
 - **Copie locale** : `data/alko.db`, environ 500 Mo pour 580 000 fichiers, lue en une minute puis mise à
   jour toutes les 10 minutes. Elle ne contient aucun lien et n'est pas dans les sauvegardes.
+- **Pistes manquantes** : le catalogue ne connaît pas les pistes de tous ses fichiers. Stremfin les lit une fois,
+  puis les garde (voir ci-dessous). En arrière-plan, il complète peu à peu les titres de l'accueil, des
+  bibliothèques de films et les prochains épisodes : 30 fichiers par heure au plus, jamais pendant une lecture.
+  StreamFusion n'est pas modifié.
+
+### Base des fichiers déjà lus
+
+Ce que Stremfin apprend en ouvrant les fiches sert à tout le serveur, dans `stremfin.db` :
+
+- **Pistes et chapitres** d'un fichier, lus une seule fois, pour tous les profils et même si son lien change. Un
+  fichier Alkodiques est reconnu par son titre, son nom et sa taille : une mise à jour du catalogue ne les perd pas.
+- **Fichiers trouvés par les addons** : les versions montrées sur une fiche (nom, qualité, taille). À l'ouverture
+  suivante, elles s'affichent tout de suite, pendant que l'addon est interrogé pour mettre la liste à jour. Le lien
+  de lecture vient toujours de l'addon, au lancement ; si le fichier n'y est plus, une autre version est lue et il
+  est oublié.
+
+Aucun lien n'est gardé. Un fichier d'addon n'est proposé qu'aux profils qui ont ce même addon, et seulement s'il a
+été revu depuis moins de 30 jours. *Vider le cache* n'efface pas cette base, et les sauvegardes la contiennent.
 
 ### Pistes audio et sous-titres
 
@@ -147,8 +165,8 @@ télécharger) pour annoncer aux apps **toutes ses pistes** : audios (VF, VO, co
 **sous-titres intégrés** (SRT, ASS, PGS), avec leur langue et leur nom. L'audio par défaut
 suit les langues préférées du profil ; des sous-titres « forcés » dans cette langue sont
 activés d'office. Les sous-titres des addons de sous-titres (ex. OpenSubtitles) s'ajoutent à la
-liste, langues du profil d'abord. Résultat gardé 24 h par fichier ; un lien de débrideur pas
-encore prêt est réessayé.
+liste, langues du profil d'abord. Résultat gardé pour chaque fichier (voir *Base des fichiers déjà lus*) ;
+un lien de débrideur pas encore prêt est réessayé.
 
 **Préférences de lecture** (par profil, onglet *Préférences*, ou dans les paramètres des apps
 Jellyfin et Emby, qui les enregistrent sur le serveur) : langue de la piste audio, langue des

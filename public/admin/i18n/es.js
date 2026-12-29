@@ -1767,6 +1767,8 @@ UI.add({
   "En préparation": "En preparación",
   "Tes addons servent encore, le temps de lire le catalogue.": "Tus addons se siguen usando mientras se lee el catálogo.",
   "{films} films, {episodes} épisodes de {series} séries ({files} fichiers).": "{films} películas, {episodes} episodios de {series} series ({files} archivos).",
+  "Pistes complétées par Stremfin : {n} fichiers.": "Pistas completadas por Stremfin: {n} archivos.",
+  "Fichiers trouvés par les addons et gardés : {n}.": "Archivos encontrados por los addons y guardados: {n}.",
   "Lecture du catalogue en cours : {n} fichiers.": "Leyendo el catálogo: {n} archivos.",
   "Dernière mise à jour : {when}.": "Última actualización: {when}.",
   "Activer Alkodiques": "Activar Alkodiques",

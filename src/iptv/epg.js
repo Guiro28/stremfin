@@ -80,7 +80,7 @@ function normName(s) {
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
-    .replace(/^\s*[a-z]{2,3}\s*[|:\-]\s*/, '')
+    .replace(/^\s*(?:\|\s*[a-z]{2,3}\s*\||[a-z]{2,3}\s*[|:\-])\s*/, '')
     .replace(QUALITY, ' ')
     .replace(/[^a-z0-9+]+/g, '');
 }
