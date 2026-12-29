@@ -52,6 +52,8 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   le découpage.
 
 ### Corrections
+- **Téléchargements** : la destination des codes Downloader est de nouveau lue. AFTVnews affiche maintenant une page
+  intermédiaire, et Stremfin répondait toujours « destination inconnue ».
 - **Mode clair** : la carte *Ajouter un profil* n'a plus de fond gris sombre.
 - **Enregistrements** : une émission dont l'enregistrement a échoué sans rien garder peut être programmée de nouveau.
   Supprimer un enregistrement en cours efface aussi son fichier sous Windows, et le dossier du titre s'il est vide.

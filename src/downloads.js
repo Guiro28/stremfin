@@ -67,9 +67,24 @@ function fileName(url) {
 }
 
 /**
+ * Adresse affichee par la page de redirection d'AFTVnews ("Redirecting in 6 seconds to: <lien>"),
+ * ou '' : pour un code inconnu, la page n'a pas ce bloc.
+ */
+function targetOfPage(html) {
+  const href = html.match(/class=["'][^"']*\bredirect-message\b[^"']*["'][^>]*>[\s\S]*?<a\b[^>]*\bhref=["']([^"']+)["']/i)?.[1];
+  if (!href) return '';
+  try {
+    const u = new URL(href.replace(/&#0*39;|&#x27;/gi, "'").replace(/&quot;/gi, '"').replace(/&amp;/gi, '&'));
+    return /^https?:$/.test(u.protocol) ? u.href : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
  * Adresse vers laquelle renvoie un code Downloader, ou '' si le code est inconnu ou le site
- * injoignable. aftv.news/<code> -> go.aftvnews.com/<code> -> destination ; un code inconnu s'arrete
- * sur une page d'AFTVnews. Lecture des redirections seulement, sans telecharger le fichier.
+ * injoignable. aftv.news/<code> -> go.aftvnews.com/<code> -> page qui affiche la destination
+ * (autrefois une redirection directe, toujours acceptee). Le fichier n'est pas telecharge.
  */
 async function resolveCode(code) {
   if (!CODE_RE.test(String(code))) return '';
@@ -79,7 +94,7 @@ async function resolveCode(code) {
     for (let hop = 0; hop < 5; hop++) {
       const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(6000), headers: { 'User-Agent': 'Stremfin' } });
       const loc = r.headers.get('location');
-      if (!(r.status >= 300 && r.status < 400 && loc)) return '';
+      if (!(r.status >= 300 && r.status < 400 && loc)) return r.ok ? targetOfPage(await r.text()) : '';
       url = new URL(loc, url);
       if (!aftv(url)) return /^https?:$/.test(url.protocol) ? url.href : '';
     }
