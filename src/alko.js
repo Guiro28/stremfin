@@ -495,6 +495,14 @@ function view() {
   };
 }
 
+/** Etat court, pour le tableau de bord. */
+function summary() {
+  const s = settings();
+  if (!s.alkoEnabled) return { enabled: false };
+  const m = meta();
+  return { enabled: true, active: active(), files: m.counts?.files || 0, syncAt: m.syncAt, importing: progress.running && progress.full, done: progress.done, error: progress.error };
+}
+
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
 
 /** Adresse de base : le chemin de l'admin ou de l'API colle avec est retire. */
@@ -582,4 +590,4 @@ async function test(body) {
   return { streamfusion, debrid };
 }
 
-module.exports = { tracksOf: tracksFrom, start, sync, active, stamp, mode, upstream, files, link, forget, down, calm, view, save, reset, test, _test: { tracksFrom, cleanUrl, cycle, open, meta } };
+module.exports = { tracksOf: tracksFrom, start, sync, active, stamp, mode, upstream, files, link, forget, down, calm, view, summary, save, reset, test, _test: { tracksFrom, cleanUrl, cycle, open, meta } };

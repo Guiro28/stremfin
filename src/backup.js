@@ -1,7 +1,7 @@
 // Sauvegardes : une archive .tar.gz dans data/backups avec la base (sans le cache,
 // reconstructible), config.json, les avatars et les images des tuiles "Mes medias".
-// Une sauvegarde automatique par jour (heure reglable), retention en jours ; les
-// sauvegardes manuelles et envoyees sont gardees jusqu'a leur suppression.
+// Une sauvegarde automatique par jour (heure reglable) ; les N dernieres sont gardees. Les
+// sauvegardes manuelles et envoyees ne comptent pas : gardees jusqu'a leur suppression.
 // La restauration est preparee dans data/restore-pending et appliquee au demarrage suivant
 // (voir src/restore.js), avant l'ouverture de la base.
 const fs = require('fs');
@@ -18,6 +18,9 @@ const DIR = path.join(DATA_DIR, 'backups');
 const PENDING = path.join(DATA_DIR, 'restore-pending');
 const FOLDERS = ['avatars', 'library-images', 'branding'];
 const NAME_RE = /^stremfin-\d{4}-\d{2}-\d{2}_\d{6}-(auto|manual|upload)\.tar\.gz$/;
+// Fichiers de travail d'une sauvegarde en cours (et ceux que SQLite pose a cote de la copie).
+const TMP_RE = /^\.tmp-\d+-\d+\.(tar\.gz|db(-journal|-wal|-shm)?)$/;
+const TMP_AGE = 3600e3;
 const CHECK_EVERY = 10 * 60e3;
 
 function log(...args) {
@@ -125,7 +128,7 @@ function create(kind = 'manual') {
       prune();
       return describe(name);
     } finally {
-      for (const f of [tmpDb, tmpTar]) fs.rmSync(f, { force: true });
+      for (const f of [tmpDb, `${tmpDb}-journal`, tmpTar]) fs.rmSync(f, { force: true });
       running = null;
     }
   })();
@@ -164,19 +167,40 @@ function remove(name) {
   return true;
 }
 
-/** Retire les sauvegardes automatiques plus vieilles que la retention. */
+/** Sauvegardes automatiques en trop : au-dela des `keep` plus recentes (manuelles et envoyees ignorees). */
+function surplus(backups, keep) {
+  return backups.filter((b) => b.kind === 'auto').sort((a, b) => b.createdAt - a.createdAt).slice(keep);
+}
+
+/** Ne garde que les dernieres sauvegardes automatiques (nombre regle dans l'admin). */
 function prune() {
-  const days = Number(config.get().settings.backupRetention) || 7;
-  const limit = Date.now() - days * 86400e3;
-  for (const b of list()) {
-    if (b.kind === 'auto' && b.createdAt < limit) {
-      fs.rmSync(path.join(DIR, b.name), { force: true });
-      log(`${b.name} retiree (plus de ${days} jours)`);
-    }
+  const keep = Number(config.get().settings.backupRetention) || 7;
+  for (const b of surplus(list(), keep)) {
+    fs.rmSync(path.join(DIR, b.name), { force: true });
+    log(`${b.name} retiree (${keep} sauvegardes automatiques gardees)`);
   }
   // Donnees mises de cote par les restaurations : les 3 dernieres suffisent.
   const before = fs.readdirSync(DIR).filter((f) => f.startsWith('before-restore-')).sort().reverse();
   for (const f of before.slice(3)) fs.rmSync(path.join(DIR, f), { recursive: true, force: true });
+}
+
+/**
+ * Retire les fichiers de travail laisses par une sauvegarde interrompue (serveur arrete au milieu) :
+ * incomplets, donc inutilisables. Jamais pendant une sauvegarde, ni sur un fichier ecrit depuis moins d'une heure.
+ */
+function clean(dir = DIR, now = Date.now()) {
+  if (running || !fs.existsSync(dir)) return;
+  for (const f of fs.readdirSync(dir).filter((x) => TMP_RE.test(x))) {
+    const file = path.join(dir, f);
+    try {
+      const st = fs.statSync(file);
+      if (!st.isFile() || now - st.mtimeMs < TMP_AGE) continue;
+      fs.rmSync(file, { force: true });
+      log(`${f} : reste d'une sauvegarde interrompue retire (${(st.size / 1e6).toFixed(0)} Mo)`);
+    } catch (e) {
+      log(`${f} : reste d'une sauvegarde interrompue non retire (${e.code || e.message})`);
+    }
+  }
 }
 
 // ---- Verification, envoi, restauration ------------------------------------------------------
@@ -229,6 +253,7 @@ function prepareRestore(name) {
 
 /** Une sauvegarde automatique par jour, a partir de l'heure reglee (verifie toutes les 10 min). */
 function check() {
+  clean();
   const s = config.get().settings;
   if (s.backupEnabled === false) return;
   const now = new Date();
@@ -243,4 +268,4 @@ function start() {
   setInterval(check, CHECK_EVERY).unref();
 }
 
-module.exports = { create, list, file, remove, importUpload, prepareRestore, start, DIR };
+module.exports = { create, list, file, remove, importUpload, prepareRestore, start, DIR, _test: { surplus, clean } };

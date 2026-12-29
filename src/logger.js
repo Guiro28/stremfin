@@ -165,6 +165,11 @@ function toFile(line) {
   }
 }
 
+const errors = []; // heures des dernieres erreurs
+
+/** Erreurs notees depuis `ms` (depuis le demarrage au plus). */
+const recentErrors = (ms) => errors.filter((at) => at > Date.now() - ms).length;
+
 /** Ecrit une ligne au niveau donne (si le niveau choisi la laisse passer). */
 function write(lvl, tag, msg) {
   if (!LEVELS[lvl]) lvl = 'info';
@@ -173,6 +178,8 @@ function write(lvl, tag, msg) {
   const entry = { id: ++seq, at: Date.now(), level: lvl, tag: tag || 'serveur', who: who(), msg: redact(msg) };
   lines.push(entry);
   if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
+  if (lvl === 'error') errors.push(entry.at);
+  if (errors.length > 500) errors.shift();
   const line = `${new Date(entry.at).toISOString()} ${lvl.toUpperCase().padEnd(5)} [${entry.tag}]${entry.who ? ` <${entry.who}>` : ''} ${entry.msg}`;
   const out = original || console;
   (lvl === 'error' ? out.error : lvl === 'warn' ? out.warn : out.log).call(console, line);
@@ -236,4 +243,4 @@ function files() {
 /** Requete en cours (contexte pose par run()), sinon null. */
 const request = () => current.getStore() || null;
 
-module.exports = { LEVELS, install, run, who, request, child, write, level, enabled, requestsEnabled, redact, since, subscribe, files, _test: { parse, fromConsole } };
+module.exports = { LEVELS, install, run, who, request, child, write, level, enabled, requestsEnabled, redact, recentErrors, since, subscribe, files, _test: { parse, fromConsole } };

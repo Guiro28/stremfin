@@ -1,6 +1,7 @@
 const config = require('./config');
 const cache = require('./cache');
 const { getJson } = require('./http');
+const addonHealth = require('./addonHealth');
 
 const HOUR = 3600e3;
 
@@ -84,6 +85,18 @@ function enabledAddons(profile) {
 
 // ---- Ressources -------------------------------------------------------------
 
+/** Demande a un addon (son adresse de manifest, puis celle de la ressource) ; note s'il repond. */
+async function ask(manifestUrl, url, opts) {
+  try {
+    const j = await getJson(url, opts);
+    addonHealth.note(manifestUrl);
+    return j;
+  } catch (e) {
+    addonHealth.note(manifestUrl, e);
+    throw e;
+  }
+}
+
 function extraPath(extra) {
   const parts = Object.entries(extra || {})
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -116,7 +129,7 @@ function catalog(manifestUrl, type, id, extra) {
     'cat|' + url,
     (r) => (r.metas.length ? (search ? 6 * HOUR : HOUR) : 2 * 60e3),
     async () => {
-      const r = await getJson(url, { upstream: upstream() });
+      const r = await ask(manifestUrl, url, { upstream: upstream() });
       return { metas: Array.isArray(r?.metas) ? r.metas : [] };
     },
     { stale: (r) => (r.metas.length ? (search ? 7 * 24 * HOUR : 24 * HOUR) : 0) }
@@ -135,7 +148,7 @@ async function meta(profile, type, id) {
         'meta|' + url,
         12 * HOUR,
         async () => {
-          const j = await getJson(url, { upstream: netOf(a) });
+          const j = await ask(a.url, url, { upstream: netOf(a) });
           return j?.meta ? { meta: j.meta } : null;
         },
         { stale: 7 * 24 * HOUR }
@@ -168,7 +181,7 @@ async function streams(profile, type, ids) {
       try {
         const r = await cache.cached('stream|' + url, 30 * 60e3, async () => {
           const t0 = Date.now();
-          const j = await getJson(url, { upstream: netOf(a), timeout });
+          const j = await ask(a.url, url, { upstream: netOf(a), timeout });
           const list = Array.isArray(j?.streams) ? j.streams : [];
           log(`[addon] ${nameOf(a)} : ${list.length ? `${list.length} source(s)` : 'aucune source'} pour ${type === 'movie' ? 'le film' : type === 'series' ? "l'épisode" : type} ${id} en ${Date.now() - t0} ms`);
           // On ne met pas en cache une reponse vide : l'addon peut avoir eu un raté.
@@ -194,7 +207,7 @@ async function subtitles(profile, type, ids, extra) {
       const url = resourceUrl(a.url, 'subtitles', type, id, extra);
       try {
         const r = await cache.cached('subs|' + url, 6 * HOUR, async () => {
-          const j = await getJson(url, { upstream: netOf(a), timeout: 10000 });
+          const j = await ask(a.url, url, { upstream: netOf(a), timeout: 10000 });
           return { subtitles: Array.isArray(j?.subtitles) ? j.subtitles : [] };
         });
         return r.subtitles.map((s) => ({ addon: nameOf(a), sub: s }));

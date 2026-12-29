@@ -315,12 +315,22 @@ router.get('/api/overview', adminOnly, (req, res) => {
   const now = Date.now();
   const tokens = st.tokenList.all();
   const recent = [];
+  const { sameKey } = require('./jellyfin/library');
   for (const p of c.profiles) {
-    for (const r of st.udRecent.all(p.id, 8)) {
+    // La progression est gardee sur les deux versions d'un titre (tt... / tmdb:...) : une seule ligne.
+    const seen = new Map();
+    for (const r of st.udRecent.all(p.id, 40)) {
       const e = ids.get(r.uuid);
       if (!e) continue;
       const series = e.kind === 'episode' ? ids.get(e.data.seriesUuid) : null;
-      recent.push({
+      const key = sameKey(e);
+      const known = seen.get(key);
+      if (known) {
+        known.image ||= series?.data.poster || e.data.poster;
+        continue;
+      }
+      if (seen.size >= 8) continue;
+      const line = {
         profile: p.name,
         title: series ? `${series.data.name} · S${e.data.season}E${e.data.episode}` : e.data.name,
         subtitle: series ? e.data.name : e.data.releaseInfo,
@@ -328,7 +338,9 @@ router.get('/api/overview', adminOnly, (req, res) => {
         played: !!r.played,
         position: r.position,
         at: r.last_played
-      });
+      };
+      seen.set(key, line);
+      recent.push(line);
     }
   }
   recent.sort((a, b) => b.at - a.at);
@@ -437,6 +449,11 @@ router.post('/api/settings/upstream/test', adminOnly, async (req, res) => {
   // Tableau de bord : statut recalcule avec ce resultat si c'est le proxy enregistre.
   proxyChecks.delete(`${mode}|${url}`);
   res.json({ ok: true, ...v, sameIp: !!serverIp && serverIp === v.ip });
+});
+
+// Serveur, mise a jour, TV, addons et points a surveiller : relu toutes les 5 s par la page.
+router.get('/api/overview/live', adminOnly, async (req, res) => {
+  res.json(await require('./dashboard').live(VERSION));
 });
 
 router.get('/api/overview/proxies', adminOnly, async (req, res) => {

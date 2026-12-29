@@ -6,6 +6,11 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 ## Non publié
 
 ### Ajouts
+- **Tableau de bord** : processeur, mémoire et espace disque du serveur, mis à jour en direct, et version installée avec
+  l'annonce d'une nouvelle version. Une carte *TV en direct et addons* donne l'état de chaque abonnement (lectures,
+  expiration), les prochains enregistrements et les addons en panne, avec la cause. Alkodiques a sa ligne dans *État*.
+  La carte *À surveiller* n'apparaît qu'en cas de souci : abonnement expiré ou bientôt, addon en panne, enregistrement
+  raté, disque presque plein, sauvegarde trop vieille, erreurs dans le journal.
 - **Bibliothèques** : chaque groupe fait de listes TMDB a son menu *Ordre des titres* : listes mélangées (comme avant),
   populaires, nouveautés, mieux notés, plus anciens ou de A à Z. Les listes d'un addon gardent leur ordre.
   Un menu en tête de la bibliothèque donne le même ordre à tous ses groupes (*Personnalisé* s'ils diffèrent).
@@ -41,6 +46,8 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   autres apps Emby, les bibliothèques gardent l'ordre des catalogues : pas de barre A-Z, et ses filtres sont vides.
 
 ### Modifications
+- **Sauvegardes** : le réglage *Garder* est maintenant un nombre de sauvegardes automatiques, et non plus de jours (le
+  chiffre réglé est repris tel quel). Les sauvegardes manuelles et envoyées ne comptent pas.
 - **Se connecter depuis une app** : un bloc pour chaque app, Jellyfin, Emby et Plex, dans la fiche du profil et à la fin
   de la configuration guidée. Pour Emby, l'hôte et le port à saisir ; pour Plex, le compte se lie sur place.
 - **Enregistrements** : une programmation annulée disparaît de la liste. Dans l'admin, arrêter un enregistrement en cours
@@ -52,6 +59,9 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   le découpage.
 
 ### Corrections
+- **Tableau de bord** : un titre lancé n'apparaît plus deux fois dans *Activité récente*.
+- **Sauvegardes** : les fichiers inachevés laissés par une sauvegarde interrompue (serveur arrêté au milieu) sont
+  effacés. Ils pouvaient peser plusieurs Go sans apparaître dans l'admin.
 - **Téléchargements** : la destination des codes Downloader est de nouveau lue. AFTVnews affiche maintenant une page
   intermédiaire, et Stremfin répondait toujours « destination inconnue ».
 - **Mode clair** : la carte *Ajouter un profil* n'a plus de fond gris sombre.

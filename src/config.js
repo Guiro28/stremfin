@@ -120,7 +120,8 @@ function defaultSettings() {
     // Tri par defaut des bibliotheques dans les apps Emby (qui demandent toujours "par nom") :
     // "catalog" = ordre du catalogue (populaires, tendances...), "name" = par nom.
     embySort: 'catalog',
-    // Sauvegarde automatique quotidienne (data/backups) : heure (0-23) et retention en jours.
+    // Sauvegarde automatique quotidienne (data/backups) : heure (0-23) et nombre de
+    // sauvegardes automatiques gardees.
     backupEnabled: true,
     backupHour: 4,
     backupRetention: 7,

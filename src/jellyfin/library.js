@@ -995,6 +995,7 @@ function startWarming() {
 
 module.exports = {
   udRow,
+  sameKey,
   forgetPlayed,
   metaFor,
   keepReleased,

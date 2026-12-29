@@ -297,6 +297,28 @@ function describeBackups(s) {
   };
 }
 
+/** Etat court de chaque source, pour le tableau de bord (rien n'est demande aux fournisseurs). */
+function summary() {
+  const relay = require('./iptv/relay');
+  return all().map((s) => {
+    const st = stateOf(s.id);
+    const account = st.account || s.account || null;
+    const backups = (s.backups || []).filter((b) => b.enabled !== false);
+    return {
+      id: s.id,
+      name: s.name,
+      error: st.error || s.lastError || null,
+      refreshing: !!st.running,
+      lastRefresh: s.lastRefresh || null,
+      status: account?.status || null,
+      expires: account?.expires || null,
+      used: [s.id, ...backups.map((b) => `${s.id}~${b.id}`)].reduce((n, id) => n + relay.connectionsOf(id), 0),
+      limit: relay.totalLimit(s),
+      backups: backups.map((b) => ({ error: !!b.error, expires: b.account?.expires || null }))
+    };
+  });
+}
+
 /** Fiche d'une source pour l'interface : jamais d'identifiants, seulement l'hote. */
 function describe(s, viewer) {
   const st = stateOf(s.id);
@@ -752,6 +774,7 @@ module.exports = {
   all,
   byId,
   list,
+  summary,
   describe,
   preview,
   add,

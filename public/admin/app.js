@@ -514,11 +514,15 @@ function serverAddress() {
 PAGES.dashboard = async (main) => {
   const o = await api('GET', '/overview');
   main.innerHTML = `${head(t('Tableau de bord'), t('{name} · version {version} · en ligne depuis {uptime}', { name: esc(o.serverName), version: esc(o.version), uptime: duration(o.uptime) }))}
+    <div id="dashWatch"></div>
     <div class="grid grid-4">
       <div class="stat"><div class="label">${icon('users')} ${t('Profils')}</div><div class="value">${o.profiles}</div></div>
       <div class="stat"><div class="label">${icon('devices')} ${t('Appareils actifs')}</div><div class="value">${o.activeDevices}</div><div class="hint">${t('sur {n} connecté(s) · 24 h', { n: o.devices })}</div></div>
       <div class="stat"><div class="label">${icon('layers')} ${t('Titres indexés')}</div><div class="value">${num(o.indexedItems)}</div></div>
       <div class="stat"><div class="label">${icon('refresh')} ${t('Entrées en cache')}</div><div class="value">${num(o.cacheEntries)}</div></div>
+    </div>
+    <div class="grid grid-4" style="margin-top:16px">
+      ${['Cpu', 'Ram', 'Disk', 'Version'].map((k) => `<div class="stat" id="dash${k}"><span class="spinner"></span></div>`).join('')}
     </div>
     <div class="grid grid-2" style="margin-top:16px">
       <div class="card">
@@ -529,18 +533,18 @@ PAGES.dashboard = async (main) => {
           </div>`).join('') : `<div class="empty">${icon('clock')}<p>${t("Rien de lancé pour l'instant.")}</p></div>`}
       </div>
       <div class="stack">
+        <div class="card" id="dashServices"><span class="spinner"></span></div>
         <div class="card">
           <div class="card-head"><div><h2>${t('État')}</h2></div></div>
           <div class="setting"><div class="text"><b>TMDB</b><span>${t('Fiches traduites, Mes médias, sagas, collections.')}</span></div>
             <div class="control">${o.tmdb ? `<span class="badge ok">${t('Actif')}</span>` : `<a class="btn sm" href="#/settings/metadata">${t('Configurer')}</a>`}</div></div>
           <div class="setting"><div class="text"><b>${t("Passer l'intro")}</b><span>${t('Timestamps de TheIntroDB.')}</span></div>
             <div class="control">${o.introSkip ? `<span class="badge ok">${t('Actif')}</span>` : `<span class="badge">${t('Désactivé')}</span>`}</div></div>
+          <div class="setting" id="dashAlko"><div class="text"><b>Alkodiques</b><span>${t('Vérification…')}</span></div><div class="control"><span class="spinner"></span></div></div>
           <div class="setting"><div class="text"><b>${t('Proxy interne')}</b><span id="proxyInternalInfo">${t('Vérification…')}</span></div>
             <div class="control" id="proxyInternal"><span class="spinner"></span></div></div>
           <div class="setting"><div class="text"><b>${t('Proxy externe')}</b><span id="proxyExternalInfo">${t('Vérification…')}</span></div>
             <div class="control" id="proxyExternal"><span class="spinner"></span></div></div>
-          <div class="setting"><div class="text"><b>${t('Addons')}</b><span>${o.brokenAddons.length ? t('{n} addon(s) injoignable(s)', { n: o.brokenAddons.length }) : t('Tous les manifests répondent.')}</span></div>
-            <div class="control">${o.brokenAddons.length ? `<a class="btn sm" href="#/maintenance">${t('Voir')}</a>` : `<span class="badge ok">${t('OK')}</span>`}</div></div>
         </div>
         <div class="howto">
           <h3>${t('Connecter une app Jellyfin')}</h3>
@@ -553,6 +557,7 @@ PAGES.dashboard = async (main) => {
       </div>
     </div>`;
   proxyStatus();
+  window.dashboardLive(o.version);
 };
 
 /**
@@ -2136,12 +2141,12 @@ PAGES.backups = async (main) => {
     <input type="file" id="bFile" accept=".gz,.tar.gz,application/gzip" hidden>
     <div class="grid backups-grid">
       <form class="card" id="bSet">
-        <div class="card-head"><div><h2>${t('Sauvegarde automatique')}</h2><p>${t('Une par jour, gardée le nombre de jours choisi. Les sauvegardes manuelles et envoyées sont gardées jusqu\'à leur suppression.')}</p></div></div>
+        <div class="card-head"><div><h2>${t('Sauvegarde automatique')}</h2><p>${t('Une par jour. Au-delà du nombre choisi, la plus ancienne est effacée à la suivante. Les sauvegardes manuelles et envoyées ne comptent pas : elles restent jusqu’à leur suppression.')}</p></div></div>
         <div class="setting"><div class="text"><b>${t('Activée')}</b></div><div class="control">${toggle('name="enabled"', s.backupEnabled)}</div></div>
         <div class="setting"><div class="text"><b>${t('Heure')}</b><span>${t('Heure du serveur.')}</span></div>
           <div class="control"><select name="hour" style="width:auto">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === s.backupHour ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select></div></div>
-        <div class="setting"><div class="text"><b>${t('Garder')}</b></div>
-          <div class="control"><div class="row"><input name="keep" type="number" min="1" max="365" value="${s.backupRetention}" style="width:80px"><span class="muted">${t('jours')}</span></div></div></div>
+        <div class="setting"><div class="text"><b>${t('Garder')}</b><span>${t('Nombre de sauvegardes automatiques.')}</span></div>
+          <div class="control"><input name="keep" type="number" min="1" max="365" value="${s.backupRetention}" style="width:80px"></div></div>
         <div class="row end" style="margin-top:8px"><button class="btn primary" type="submit">${t('Enregistrer')}</button></div>
       </form>
       <div class="card">
@@ -2170,7 +2175,7 @@ PAGES.backups = async (main) => {
     e.preventDefault();
     const f = e.target;
     const keep = Number(f.keep.value);
-    if (!(keep >= 1 && keep <= 365)) return toast(t('Entre 1 et 365 jours'), true);
+    if (!(keep >= 1 && keep <= 365)) return toast(t('Entre 1 et 365 sauvegardes'), true);
     if (await saveSettings($('button[type=submit]', f), { backupEnabled: f.enabled.checked, backupHour: Number(f.hour.value), backupRetention: keep })) render();
   };
   main.querySelector('.table')?.addEventListener('click', async (e) => {
