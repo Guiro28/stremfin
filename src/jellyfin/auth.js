@@ -31,6 +31,8 @@ function parseAuth(req) {
     req.headers['x-emby-token'] ||
     req.headers['x-mediabrowser-token'] ||
     q.api_key || q.ApiKey || q.apiKey || q.api_Key ||
+    // App Emby pour telephone et client web d'Emby.
+    q['X-Emby-Token'] ||
     '';
   return out;
 }

@@ -405,6 +405,10 @@ garde le contenu d'origine d'Abyss.
 films tendance, séries tendance, les deux, reprises du profil ou une bibliothèque au choix.
 Stremfin annonce alors Emby 4.10 et décrit lui-même l'accueil, dans l'ordre choisi sur cette page ; coupée, il annonce Emby 4.9 et l'app compose son accueil comme avant.
 
+**App Emby pour téléphone** : même adresse que sur la TV. Les versions proposées par les addons se
+choisissent sur la fiche. Les bibliothèques gardent l'ordre des catalogues : la barre A-Z reste absente
+et les filtres de l'app (année, âge, genre…) sont vides. La limite de lecture sans Emby Premiere vient de l'app.
+
 **CSS par profil** : le client web Jellyfin servi par Stremfin (`/web`, aussi utilisé par
 Jellyfin Media Player et l'app Android pour téléphone) applique le CSS du profil connecté.
 Il suit les connexions et changements de profil ; une modification s'applique au prochain

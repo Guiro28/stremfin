@@ -101,6 +101,8 @@ libraryImages.routes(app);
 const hasWeb = fs.existsSync(path.join(WEB_DIR, 'index.html'));
 app.locals.hasWeb = hasWeb;
 
+// App Emby pour telephone : pages lues avant la connexion.
+require('./src/jellyfin/embyMobile').pages(app);
 // App Emby Android TV : juste apres la connexion, elle lit /emby/web/manifest.json et, si le
 // texte contient "jellyf", affiche "Incompatible Server Version", repasse en connexion
 // manuelle et se ferme. On lui sert donc un manifeste neutre (sans le client web Jellyfin).

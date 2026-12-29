@@ -392,6 +392,8 @@ router.get(['/Videos/:id/:msid/Subtitles/:index/:start/Stream.:ext', '/Videos/:i
 router.use(auth.required);
 // App Emby ou Jellyfin : connue pendant la construction des fiches (images des dossiers).
 router.use((req, res, next) => clientContext.run({ emby: isEmby(req), viewer: activity.viewerOf(req, isEmby(req)) }, next));
+// Ce que demandent en plus l'app Emby pour telephone et le client web d'Emby.
+router.use(require('./embyMobile').routes(isEmby));
 // Pastille "episodes restants" (comme Polyfin) : avant l'envoi d'une reponse, les series dont les
 // episodes sortis ne sont pas encore connus sont lues, 1,5 s au plus ; les autres l'ont ensuite.
 router.use((req, res, next) => {

@@ -1658,8 +1658,9 @@ async function pipe(req, res, src) {
     res.type(src.container === 'mp4' ? 'video/mp4' : src.container === 'webm' ? 'video/webm' : 'video/x-matroska');
     return res.sendFile(src.file, { headers: { 'Cache-Control': 'no-store' } });
   }
-  // Enregistrement IPTV : fichier du serveur (requetes partielles gerees par sendFile).
-  if (src.file) {
+  // Enregistrement IPTV : fichier du serveur (requetes partielles gerees par sendFile). Pour les
+  // autres sources, file n'est pas un chemin mais l'empreinte du fichier (fileBase).
+  if (src.file && require('path').isAbsolute(src.file)) {
     res.type('video/mp2t');
     return res.sendFile(src.file, { headers: { 'Cache-Control': 'no-store' } });
   }

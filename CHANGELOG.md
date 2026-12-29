@@ -36,6 +36,9 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   Stremfin décrit alors tout l'accueil
   d'Emby, qui suit l'ordre choisi dans cette page.
   Il faut une version récente de l'app (à partir de la 2.1.48 sur Android TV).
+- **App Emby pour téléphone** : elle se connecte et s'utilise avec Stremfin (accueil, bibliothèques, choix de la version,
+  reprise, recherche, favoris, TV en direct et son guide). À la maison, elle ne se limite plus à 7 Mb/s. Comme dans les
+  autres apps Emby, les bibliothèques gardent l'ordre des catalogues : pas de barre A-Z, et ses filtres sont vides.
 
 ### Modifications
 - **Se connecter depuis une app** : un bloc pour chaque app, Jellyfin, Emby et Plex, dans la fiche du profil et à la fin
