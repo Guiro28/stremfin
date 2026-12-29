@@ -254,7 +254,7 @@ async function renderSources(main, view = null) {
   const server = view.sources.filter((s) => !s.private);
   const priv = view.sources.filter((s) => s.private);
   main.innerHTML = `${head(t('TV en direct'), t('Comptes Xtream Codes, listes M3U et portails Stalker : leurs chaînes deviennent la TV en direct des apps, et les films et séries des comptes Xtream et des listes M3U, des bibliothèques.'), `<button class="btn primary" id="iptvAdd">${icon('plus')}${t('Ajouter une source')}</button>`)}
-    <div class="card"><div class="setting" style="border:0;padding:0"><div class="text"><b>${t('Mise à jour des listes et des guides')}</b><span>${t('Toutes les combien d’heures les listes, les guides et la VOD sont téléchargés à nouveau (1 à 168).')}</span></div>
+    <div class="card"><div class="setting" style="border:0;padding:0"><div class="text"><b>${t('Mise à jour des listes et des guides')}</b><span>${t('Toutes les combien d’heures les listes, les guides et la VOD sont téléchargés à nouveau (1 à 168).')} ${t('Un abonnement à la fois, avec 5 minutes de pause entre deux. Les abonnements de secours sont vérifiés une fois par jour.')}</span></div>
       <div class="control"><div class="row"><input id="iptvHours" type="number" min="1" max="168" step="1" value="${view.refreshHours}" style="width:90px"><span class="muted">h</span></div></div></div></div>
     <div class="stack" id="iptvList">
       ${server.length ? server.map((s) => sourceCard(s, true)).join('') : `<div class="card empty">${icon('tv')}<p>${t('Aucune source IPTV. Ajoute un compte Xtream ou une liste M3U.')}</p></div>`}
@@ -491,7 +491,7 @@ function summarySection(el, s, view) {
         <p class="small muted">${merged(s) ? t('chaînes regroupées affichées dans les apps') : t('affichées dans les apps (chaînes activées des groupes activés)')}</p>
         ${s.counts.archive ? `<p class="small">${t('{n} chaîne(s) gardent leurs programmes passés (replay).', { n: num(s.counts.archive) })}</p>` : ''}
         <p class="small"><a href="${baseHash()}/${s.id}/guides">${esc(t('{n} chaîne(s) associée(s) au guide sur {total}', { n: num(s.counts.mapped || 0), total: num(s.counts.channels) }))}</a></p>
-        <p class="small muted">${t('Dernier téléchargement : {a} · prochain : {b}', { a: ago(s.lastRefresh), b: s.nextRefresh ? fmtDate(s.nextRefresh) : '—' })}</p></div>
+        <p class="small muted">${t('Dernier téléchargement : {a} · prochain : {b}', { a: ago(s.lastRefresh), b: s.waiting ? t('en attente de son tour') : s.nextRefresh ? fmtDate(s.nextRefresh) : '—' })}</p></div>
       <div class="card"><h2>${t('Compte')}</h2>
         ${a ? `<p>${esc(t('État : {s}', { s: a.status }))}</p>
           ${a.expires ? `<p>${esc(t('Expire le {date}', { date: dateOnly(a.expires) }))}</p>` : `<p>${t('Sans date d’expiration')}</p>`}

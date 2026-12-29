@@ -46,6 +46,11 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   autres apps Emby, les bibliothèques gardent l'ordre des catalogues : pas de barre A-Z, et ses filtres sont vides.
 
 ### Modifications
+- **Abonnements IPTV** (Xtream, Stalker, M3U et abonnements de secours) : actualisés un par un, avec 5 minutes de
+  pause entre deux, pour ne pas être banni par le fournisseur. Avant, ils se suivaient sans pause. Les abonnements
+  de secours ne sont plus vérifiés qu'une fois par jour.
+- **Admin et espace utilisateur** : le bouton *Regarder* s'appelle maintenant *Lecteur web* et passe dans la barre du
+  haut ; le choix de la langue devient un petit bouton en bas du menu, à côté des liens Discord et GitHub.
 - **Sauvegardes** : le réglage *Garder* est maintenant un nombre de sauvegardes automatiques, et non plus de jours (le
   chiffre réglé est repris tel quel). Les sauvegardes manuelles et envoyées ne comptent pas.
 - **Se connecter depuis une app** : un bloc pour chaque app, Jellyfin, Emby et Plex, dans la fiche du profil et à la fin

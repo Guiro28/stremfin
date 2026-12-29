@@ -12,6 +12,7 @@ const config = require('../config');
 const cache = require('../cache');
 const fetchIptv = require('./fetch');
 const xtream = require('./xtream');
+const turns = require('./turns');
 
 function log(...args) {
   console.log(new Date().toISOString(), '[vod]', ...args);
@@ -244,6 +245,15 @@ async function portalPreview(src) {
   return out;
 }
 
+/** Lecture du catalogue d'un portail quand vient le tour de ce compte. */
+async function syncInTurn(src) {
+  const release = await turns.acquire(src.id);
+  // syncPortal prend tout de suite la suite du tour, et le rend pendant une lecture.
+  const job = syncPortal(src);
+  release(false);
+  await job;
+}
+
 /** Lecture du catalogue d'un portail (une seule a la fois par source). */
 async function syncPortal(src) {
   const current = () => require('../iptvSources').byId(src.id) === src && wantsVod(src);
@@ -254,6 +264,7 @@ async function syncPortal(src) {
   const full = resumed || !state.fullAt || Date.now() - state.fullAt > PORTAL_FULL;
   const job = { done: 0, total: 0, waiting: false };
   portalJobs.set(src.id, job);
+  let release = turns.hold(src.id);
   const t0 = Date.now();
   let written = 0;
   const catalogChanged = () => require('../catalog').invalidate(`${PREFIX}${src.id}|`);
@@ -275,10 +286,12 @@ async function syncPortal(src) {
       let known = 0;
       let last = null;
       for (let p = full ? Number(state.next?.[kind]) || 1 : 1; ; p++) {
-        // Une lecture sur ce compte passe avant tout.
+        // Une lecture sur ce compte passe avant tout ; les autres comptes n'attendent pas sa fin.
         while (current() && require('./relay').connectionsOf(src.id)) {
           job.waiting = true;
+          release();
           await pause(15000);
+          if (!require('./relay').connectionsOf(src.id)) release = await turns.acquire(src.id);
         }
         job.waiting = false;
         if (!current()) return;
@@ -338,9 +351,10 @@ async function syncPortal(src) {
     resolveSource(src).catch((e) => log(`${src.name} : recherche des ids TMDB interrompue (${e.message})`));
   } catch (e) {
     log(`${src.name} : films et séries du portail interrompus (${e.message})${e.refused ? '' : ', reprise dans 30 min'}`);
-    if (!e.refused) setTimeout(() => syncPortal(src).catch(() => {}), PORTAL_RETRY).unref();
+    if (!e.refused) setTimeout(() => syncInTurn(src).catch(() => {}), PORTAL_RETRY).unref();
   } finally {
     portalJobs.delete(src.id);
+    release();
   }
 }
 
@@ -369,7 +383,7 @@ async function portalLookup(src, kind, name) {
 
 /** Lecture jamais finie (redemarrage, mise a jour de Stremfin) : reprise. */
 function resumePortal(src) {
-  if (src?.kind === 'stalker' && (src.vodSync?.next || !src.vodSync?.fullAt)) return syncPortal(src);
+  if (src?.kind === 'stalker' && wantsVod(src) && (src.vodSync?.next || !src.vodSync?.fullAt)) return syncInTurn(src);
 }
 
 /** Avancement pour l'admin : { percent, waiting }, ou null. */
@@ -440,7 +454,9 @@ async function refreshSource(src, entries = [], ready = null) {
     return counts(src.id);
   }
   const t0 = Date.now();
-  const rows = ready || (await rowsOf(src, entries));
+  const release = turns.hold(src.id);
+  const rows = ready || (await rowsOf(src, entries).finally(release));
+  release(false);
   store(src.id, rows);
   if (noteCategories(src, rows)) config.save();
   // Bibliotheques de la source : relues a la prochaine ouverture.

@@ -15,6 +15,7 @@ const stalker = require('./iptv/stalker');
 const fetch = require('./iptv/fetch');
 const epg = require('./iptv/epg');
 const vod = require('./iptv/vod');
+const turns = require('./iptv/turns');
 
 function log(...args) {
   console.log(new Date().toISOString(), '[iptv]', ...args);
@@ -243,17 +244,23 @@ function orderBackups(id, list) {
   config.save();
 }
 
-/** Verifie tous les secours d'une source, l'un apres l'autre (en arriere-plan, apres sa liste). */
+/** Verifie les secours d'une source, chacun a son tour et une fois par jour au plus. */
+const BACKUP_EVERY = 24 * 3600e3;
+const backupDue = (b) => b.enabled !== false && Date.now() - (b.checkedAt || 0) >= BACKUP_EVERY;
 const backupJobs = new Set();
 async function refreshBackups(s) {
-  if (backupJobs.has(s.id) || !(s.backups || []).length) return;
+  if (backupJobs.has(s.id) || !(s.backups || []).some(backupDue)) return;
   backupJobs.add(s.id);
   try {
     for (const b of [...s.backups]) {
-      if (b.enabled === false) continue;
-      await wait(1500);
+      if (!backupDue(b)) continue;
+      const release = await turns.acquire(`${s.id}~${b.id}`);
       const still = () => byId(s.id) === s && s.backups.includes(b);
-      if (!still()) continue;
+      // Retire, desactive ou verifie a la main pendant l'attente.
+      if (!still() || !backupDue(b)) {
+        release(false);
+        continue;
+      }
       try {
         const found = await checkBackup(s, b);
         if (still()) keepCheck(s, b, found);
@@ -261,6 +268,8 @@ async function refreshBackups(s) {
         b.error = e.message;
         b.checkedAt = Date.now();
         log(`${s.name} : abonnement de secours ${s.backups.indexOf(b) + 1} illisible (${e.message})`);
+      } finally {
+        release();
       }
       config.save();
     }
@@ -351,6 +360,7 @@ function describe(s, viewer) {
     lastRefresh: s.lastRefresh || null,
     nextRefresh: s.lastRefresh ? s.lastRefresh + refreshEvery() : null,
     refreshing: !!st.running,
+    waiting: turns.waiting(s.id),
     error: st.error || s.lastError || null,
     account: accountOut(s, st.account || s.account),
     counts: store.counts(s.id),
@@ -425,7 +435,15 @@ function cleanAccount(input, { local, current } = {}) {
 }
 
 /** Telecharge la liste d'un compte (sans rien enregistrer) : { account, entries, guides }. */
-async function download(src, { force = false } = {}) {
+async function download(src, opts) {
+  const release = turns.hold(src.id);
+  try {
+    return await downloadNow(src, opts);
+  } finally {
+    release();
+  }
+}
+async function downloadNow(src, { force = false } = {}) {
   if (src.kind === 'stalker') {
     // force : demande par quelqu'un (un refus recent du portail n'est pas repris tel quel).
     await stalker.login(src, { force });
@@ -529,7 +547,6 @@ function apply(s, data) {
   s.lastRefresh = Date.now();
   s.lastError = null;
   config.save();
-  refreshBackups(s).catch(() => {});
   log(`${s.name} : ${r.channels} chaînes dans ${r.groups} groupes (${r.added} nouvelles, ${r.removed} retirées)`);
   // Guides : association tout de suite (guides deja connus), puis guides telecharges a nouveau.
   epg.mapSource(s);
@@ -545,10 +562,14 @@ function refreshGuides(id) {
   const s = byId(id);
   if (!s) return Promise.reject(new Error('Source introuvable'));
   if (guideJobs.has(id)) return guideJobs.get(id);
+  const release = turns.hold(s.id);
   const job = epg
     .refreshSource(s, all())
     .then(() => config.save())
-    .finally(() => guideJobs.delete(id));
+    .finally(() => {
+      guideJobs.delete(id);
+      release();
+    });
   guideJobs.set(id, job);
   return job;
 }
@@ -608,6 +629,8 @@ async function update(id, input, { local }) {
     const changed = [...identity, 'userAgent'].some((k) => (acc[k] || '') !== (s[k] || ''));
     // Nouvelle adresse ou nouveau compte : verifie avant d'enregistrer.
     if (changed) await download({ ...s, ...acc }, { force: true });
+    // Autre serveur : les secours qui le suivent sont a verifier a nouveau.
+    if (changed && acc.server !== s.server) for (const b of s.backups || []) if (!b.server) b.checkedAt = 0;
     if (changed && s.kind === 'stalker') {
       require('./iptv/relay').closeSource(s.id);
       if (identity.some((k) => (acc[k] || '') !== (s[k] || ''))) stalker.forget(s);
@@ -746,21 +769,43 @@ function defaultMode(s) {
   return mode === 'none' && s?.kind === 'stalker' ? 'direct' : mode;
 }
 
-// Actualisation reguliere : chaque source une fois son delai passe (verifie toutes les 10 min).
+// Actualisation reguliere : chaque source une fois son delai passe (verifie toutes les 10 min), a son
+// tour (iptv/turns.js) : jamais deux comptes en meme temps.
 let timer = null;
+const queued = new Set();
+const isDue = (s) => !s.lastRefresh || Date.now() - s.lastRefresh >= refreshEvery();
+async function refreshInTurn(s) {
+  if (queued.has(s.id)) return;
+  queued.add(s.id);
+  const release = await turns.acquire(s.id);
+  queued.delete(s.id);
+  // Retiree ou deja actualisee a la main pendant l'attente.
+  const go = byId(s.id) === s && isDue(s);
+  try {
+    if (go) await refresh(s.id);
+  } catch {
+    // Deja note dans l'etat de la source et le journal.
+  } finally {
+    release(go);
+  }
+}
 function startRefreshing() {
   clearInterval(timer);
-  const tick = async () => {
-    for (const s of [...all()]) {
-      if (s.lastRefresh && Date.now() - s.lastRefresh < refreshEvery()) continue;
-      await refresh(s.id).catch(() => {});
+  // Redemarrage juste apres une actualisation : la pause entre deux comptes est respectee aussi.
+  for (const s of all()) for (const at of [s.lastRefresh, ...(s.backups || []).map((b) => b.checkedAt)]) turns.seed(at || 0);
+  const tick = () => {
+    for (const s of all()) {
+      if (isDue(s)) refreshInTurn(s);
+      refreshBackups(s).catch(() => {});
     }
   };
   setTimeout(tick, 90e3).unref();
-  // Ids TMDB des films et series sans id : recherche en arriere-plan (reprend ou elle en etait).
   setTimeout(() => {
     for (const s of all()) {
+      // Catalogue d'un portail pas fini de lire : reprise, a son tour.
       vod.resumePortal(s);
+      // Ids TMDB des films et series sans id : recherche en arriere-plan, sans rien demander au
+      // fournisseur (reprend ou elle en etait).
       vod.resolveSource(s).catch(() => {});
     }
   }, 120e3).unref();

@@ -357,14 +357,13 @@ function renderShell() {
       ${navFor().map((g) => `${g.group ? `<div class="nav-group">${esc(t(g.group))}</div>` : ''}${g.items
         .map((i) => `<a class="nav-item" data-nav="${i.id}" href="#/${i.id}">${icon(i.icon)}<span>${esc(t(i.label))}</span></a>`)
         .join('')}`).join('')}
-      ${state.web ? `<a class="nav-item" href="/web/" target="_blank" rel="noopener">${icon('play')}<span>${t('Regarder')}</span></a>` : ''}
-      <div class="side-foot">${socialLinks()}<a id="appVersion" class="app-version" href="https://github.com/Guiro28/stremfin" target="_blank" rel="noopener noreferrer">dev</a></div>
+      <div class="side-foot">${socialLinks()}${langMenu()}<a id="appVersion" class="app-version" href="https://github.com/Guiro28/stremfin" target="_blank" rel="noopener noreferrer">dev</a></div>
     </aside>
     <div class="main-col">
       <header class="app-header">
         <div class="row" style="gap:10px;min-width:0"><button class="btn ghost icon-only menu-btn" id="menu" aria-label="${esc(t('Menu'))}">${icon('menu')}</button>
           <div class="breadcrumb"><span>${state.role === 'admin' ? t('Administration') : t('Mon espace')}</span> <span>/</span> <span id="crumb"></span></div></div>
-        <div class="header-actions">${langMenu()}${themeToggle()}<button class="btn" id="logout" title="${esc(t('Connecté : {name}', { name: state.username }))}">${t('Déconnexion')}</button></div>
+        <div class="header-actions">${langMenu()}${state.web ? `<a class="btn primary web-btn" href="/web/" target="_blank" rel="noopener" title="${esc(t('Regarder dans le navigateur'))}">${icon('play')}<span>${t('Lecteur web')}</span></a>` : ''}${themeToggle()}<button class="btn" id="logout" title="${esc(t('Connecté : {name}', { name: state.username }))}">${t('Déconnexion')}</button></div>
       </header>
       <main class="main" id="main"></main>
     </div>
@@ -375,45 +374,37 @@ function renderShell() {
     render();
   };
   $('#menu').onclick = () => $('.shell').classList.toggle('menu-open');
-  bindLangMenu($('#langMenu'));
+  bindLangMenus($$('.lang-menu'));
   bindThemeToggle($('#themeToggle'));
   versionBadge($('#appVersion'));
 }
 
 // ---- Barre du haut (comme Nuvio Manager) : langue, theme, deconnexion -------------------------
 
-// Drapeaux du menu des langues (viewBox 0 0 640 480), repris de Nuvio Manager.
-const LANG_FLAGS = {
-  fr: '<svg viewBox="0 0 640 480" aria-hidden="true"><path fill="#fff" d="M0 0h640v480H0z"/><path fill="#000091" d="M0 0h213.3v480H0z"/><path fill="#e1000f" d="M426.7 0H640v480H426.7z"/></svg>',
-  en: '<svg viewBox="0 0 640 480" aria-hidden="true"><path fill="#012169" d="M0 0h640v480H0z"/><path fill="#fff" d="m75 0 244 181L562 0h78v62L400 241l240 178v61h-80L320 301 81 480H0v-60l239-178L0 64V0z"/><path fill="#c8102e" d="m424 281 216 159v40L369 281zm-184 20 6 35L54 480H0zM640 0v3L391 191l2-44L590 0zM0 0l239 176h-60L0 42z"/><path fill="#fff" d="M241 0v480h160V0zM0 160v160h640V160z"/><path fill="#c8102e" d="M0 193v96h640v-96zM273 0v480h96V0z"/></svg>',
-  es: '<svg viewBox="0 0 640 480" aria-hidden="true"><path fill="#c60b1e" d="M0 0h640v480H0z"/><path fill="#ffc400" d="M0 120h640v240H0z"/></svg>',
-  de: '<svg viewBox="0 0 640 480" aria-hidden="true"><path fill="#fc0" d="M0 320h640v160H0z"/><path fill="#000" d="M0 0h640v160H0z"/><path fill="red" d="M0 160h640v160H0z"/></svg>',
-  it: '<svg viewBox="0 0 640 480" aria-hidden="true"><path fill="#fff" d="M0 0h640v480H0z"/><path fill="#009246" d="M0 0h213.3v480H0z"/><path fill="#ce2b37" d="M426.7 0H640v480H426.7z"/></svg>'
-};
-
-/** Menu des langues : drapeau et nom de la langue, liste deroulante. */
+/** Menu des langues : pastille avec une planete et les deux lettres de la langue. A cote des liens Discord et GitHub ;
+ *  dans la barre du haut quand la barre laterale est cachee (configuration guidee d'un utilisateur). */
 function langMenu() {
-  const current = UI.languages.find((l) => l.code === UI.lang) || UI.languages[0];
-  return `<details class="lang-menu" id="langMenu"><summary aria-label="${esc(t('Langue'))}"><span class="lang-flag">${LANG_FLAGS[current.code] || ''}</span><span class="lang-current-name">${esc(current.name)}</span><span class="lang-caret" aria-hidden="true">⌄</span></summary>
-    <div class="lang-list" role="listbox">${UI.languages.map((l) => `<button type="button" role="option" data-lang="${l.code}" class="lang-option" aria-selected="${l.code === UI.lang}"><span class="lang-flag">${LANG_FLAGS[l.code] || ''}</span><span>${esc(l.name)}</span></button>`).join('')}</div></details>`;
+  return `<details class="lang-menu"><summary aria-label="${esc(t('Langue'))}" title="${esc(t('Langue'))}">${icon('globe')}<span>${UI.lang.toUpperCase()}</span><svg class="lang-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+    <div class="lang-list" role="listbox">${UI.languages.map((l) => `<button type="button" role="option" data-lang="${l.code}" class="lang-option" aria-selected="${l.code === UI.lang}" aria-label="${esc(l.name)}" title="${esc(l.name)}">${l.code.toUpperCase()}</button>`).join('')}</div></details>`;
 }
 
 let langOutside = null;
-function bindLangMenu(menu) {
-  if (!menu) return;
-  menu.querySelectorAll('[data-lang]').forEach((b) => (b.onclick = () => UI.setLang(b.dataset.lang)));
+function bindLangMenus(menus) {
+  menus.forEach((m) => m.querySelectorAll('[data-lang]').forEach((b) => (b.onclick = () => UI.setLang(b.dataset.lang))));
   // Fermeture au clic en dehors (un seul gestionnaire, remplace a chaque rendu).
   if (langOutside) document.removeEventListener('pointerdown', langOutside);
-  langOutside = (e) => {
-    if (menu.open && !menu.contains(e.target)) menu.open = false;
-  };
+  langOutside = (e) => menus.forEach((m) => {
+    if (m.open && !m.contains(e.target)) m.open = false;
+  });
   document.addEventListener('pointerdown', langOutside);
 }
 
 /** Bouton clair / sombre avec son libelle, comme Nuvio Manager. */
 const themeToggle = () => {
   const light = UI.theme() === 'light';
-  return `<button type="button" class="btn" id="themeToggle" aria-label="${esc(light ? t('Passer en mode sombre') : t('Passer en mode clair'))}">${light ? t('☾ Mode sombre') : t('☀ Mode clair')}</button>`;
+  // Le symbole a part : seul affiche sur telephone.
+  const [symbol, ...label] = (light ? t('☾ Mode sombre') : t('☀ Mode clair')).split(' ');
+  return `<button type="button" class="btn" id="themeToggle" aria-label="${esc(light ? t('Passer en mode sombre') : t('Passer en mode clair'))}"><span aria-hidden="true">${symbol}</span><span class="theme-label">${esc(label.join(' '))}</span></button>`;
 };
 function bindThemeToggle(b) {
   if (!b) return;
