@@ -2027,7 +2027,7 @@ PAGES['settings/web'] = async (main) => {
     <form class="card" id="f">
       <div class="setting"><div class="text"><b>${t('Thème')}</b><span>${t('<b>Abyss</b> : thème sombre minimaliste, surfaces en verre dépoli, police Google Sans ({link}, licence MIT). Polices et fichiers servis par Stremfin, sans appel externe.', { link: '<a href="https://github.com/AumGupta/abyss-jellyfin" target="_blank" rel="noopener noreferrer">AumGupta/abyss-jellyfin</a>' })}<br>${t('<b>ElegantFin</b> : thème sombre élégant inspiré de Jellyseerr, nombreuses retouches de l’interface ({link}, licence GPL-2.0). Fichiers et polices servis par Stremfin, sans appel externe.', { link: '<a href="https://github.com/lscambo13/ElegantFin" target="_blank" rel="noopener noreferrer">lscambo13/ElegantFin</a>' })}</span></div>
         <div class="control"><div class="segmented" id="theme"><button type="button" data-v="abyss" class="${theme === 'abyss' ? 'on' : ''}">Abyss</button><button type="button" data-v="elegantfin" class="${theme === 'elegantfin' ? 'on' : ''}">ElegantFin</button><button type="button" data-v="none" class="${theme === 'none' ? 'on' : ''}">${t("Jellyfin d'origine")}</button></div></div></div>
-      <div class="setting spotlight-opt"><div class="text"><b>${t('Bannière Spotlight')}</b><span>${t("Grande bannière en haut de l'accueil, qui défile toute seule. Avec le thème Abyss seulement.")}</span></div>
+      <div class="setting spotlight-opt"><div class="text"><b>${t('Bannière Spotlight')}</b><span>${t("Grande bannière en haut de l'accueil, qui défile toute seule. Avec les thèmes Abyss et ElegantFin.")}</span></div>
         <div class="control">${toggle('name="spotlight"', s.webSpotlight !== false)}</div></div>
       <div class="setting spotlight-opt"><div class="text"><b>${t('Contenu de Spotlight')}</b><span>${t('<b>Films tendance</b> : tendances du jour sur TMDB, même hors de tes bibliothèques, avec année et note. <b>Mes reprises</b> : reprises en cours, épisodes à suivre, puis derniers ajouts.')}${state.info?.tmdb ? '' : ` ${t('Les films tendance nécessitent une clé TMDB.')}`}</span></div>
         <div class="control"><div class="segmented" id="source"><button type="button" data-v="trending" class="${source === 'trending' ? 'on' : ''}">${t('Films tendance')}</button><button type="button" data-v="resume" class="${source === 'resume' ? 'on' : ''}">${t('Mes reprises')}</button></div></div></div>
@@ -2035,8 +2035,8 @@ PAGES['settings/web'] = async (main) => {
       <div class="row end" style="margin-top:8px">${state.web ? `<a class="btn ghost" href="/web/" target="_blank" rel="noopener">${icon('play')}${t('Ouvrir Jellyfin web')}</a>` : ''}<button class="btn primary" type="submit">${t('Enregistrer')}</button></div>
     </form>`;
   const f = $('#f');
-  // Reglages de Spotlight : seulement avec le theme Abyss (la banniere lui est propre).
-  const syncSpotlight = () => $$('.spotlight-opt', f).forEach((x) => x.classList.toggle('hidden', theme !== 'abyss'));
+  // Reglages de Spotlight : avec Abyss et ElegantFin, pas avec l'interface d'origine de Jellyfin.
+  const syncSpotlight = () => $$('.spotlight-opt', f).forEach((x) => x.classList.toggle('hidden', theme === 'none'));
   syncSpotlight();
   $('#theme').onclick = (e) => {
     const b = e.target.closest('[data-v]');

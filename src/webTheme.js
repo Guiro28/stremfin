@@ -66,6 +66,8 @@ for (const name of FILES) {
   ready[name] = s;
 }
 
+// Couleurs de la banniere avec le theme ElegantFin.
+const ELEGANT_SPOTLIGHT = fs.readFileSync(path.join(__dirname, '..', 'public', 'spotlight-elegantfin.css'), 'utf8');
 // Ajouts Stremfin a Spotlight ; le mode (tendances TMDB ou reprises) est insere a l'envoi.
 const STREMFIN_SPOTLIGHT = fs.readFileSync(path.join(__dirname, '..', 'public', 'spotlight-stremfin.js'), 'utf8');
 
@@ -80,9 +82,9 @@ function inject(html) {
   // En fin de page : Jellyfin ajoute ses feuilles (dont themes/dark/theme.css) dans <head>
   // pendant le chargement ; dans <body>, le theme passe toujours apres elles, comme le CSS
   // personnalise de Jellyfin pour lequel Abyss et ElegantFin sont concus.
-  // ElegantFin : src/elegantfin.js (vendor/elegantfin), sans Spotlight (propre a Abyss).
-  if (theme === 'elegantfin') return html.replace('</body>', '<link rel="stylesheet" href="/stremfin/elegantfin/elegantfin.css"></body>');
-  let tags = '<link rel="stylesheet" href="/stremfin/abyss/abyss.css">';
+  // ElegantFin : src/elegantfin.js (vendor/elegantfin). Spotlight, page a part dans un cadre,
+  // marche avec les deux themes ; serve() lui donne les couleurs du theme choisi.
+  let tags = `<link rel="stylesheet" href="/stremfin/${theme}/${theme}.css">`;
   if (config.get().settings.webSpotlight !== false) {
     tags += '<script src="/stremfin/abyss/spotlight-loader.js" data-abyss-spotlight></script>';
   }
@@ -96,6 +98,9 @@ function serve(name, res) {
   if (name === 'spotlight-stremfin.js') {
     const mode = config.get().settings.webSpotlightSource === 'resume' ? 'resume' : 'trending';
     return res.type('text/javascript').send(STREMFIN_SPOTLIGHT.replace("'__MODE__'", JSON.stringify(mode)));
+  }
+  if (name === 'spotlight.css' && config.get().settings.webTheme === 'elegantfin') {
+    return res.type('text/css').send(`@import url("/stremfin/elegantfin/fonts/inter.css");\n${ready[name]}${ELEGANT_SPOTLIGHT}`);
   }
   if (ready[name] !== undefined) return res.type(TYPES[path.extname(name).slice(1)]).send(ready[name]);
   const m = name.match(/^fonts\/([a-z0-9-]+\.(woff2|css))$/);

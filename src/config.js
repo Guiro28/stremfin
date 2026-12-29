@@ -107,10 +107,16 @@ function defaultSettings() {
     introSkip: true,
     // Theme du client web Jellyfin servi par Stremfin : "abyss" ou "none" (Jellyfin d'origine).
     webTheme: 'abyss',
-    // Banniere Spotlight du theme Abyss sur l'accueil du client web.
+    // Banniere Spotlight (venue d'Abyss) sur l'accueil du client web, avec Abyss et ElegantFin.
     webSpotlight: true,
     // Contenu de Spotlight : "trending" (films tendance TMDB) ou "resume" (reprises).
     webSpotlightSource: 'trending',
+    // Banniere en haut de l'accueil des apps Emby (src/jellyfin/embyHome.js) : Stremfin annonce
+    // alors Emby 4.10 et decrit lui-meme l'accueil.
+    embySpotlight: false,
+    // Son contenu : tendances TMDB ("movies", "series", "mixed"), "resume" (reprises du profil) ou
+    // une bibliotheque ("lib:<id>").
+    embySpotlightSource: 'movies',
     // Tri par defaut des bibliotheques dans les apps Emby (qui demandent toujours "par nom") :
     // "catalog" = ordre du catalogue (populaires, tendances...), "name" = par nom.
     embySort: 'catalog',
@@ -479,6 +485,7 @@ function updateSettings(patch) {
   s.publicUrl = s.publicUrl.replace(/\/+$/, '');
   if (!['abyss', 'elegantfin', 'none'].includes(s.webTheme)) s.webTheme = 'abyss';
   if (!['trending', 'resume'].includes(s.webSpotlightSource)) s.webSpotlightSource = 'trending';
+  if (!/^(movies|series|mixed|resume|lib:.+)$/.test(s.embySpotlightSource)) s.embySpotlightSource = 'movies';
   if (!['catalog', 'name'].includes(s.embySort)) s.embySort = 'catalog';
   if (!['debug', 'info', 'warn', 'error'].includes(s.logLevel)) s.logLevel = 'info';
   if (!['full', 'audio', 'off'].includes(s.transcodeMode)) s.transcodeMode = 'full';

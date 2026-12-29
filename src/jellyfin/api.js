@@ -20,6 +20,7 @@ const { verifyPassword } = require('../security');
 const livetv = require('./livetv');
 const libraries = require('../libraries');
 const jfHome = require('../jfHome');
+const embyHome = require('./embyHome');
 
 const router = express.Router({ caseSensitive: false });
 
@@ -56,8 +57,8 @@ function baseUrl(req) {
   return `${proto}://${host}`;
 }
 
-// Les apps Emby refusent un serveur qui n'annonce pas une version Emby 4.x (4 nombres).
-const EMBY_VERSION = '4.9.1.80';
+// Les apps Emby refusent un serveur qui n'annonce pas une version Emby 4.x (4 nombres) :
+// embyHome.version(), selon que l'accueil est compose par l'app ou decrit par Stremfin.
 const embyTokens = new Set();
 
 function isEmby(req) {
@@ -72,7 +73,7 @@ function publicInfo(req) {
       LocalAddresses: [baseUrl(req)],
       RemoteAddresses: [],
       ServerName: s.serverName,
-      Version: EMBY_VERSION,
+      Version: embyHome.version(),
       Id: config.get().serverId
     };
   }
@@ -580,17 +581,19 @@ router.delete(['/Users/:u/Images/:type', '/Users/:u/Images/:type/:index'], (req,
 
 // Bibliotheques de l'utilisateur. Celles retirees de "Mes medias" restent visibles dans les
 // reglages de l'app, qui les demandent avec includeHidden=true pour pouvoir les remettre.
-router.get(['/Users/:u/Views', '/UserViews'], (req, res) => {
-  const withHidden = lq(req).includehidden === 'true';
+function viewDtos(profile, withHidden = false) {
   // Bibliotheques "a la Ether" (Films, Series, une paire par collection), TV en direct et Replay,
   // dans l'ordre choisi (admin ou app).
   const views = [];
-  for (const x of libraries.appOrder(req.profile)) {
+  for (const x of libraries.appOrder(profile)) {
     if (x.hidden && !withHidden) continue;
-    const d = x.lib ? library.lightDto(req.profile, ids.get(libraries.uuidOf(req.profile, x.lib))) : x.live.id === 'livetv' ? livetv.viewDto(req.profile) : livetv.replayViewDto(req.profile);
+    const d = x.lib ? library.lightDto(profile, ids.get(libraries.uuidOf(profile, x.lib))) : x.live.id === 'livetv' ? livetv.viewDto(profile) : livetv.replayViewDto(profile);
     if (d) views.push(d);
   }
-  res.json(dto.queryResult(views));
+  return views;
+}
+router.get(['/Users/:u/Views', '/UserViews'], (req, res) => {
+  res.json(dto.queryResult(viewDtos(req.profile, lq(req).includehidden === 'true')));
 });
 router.get('/Library/MediaFolders', (req, res) => {
   res.json(dto.queryResult(libraryDtos(req.profile, { withHidden: true })));
@@ -599,26 +602,29 @@ router.get(['/Users/:u/GroupingOptions', '/UserViews/GroupingOptions', '/Library
 
 // ---- Listes -----------------------------------------------------------------
 
-router.get(['/Users/:u/Items/Latest', '/Items/Latest'], async (req, res) => {
-  const q = lq(req);
+async function latestItems(profile, q, parentId) {
   const limit = Math.min(int(q.limit, 16), 100);
-  if (!q.parentid) return res.json([]);
-  const entry = ids.get(q.parentid);
-  const lib = libraries.fromEntry(req.profile, entry);
-  if (!entry || (entry.kind !== 'view' && !lib)) return res.json([]);
-  const view = lib ? libraries.libraryView(req.profile, lib) : library.viewByUuid(req.profile, entry.uuid);
-  if (!view) return res.json([]);
+  if (!parentId) return [];
+  const entry = ids.get(parentId);
+  const lib = libraries.fromEntry(profile, entry);
+  if (!entry || (entry.kind !== 'view' && !lib)) return [];
+  const view = lib ? libraries.libraryView(profile, lib) : library.viewByUuid(profile, entry.uuid);
+  if (!view) return [];
   const sort = view.sortable && /^tmdb-cat-/.test(view.catId) ? 'recent' : undefined;
   // "Masquer les elements vus dans les ajouts recents" : on prend plus large pour remplir la rangee.
-  const hidePlayed = !!req.profile.hidePlayedInLatest;
-  const load = library.viewItems(req.profile, view, { start: 0, limit: hidePlayed ? Math.min(limit * 3, 100) : limit, sort });
+  const hidePlayed = !!profile.hidePlayedInLatest;
+  const load = library.viewItems(profile, view, { start: 0, limit: hidePlayed ? Math.min(limit * 3, 100) : limit, sort });
   // Bibliotheque dont les rangees ne sont pas encore chargees (juste apres un demarrage) : rangee
   // vide pour cet affichage plutot qu'une attente qui bloque l'accueil ; elle continue de se charger.
   const got = lib ? await Promise.race([load, new Promise((r) => setTimeout(() => r(null), 10000))]) : await load;
-  if (!got) return res.json([]);
+  if (!got) return [];
   const { items } = got;
   const shown = hidePlayed ? items.filter((i) => !i.UserData?.Played).slice(0, limit) : items;
-  res.json(decorate(filterPlayed(shown, q), q, req.profile));
+  return decorate(filterPlayed(shown, q), q, profile);
+}
+router.get(['/Users/:u/Items/Latest', '/Items/Latest'], async (req, res) => {
+  const q = lq(req);
+  res.json(await latestItems(req.profile, q, q.parentid));
 });
 
 router.get(['/Users/:u/Items/Resume', '/UserItems/Resume'], (req, res) => {
@@ -1030,8 +1036,34 @@ router.get('/UserImage', (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.type(img.type).sendFile(img.file);
 });
-// Sections d'accueil de l'app Emby Android TV : aucune, l'app garde son accueil par defaut.
-router.get(['/Users/:u/Sections', '/Users/:u/Sections/:s/Items'], (req, res) => res.json(dto.queryResult([])));
+// Accueil des apps Emby decrit par Stremfin (src/jellyfin/embyHome.js), si le reglage est actif.
+// Sinon : aucune rangee, l'app garde son accueil par defaut.
+router.get('/Users/:u/HomeSections', (req, res) => res.json(embyHome.enabled() ? embyHome.sections(req.profile) : []));
+// Rangees modifiees dans l'app : l'accueil se regle dans l'admin, la demande est ignoree.
+router.post(['/Users/:u/HomeSections', '/Users/:u/HomeSections/:action'], (req, res) => res.status(204).end());
+router.get('/Users/:u/Sections', (req, res) => res.json(dto.queryResult([])));
+router.get('/Users/:u/Sections/:s/Items', async (req, res) => {
+  const p = req.profile;
+  const q = lq(req);
+  const id = req.params.s;
+  if (!embyHome.enabled()) return res.json(dto.queryResult([]));
+  const limit = Math.min(int(q.limit, 24), 100);
+  let items = [];
+  try {
+    if (id === embyHome.SPOTLIGHT) items = decorate(await embyHome.spotlight(p, Math.min(limit, 12)), q, p);
+    else if (id === 'userviews') items = viewDtos(p);
+    else if (id === 'resume') items = decorate(library.resume(p, limit), q, p);
+    else if (id === 'nextup') items = decorate(await library.nextUp(p, { limit }), q, p);
+    else if (id === 'onnow') items = embyHome.onNow(p, limit);
+    else if (id === 'activerecordings') items = embyHome.recordings(p, limit);
+    else if (id.startsWith(embyHome.LATEST)) items = await latestItems(p, q, id.slice(embyHome.LATEST.length));
+  } catch (e) {
+    // Une rangee en panne reste vide ; les autres s'affichent.
+    log(`[emby] rangee d'accueil ${id} : ${e.message}`);
+  }
+  const start = int(q.startindex, 0);
+  res.json(dto.queryResult(start ? items.slice(start) : items, items.length, start));
+});
 // Vignettes de defilement d'Emby (ThumbnailSet) : pas de vignettes.
 router.get('/Items/:id/ThumbnailSet', (req, res) => res.json({ ...dto.queryResult([]), Thumbnails: [] }));
 // Episodes a venir : pas de calendrier de diffusion.

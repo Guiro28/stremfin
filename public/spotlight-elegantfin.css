@@ -1,0 +1,127 @@
+
+/* Stremfin : banniere Spotlight aux couleurs d'ElegantFin (ajoute a la fin de spotlight.css quand
+   ce theme est choisi). Valeurs reprises des variables du theme : police Inter, fond bleu nuit,
+   bouton de lecture en pilule, bouton rond pour la fiche. */
+/* color-scheme : le meme que la page, sinon le navigateur donne un fond blanc opaque au cadre. */
+:root {
+	color-scheme: dark;
+	--ef-text: #d1d5db;
+	--ef-dim: #9ca3af;
+	--ef-strong: #fff;
+	--ef-contrast: #000;
+	--ef-surface: rgba(56, 66, 82, 0.5);
+	--ef-border: #47505c;
+	--ef-play: #d1d5db;
+	--ef-play-text: #000;
+	--ef-play-border: #47505c;
+	--ef-shadow: rgba(0, 0, 0, 0.7);
+	--ef-logo: drop-shadow(0 2px 12px rgba(0, 0, 0, 0.7));
+}
+
+/* Variante claire du theme (attribut recopie de la page par spotlight-stremfin.js). */
+:root[data-theme=light] {
+	color-scheme: light;
+	--ef-text: #212121;
+	--ef-dim: #3d3d3d;
+	--ef-strong: #000;
+	--ef-contrast: #fff;
+	--ef-surface: rgba(255, 255, 255, 0.75);
+	--ef-border: #b1b1b1;
+	--ef-play: #4e3de6;
+	--ef-play-text: #fff;
+	--ef-play-border: #756fe2;
+	--ef-shadow: rgba(255, 255, 255, 0.8);
+	--ef-logo: invert(1) brightness(0.5) hue-rotate(180deg);
+}
+
+body,
+.btn {
+	font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body {
+	color: var(--ef-strong);
+}
+
+#content {
+	padding-left: 3.3%;
+	padding-right: 3.3%;
+}
+
+#logo {
+	filter: var(--ef-logo);
+}
+
+#title {
+	text-shadow: 0 2px 16px var(--ef-shadow);
+}
+
+#episode-label {
+	color: var(--ef-strong);
+}
+
+.meta-pill {
+	background: var(--ef-surface);
+	border-color: var(--ef-border);
+	color: var(--ef-text);
+	font-weight: 500;
+}
+
+.meta-pill svg,
+.meta-pill svg path {
+	fill: currentColor;
+}
+
+#progress-wrap {
+	background: var(--ef-surface);
+}
+
+#progress-bar {
+	background: var(--ef-play);
+}
+
+#plot {
+	color: var(--ef-text);
+	font-weight: 425;
+	text-shadow: 0 1px 6px var(--ef-shadow);
+}
+
+.btn-play {
+	background: var(--ef-play);
+	border: 1px solid var(--ef-play-border);
+	border-radius: 3em !important;
+	color: var(--ef-play-text);
+}
+
+.btn-play:hover {
+	background: var(--ef-play);
+	box-shadow: none;
+	filter: brightness(1.1);
+	transform: none;
+}
+
+.btn-info {
+	background: var(--ef-surface);
+	border-color: var(--ef-border) !important;
+	border-radius: 50%;
+	color: var(--ef-text);
+}
+
+.btn-info:hover {
+	background: var(--ef-text);
+	color: var(--ef-contrast);
+	transform: none;
+}
+
+#carousel-dots {
+	background: var(--ef-surface);
+	border-color: var(--ef-border);
+}
+
+.dot {
+	background: var(--ef-strong);
+}
+
+#empty {
+	color: var(--ef-dim);
+}

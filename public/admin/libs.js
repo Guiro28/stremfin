@@ -482,6 +482,15 @@ const JF_SECTIONS = [
 ];
 const JF_RECOMMENDED = ['smalllibrarytiles', 'resume', 'latestmedia', 'nextup'];
 
+/** Contenus possibles de la banniere des apps Emby : tendances, reprises ou une bibliotheque. */
+function spotlightOptions(libs) {
+  const now = state.settings.embySpotlightSource || 'movies';
+  const opt = (v, label) => `<option value="${esc(v)}" ${v === now ? 'selected' : ''}>${esc(label)}</option>`;
+  const lost = now.startsWith('lib:') && !libs.some((l) => l.key === now);
+  return `${opt('movies', t('Films tendance'))}${opt('series', t('Séries tendance'))}${opt('mixed', t('Films et séries tendance'))}${opt('resume', t('Mes reprises'))}${lost ? opt(now, t('Bibliothèque introuvable')) : ''}
+    ${libs.length ? `<optgroup label="${esc(t('Bibliothèques'))}">${libs.map((l) => opt(l.key, l.name)).join('')}</optgroup>` : ''}`;
+}
+
 /** Editeur de l'accueil Jellyfin/Emby : par defaut (profileId "default") ou d'un profil. */
 async function jfHomeEditor(el, profileId) {
   let data = await api('GET', `/profiles/${profileId}/jf-home`);
@@ -517,6 +526,10 @@ async function jfHomeEditor(el, profileId) {
           <div class="actions"><button class="btn ghost icon-only" data-rmsec="${i}" title="${esc(t('Retirer'))}" aria-label="${esc(t('Retirer'))}">${icon('trash')}</button></div></div>`).join('')}</div>
         <div class="row" style="margin-top:10px">${sections.length < 10 ? `<button class="btn sm" id="addSec">${icon('plus')}${t('Ajouter une section')}</button>` : ''}<button class="btn sm ghost" id="preset">${t('Disposition recommandée')}</button></div>`
       : `<p class="muted">${t("Chaque app garde sa propre disposition (réglable dans l'app : Paramètres → Accueil).")}</p>`}
+      ${profileId === 'default' ? `<div class="setting" style="margin-top:14px"><div class="text"><b>${t('Bannière dans les apps Emby')}</b><span>${t("Grande bannière en haut de l'accueil des apps Emby récentes. L'accueil d'Emby se règle alors ici, plus dans l'app. Ferme et rouvre l'app pour voir le changement.")}</span></div>
+        <div class="control">${toggle('id="embySpotlight"', !!state.settings.embySpotlight)}</div></div>
+        <div class="setting ${state.settings.embySpotlight ? '' : 'hidden'}" id="embySpotlightContent"><div class="text"><b>${t('Contenu de la bannière')}</b><span>${t('Reprises vides ou bibliothèque absente du profil : films tendance. Les tendances nécessitent une clé TMDB.')}</span></div>
+        <div class="control"><select id="embySpotlightSource" aria-label="${esc(t('Contenu de la bannière'))}">${spotlightOptions(data.spotlightLibraries || [])}</select></div></div>` : ''}
       <p class="small faint" style="margin-top:12px">${t("Les apps appliquent la disposition au prochain chargement de l'accueil. Si l'utilisateur la change dans l'app, elle est reprise ici.")}</p>
     </div>
     <div class="savebar ${dirty() ? '' : 'hidden'}" id="jfHomeSave"><span>${t('Accueil Jellyfin et Emby non enregistré')}</span><div class="row"><button class="btn ghost" id="jfHomeCancel">${t('Annuler')}</button><button class="btn primary" id="jfHomeDo">${t('Enregistrer')}</button></div></div>`;
@@ -525,6 +538,25 @@ async function jfHomeEditor(el, profileId) {
 
   const bind = () => {
     const q = (s) => el.querySelector(s);
+    // Banniere d'Emby : reglages du serveur, enregistres tout de suite (la disposition en cours reste telle quelle).
+    const saveBanner = async (patch) => {
+      const r = await api('PUT', '/settings', patch).catch(() => null);
+      if (!r) return false;
+      state.settings = r;
+      toast(t('Réglages enregistrés'));
+      return true;
+    };
+    if (q('#embySpotlight')) {
+      q('#embySpotlight').onchange = async (e) => {
+        const box = e.currentTarget;
+        if (!(await saveBanner({ embySpotlight: box.checked }))) box.checked = !box.checked;
+        q('#embySpotlightContent').classList.toggle('hidden', !box.checked);
+      };
+      q('#embySpotlightSource').onchange = async (e) => {
+        const list = e.currentTarget;
+        if (!(await saveBanner({ embySpotlightSource: list.value }))) list.value = state.settings.embySpotlightSource;
+      };
+    }
     if (q('#jfHomeReset')) q('#jfHomeReset').onclick = async (e) => {
       if (!(await confirmDialog(t("Revenir à l'accueil par défaut ?"), t('Ce profil reprend les sections de l’accueil Jellyfin et Emby par défaut.'), t('Revenir au défaut')))) return;
       const r = await busy(e.currentTarget, () => api('POST', `/profiles/${profileId}/jf-home/reset`), t('Accueil par défaut'));
@@ -770,7 +802,8 @@ async function plexHomeEditor(el, profileId) {
 // Page "Accueil" (admin) : accueils par defaut des apps Jellyfin/Emby et Plex, puis les profils.
 PAGES.home = async (main) => {
   main.innerHTML = `${head(t('Accueil'), t("Accueil par défaut des apps Jellyfin, Emby et Plex, pour tous les profils. Chaque profil peut l'adapter depuis son espace (onglet Accueil)."))}
-    <div id="jfHomeEditor"></div><div id="plexHomeEditor" style="margin-top:16px"></div><div id="homeProfiles"></div>`;
+    <div id="jfHomeEditor"></div>
+    <div id="plexHomeEditor" style="margin-top:16px"></div><div id="homeProfiles"></div>`;
   const resetText = {
     jf: t('Ce profil reprend les sections de l’accueil Jellyfin et Emby par défaut.'),
     plex: t('Ce profil reprend les rangées de l’accueil Plex par défaut. Ses propres rangées sont oubliées.')

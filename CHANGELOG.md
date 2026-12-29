@@ -29,6 +29,13 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   toutes à l'ouverture suivante, sans attendre les addons, qui donnent un lien frais au lancement.
 - **Alkodiques** : les pistes absentes du catalogue sont complétées par Stremfin, à l'ouverture d'une fiche et peu à
   peu en arrière-plan pour les titres de l'accueil et les prochains épisodes. L'onglet affiche les compteurs.
+- **Client web** : la bannière Spotlight est aussi proposée avec le thème ElegantFin, à ses couleurs (sombres ou claires).
+  Elle s'affiche si *Bannière Spotlight* est activée dans *Réglages → Client web*.
+- **Apps Emby** : grande bannière en haut de l'accueil, à activer dans la page *Accueil* : films tendance, séries
+  tendance, les deux, reprises du profil ou une bibliothèque au choix, avec le slogan ou le début du résumé.
+  Stremfin décrit alors tout l'accueil
+  d'Emby, qui suit l'ordre choisi dans cette page.
+  Il faut une version récente de l'app (à partir de la 2.1.48 sur Android TV).
 
 ### Modifications
 - **Se connecter depuis une app** : un bloc pour chaque app, Jellyfin, Emby et Plex, dans la fiche du profil et à la fin

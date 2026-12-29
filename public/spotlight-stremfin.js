@@ -1,4 +1,4 @@
-// Ajouts Stremfin au bandeau Spotlight du theme Abyss (charge dans spotlight.html).
+// Ajouts Stremfin au bandeau Spotlight d'Abyss (charge dans spotlight.html), pour Abyss et ElegantFin.
 // Mode "tendances" : films tendance TMDB (meme hors bibliotheques), avec leur annee.
 // Mode "reprises" : contenu d'origine d'Abyss.
 (function () {
@@ -25,6 +25,17 @@
   api.yearPill = function (item, meta, metaPillWithIcon) {
     if (item._source === 'trending' && item.ProductionYear) meta.appendChild(metaPillWithIcon(CALENDAR, item.ProductionYear));
   };
+
+  // Theme clair ou sombre de Jellyfin : recopie de la page qui contient la banniere (ElegantFin
+  // a une variante claire), et suivi si l'utilisateur en change.
+  try {
+    var page = window.parent.document.documentElement;
+    var syncTheme = function () {
+      document.documentElement.setAttribute('data-theme', page.getAttribute('data-theme') || 'dark');
+    };
+    syncTheme();
+    new MutationObserver(syncTheme).observe(page, { attributes: true, attributeFilter: ['data-theme'] });
+  } catch (e) { /* page non lisible : couleurs sombres */ }
 
   window.StremfinSpotlight = api;
 })();

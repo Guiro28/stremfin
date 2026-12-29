@@ -393,13 +393,17 @@ d'origine de Jellyfin ou couper Spotlight.
 
 Autre choix : [ElegantFin](https://github.com/lscambo13/ElegantFin) de lscambo13 (GPL-2.0),
 thème sombre élégant inspiré de Jellyseerr. Fichier et polices servis par Stremfin
-(`vendor/elegantfin`, licence et crédits dans le dossier), sans appel externe. Spotlight reste
-propre à Abyss.
+(`vendor/elegantfin`, licence et crédits dans le dossier), sans appel externe. La bannière
+Spotlight d'Abyss y est aussi proposée, aux couleurs d'ElegantFin.
 
 Par défaut, Spotlight présente les **films tendance du jour sur TMDB**, même absents des
 bibliothèques : logo, image, année, note et résumé. Le bouton « i » ouvre la fiche Stremfin
 du film, lisible via les addons. L'autre choix (*Réglages → Client web*), « Mes reprises »,
 garde le contenu d'origine d'Abyss.
+
+**Bannière dans les apps Emby** (page *Accueil*, désactivée par défaut), dans le style d'Emby :
+films tendance, séries tendance, les deux, reprises du profil ou une bibliothèque au choix.
+Stremfin annonce alors Emby 4.10 et décrit lui-même l'accueil, dans l'ordre choisi sur cette page ; coupée, il annonce Emby 4.9 et l'app compose son accueil comme avant.
 
 **CSS par profil** : le client web Jellyfin servi par Stremfin (`/web`, aussi utilisé par
 Jellyfin Media Player et l'app Android pour téléphone) applique le CSS du profil connecté.

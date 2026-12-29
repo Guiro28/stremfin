@@ -880,20 +880,22 @@ async function shortMovies(page = 1, maxMinutes = 100) {
 // ---- Bandeau Spotlight du client web -------------------------------------------------
 
 /**
- * Films tendance du jour (fiches completes, dans la langue des fiches) pour le bandeau
- * Spotlight : image de fond, logo, resume, annee, note, duree.
+ * Tendances du jour (fiches completes, dans la langue des fiches) pour le bandeau Spotlight : image
+ * de fond, logo, resume, annee, note, duree. media : 'movie', 'series' ou 'all' (les deux).
  */
-async function spotlight(limit = 10) {
+async function spotlight(limit = 10, media = 'movie') {
   if (!enabled()) return [];
-  const r = await get('/trending/movie/day', { page: 1 }, { ttl: 3 * HOUR, stale: 2 * DAY });
-  const list = (r.results || []).filter((x) => x.backdrop_path).slice(0, limit);
+  const m = media === 'series' ? 'tv' : media === 'all' ? 'all' : 'movie';
+  const r = await get(`/trending/${m}/day`, { page: 1 }, { ttl: 3 * HOUR, stale: 2 * DAY });
+  const list = (r.results || []).filter((x) => x.backdrop_path && (m !== 'all' || ['movie', 'tv'].includes(x.media_type))).slice(0, limit);
   const metas = await Promise.all(
     list.map(async (x) => {
+      const kind = m === 'all' ? x.media_type : m;
       try {
-        const d = await withFallbackOverview('movie', x.id, await details('movie', x.id));
-        return toMeta('movie', `tmdb:${x.id}`, d, 'movie');
+        const d = await withFallbackOverview(kind, x.id, await details(kind, x.id));
+        return toMeta(kind === 'tv' ? 'series' : 'movie', `tmdb:${x.id}`, d, kind);
       } catch (e) {
-        log(`[spotlight] film ${x.id} : ${e.message}`);
+        log(`[spotlight] ${kind} ${x.id} : ${e.message}`);
         return null;
       }
     })

@@ -1372,7 +1372,9 @@ function jfHomeDetail(target) {
   const isDefault = !!target.isDefault;
   return {
     layout: isDefault ? 'base' : jfHome.followsDefault(target) ? 'default' : 'custom',
-    sections: isDefault ? jfHome.defaultSections() : jfHome.sectionsOf(target)
+    sections: isDefault ? jfHome.defaultSections() : jfHome.sectionsOf(target),
+    // Bibliotheques proposees comme contenu de la banniere des apps Emby.
+    ...(isDefault ? { spotlightLibraries: require('./jellyfin/embyHome').choices(target) } : {})
   };
 }
 
