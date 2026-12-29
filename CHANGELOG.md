@@ -46,6 +46,8 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - **Enregistrements** : une émission dont l'enregistrement a échoué sans rien garder peut être programmée de nouveau.
   Supprimer un enregistrement en cours efface aussi son fichier sous Windows, et le dossier du titre s'il est vide.
 - **Guide TV** : une chaîne nommée « |FR| NOVO19 » retrouve son guide et ses images par son nom, comme « FR | NOVO19 ».
+- **TV en direct dans Plex** : les rangées *En ce moment* se chargent jusqu'au bout. Celles des groupes s'arrêtaient
+  après 20 chaînes, et la première en répétait 5.
 - **Guide des apps Plex** : après un redémarrage de Stremfin, les fiches des programmes s'ouvrent sans recharger le guide.
 
 ## 0.4.1 — 2026-12-27

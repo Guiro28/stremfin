@@ -710,17 +710,22 @@ function routes(app) {
     send(req, res, { Metadata: [programMeta(x.c, x.p, req.profile)] });
   });
 
-  // "En ce moment" : ce qui passe sur les chaines (premieres chaines, puis par groupe).
-  const nowOn = (list, max, profile) => list.slice(0, max).map((c) => programMeta(c, airing(c), profile));
-  const hub = (id, title, items, key) => ({ hubKey: key, key, hubIdentifier: id, title, type: 'mixed', context: 'hub.tv.whatson', style: 'shelf', more: 1, size: items.length, Metadata: items });
+  // "En ce moment" : ce qui passe sur les chaines (premieres chaines, puis par groupe). Au bout d'une
+  // rangee, l'app demande la suite a son adresse (key) : des programmes, pas une liste de chaines.
+  const nowOn = (list, start, size, profile) => list.slice(start, start + size).map((c) => programMeta(c, airing(c), profile));
+  const inGroup = (list, gk) => list.filter((c) => `${c.r.source}|${c.r.group_key}` === gk);
+  const hub = (id, title, items, key, more = false) => ({ hubKey: key, key, hubIdentifier: id, title, type: 'mixed', context: 'hub.tv.whatson', style: 'shelf', more: more ? 1 : 0, size: items.length, Metadata: items });
   app.get(`${R}/hubs/discover`, (req, res) => {
     if (!need(req, res)) return;
-    const l = lineup(req.profile);
-    const hubs = [hub('tv.whatson', 'En ce moment', nowOn(l.list, 30, req.profile), `${P}/watchnow/all`)];
+    const { list: all } = lineup(req.profile);
+    // Autant de vignettes que l'app en demande : elle compte la suite a partir de ce nombre.
+    const count = Math.min(50, Math.max(1, parseInt(qOf(req).count, 10) || 25));
+    const row = (id, title, list, key) => hub(id, title, nowOn(list, 0, count, req.profile), key, list.length > count);
+    const hubs = [row('tv.whatson', 'En ce moment', all, `${P}/watchnow/all`)];
     for (const g of store.visibleGroups(sources.liveSourcesFor(req.profile)).slice(0, 8)) {
       const gk = `${g.source}|${g.key}`;
-      const list = l.list.filter((c) => `${c.r.source}|${c.r.group_key}` === gk);
-      if (list.length) hubs.push(hub(`tv.whatson.${gk}`, g.name, nowOn(list, 20, req.profile), `${P}/lineups/dvr/channels?genre=${encodeURIComponent(gk)}`));
+      const list = inGroup(all, gk);
+      if (list.length) hubs.push(row(`tv.whatson.${gk}`, g.name, list, `${P}/watchnow/all?genre=${encodeURIComponent(gk)}`));
     }
     send(req, res, { identifier: PROVIDER, Hub: hubs });
   });
@@ -731,11 +736,11 @@ function routes(app) {
   app.get(`${R}/watchnow/all`, (req, res) => {
     if (!need(req, res)) return;
     const q = qOf(req);
-    const l = lineup(req.profile).list;
+    const l = q.genre ? inGroup(lineup(req.profile).list, String(q.genre)) : lineup(req.profile).list;
     const start = Math.max(0, parseInt(q['X-Plex-Container-Start'] || req.headers['x-plex-container-start'] || 0, 10) || 0);
     const size = Math.min(200, parseInt(q['X-Plex-Container-Size'] || req.headers['x-plex-container-size'] || 100, 10) || 100);
-    const items = l.slice(start, start + size).map((c) => programMeta(c, airing(c), req.profile));
-    send(req, res, { offset: start, totalSize: l.length, Metadata: items });
+    const items = nowOn(l, start, size, req.profile);
+    send(req, res, { identifier: PROVIDER, offset: start, totalSize: l.length, Metadata: items });
   });
 
   // Recherche : chaines dont le nom contient le texte, avec leur programme en cours.
