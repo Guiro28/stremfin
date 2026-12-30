@@ -2,6 +2,10 @@
  "collections": [
   {
    "id": "28020be2-259d-41f0-9a01-e5cc779f46e8",
+   "tiles": {
+     "movie": {"name": "Streaming · Films", "image": "/stremfin/collections/tuile-streaming-films.webp"},
+     "series": {"name": "Streaming · Séries", "image": "/stremfin/collections/tuile-streaming-series.webp"}
+   },
    "title": "Streaming",
    "autoTile": true,
    "pinToTop": false,
@@ -1512,6 +1516,10 @@
   },
   {
    "id": "da1d335e-811b-49e7-9506-378653d5b9a5",
+   "tiles": {
+     "movie": {"name": "Kids · Films", "image": "/stremfin/collections/tuile-kids-films.webp"},
+     "series": {"name": "Kids · Séries", "image": "/stremfin/collections/tuile-kids-series.webp"}
+   },
    "title": "Kids",
    "autoTile": true,
    "pinToTop": false,
@@ -1758,6 +1766,10 @@
   },
   {
    "id": "2b12c566-8187-4512-83c4-48fa071c1507",
+   "tiles": {
+     "movie": {"name": "Genres · Films", "image": "/stremfin/collections/tuile-genres-films.webp"},
+     "series": {"name": "Genres · Séries", "image": "/stremfin/collections/tuile-genres-series.webp"}
+   },
    "title": "Genres",
    "autoTile": true,
    "pinToTop": false,

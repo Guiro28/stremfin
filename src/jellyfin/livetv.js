@@ -501,7 +501,8 @@ function replayEntryDto(profile, entry) {
   d.SortName = x.name;
   const img = x.icon || x.logo;
   if (img) {
-    d.ImageTags.Primary = dto.tag(img);
+    // Thumb : aussi pour les apps reglees sur la vue Vignette.
+    d.ImageTags.Primary = d.ImageTags.Thumb = dto.tag(img);
     d.PrimaryImageAspectRatio = x.icon ? 16 / 9 : 1;
   }
   d.ParentId = ids.uuidOf(`replaychan|${x.chan}`);
@@ -526,6 +527,34 @@ async function replayChildren(profile, entry, { start = 0, limit = 0 } = {}) {
   const progs = epg.programs(r, from, now).filter((p) => p.stop <= now && p.start >= from).sort((a, b) => b.start - a.start);
   const p = page(progs);
   return { items: p.items.map((x) => replayProgDto(profile, r, x)), total: p.total };
+}
+
+/** Date et heure de diffusion, dans la langue du serveur : "29/12 · 20:50". */
+function airedAt(ms) {
+  const lang = config.get().settings.language || 'fr';
+  const d = new Date(ms);
+  return `${d.toLocaleDateString(lang, { day: '2-digit', month: '2-digit' })} · ${d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/**
+ * Liste des programmes d'une chaine : leur date et leur heure de diffusion sous le titre, la ou les
+ * apps mettent la duree ou l'annee. La fiche et la lecture, demandees a part, gardent la duree.
+ * Emby n'ecrit que la duree sous une video : il recoit un film, dont il ecrit la classification.
+ * Le client web de Jellyfin n'ecrit que l'annee, telle quelle ; les autres apps, la classification.
+ */
+function showAired(items, { emby = false, web = false } = {}) {
+  for (const d of items) {
+    const at = airedAt(Date.parse(d.PremiereDate));
+    if (web) {
+      d.ProductionYear = at;
+      continue;
+    }
+    d.OfficialRating = at;
+    if (!emby) continue;
+    d.Type = 'Movie';
+    delete d.ProductionYear;
+  }
+  return items;
 }
 
 /** PlaybackInfo d'un programme passe : archive du fournisseur, toujours relayee (identifiants). */
@@ -1256,4 +1285,4 @@ function imageUrl(entry) {
   return r?.logo || entry.data.logo || null;
 }
 
-module.exports = { probeFile, fileInfo, viewImage, logosOf, remember, probe, providerHls, flagsOf, programUuid, GUESS, liveLabel, replayLabel, hasReplay, replayViewUuid, tagsOf, tagFromEntry, tagImage, tagChannels, groupsFromQuery, streamsOf, run, recordingFromEntry, recordingPlaybackInfo, recordingDto, timerDto, replayViewDto, replayFolderDto, replayEntryDto, replayChildren, replayPlaybackInfo, replayImage, routes, publicRoutes, viewDto, channelDto, channelFromEntry, channelsOf, playbackInfo, hasChannels, forget, imageUrl, viewUuid, itemFor, programImage, programByUuid, programDto, programsList };
+module.exports = { probeFile, fileInfo, viewImage, logosOf, remember, probe, providerHls, flagsOf, programUuid, GUESS, liveLabel, replayLabel, hasReplay, replayViewUuid, tagsOf, tagFromEntry, tagImage, tagChannels, groupsFromQuery, streamsOf, run, recordingFromEntry, recordingPlaybackInfo, recordingDto, timerDto, replayViewDto, replayFolderDto, replayEntryDto, replayChildren, showAired, replayPlaybackInfo, replayImage, routes, publicRoutes, viewDto, channelDto, channelFromEntry, channelsOf, playbackInfo, hasChannels, forget, imageUrl, viewUuid, itemFor, programImage, programByUuid, programDto, programsList };

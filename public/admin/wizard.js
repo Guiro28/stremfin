@@ -227,7 +227,7 @@ const themeRow = (c, actions) => {
   const names = c.folders.map((f) => f.title).filter(Boolean);
   return `<div class="item ${c.on ? '' : 'off'}">
       <div class="col-thumb">${icon('layers')}<img src="${themeThumb(c)}" alt="" loading="lazy" onerror="this.remove()"></div>
-      <div class="body"><div class="title">${esc(c.title)}${c.own ? ` <span class="badge accent">${t('Privée')}</span>` : ''}</div>
+      <div class="body"><div class="title">${esc(c.title)}${c.own ? ` <span class="badge accent">${c.copy ? t('Modifiée') : t('Privée')}</span>` : ''}</div>
         <div class="meta"><span class="small">${t('{n} groupe(s)', { n: names.length })} · ${esc(names.slice(0, 5).join(', '))}${names.length > 5 ? '…' : ''}</span></div></div>
       <div class="actions">${actions}${pickControl('collections', c, c.title)}</div></div>`;
 };
@@ -236,14 +236,13 @@ const themeRow = (c, actions) => {
 async function themesStep(el, p, base, view = null) {
   view ||= await choices(p);
   if (!el.isConnected) return;
-  const admin = isAdmin();
   const row = (c) =>
-    themeRow(c, `${c.own || admin ? `<button type="button" class="btn ghost icon-only" data-edit="${esc(c.id)}" title="${esc(t('Modifier'))}" aria-label="${esc(t('Modifier'))}">${icon('pencil')}</button>` : ''}${c.own ? `<button type="button" class="btn ghost icon-only" data-rm="${esc(c.id)}" title="${esc(t('Supprimer'))}" aria-label="${esc(t('Supprimer'))}">${icon('trash')}</button>` : ''}`);
+    themeRow(c, `${c.on ? `<button type="button" class="btn ghost icon-only" data-edit="${esc(c.id)}" title="${esc(t('Modifier'))}" aria-label="${esc(t('Modifier'))}">${icon('pencil')}</button>` : ''}${c.own ? `<button type="button" class="btn ghost icon-only" data-rm="${esc(c.id)}" title="${esc(t('Supprimer'))}" aria-label="${esc(t('Supprimer'))}">${icon('trash')}</button>` : ''}`);
   el.innerHTML = `<div class="card">
     <div class="row" style="margin-bottom:14px"><button type="button" class="btn primary" id="wzColNew">${icon('plus')}${t('Nouvelle bibliothèque')}</button>
-      ${admin ? `<button type="button" class="btn" id="wzColBuiltin">${icon('layers')}${t('Bibliothèques de Stremfin')}</button>` : ''}</div>
-    ${view.collections.length ? `<div class="list">${view.collections.map(row).join('')}</div>` : `<div class="empty">${icon('layers')}<p>${t('Aucune bibliothèque à thème pour l’instant. Crée la tienne, ou passe cette étape : Films et Séries sont toujours là.')}</p></div>`}
-    <p class="small faint" style="margin-top:10px">${admin ? t('Une bibliothèque créée ici est gardée sur le serveur : tu pourras la donner à d’autres profils.') : t('Une bibliothèque que tu crées est privée : seul ton profil la voit.')}</p>
+      <button type="button" class="btn" id="wzColAdd">${icon('layers')}${t('Ajouter une bibliothèque')}</button></div>
+    ${view.collections.length ? `<div class="list">${view.collections.map(row).join('')}</div>` : `<div class="empty">${icon('layers')}<p>${t('Aucune bibliothèque à thème pour l’instant. Ajoutes-en une, crée la tienne, ou passe cette étape : Films et Séries sont toujours là.')}</p></div>`}
+    <p class="small faint" style="margin-top:10px">${t('Une bibliothèque créée ou modifiée ici ne concerne que ce profil : les autres ne voient aucun changement.')}</p>
   </div>`;
   const redraw = (v) => themesStep(el, p, base, v);
   const edit = async (c) => {
@@ -252,7 +251,10 @@ async function themesStep(el, p, base, view = null) {
   };
   bindPicks(el, p, redraw);
   $('#wzColNew', el).onclick = () => edit(null);
-  if (admin) $('#wzColBuiltin', el).onclick = async (e) => (await builtinDialog([p], e.currentTarget)) && redraw();
+  $('#wzColAdd', el).onclick = async (e) => {
+    const r = await addDialog(p.id, e.currentTarget);
+    if (r) redraw(r);
+  };
   for (const b of $$('[data-edit]', el)) b.onclick = () => edit(view.collections.find((c) => c.id === b.dataset.edit));
   for (const b of $$('[data-rm]', el))
     b.onclick = async () => {
@@ -261,23 +263,6 @@ async function themesStep(el, p, base, view = null) {
       const r = await busy(b, () => api('DELETE', `/profiles/${p.id}/collections/${encodeURIComponent(c.id)}`), t('Bibliothèque supprimée'));
       if (r) redraw(r);
     };
-}
-
-/** Onglet Bibliotheques d'un profil : bibliotheques du serveur a lui donner ou a lui retirer. */
-async function themePicks(el, p, onChange) {
-  const draw = (view) => {
-    if (!el?.isConnected) return;
-    const list = view.collections.filter((c) => !c.own && c.can);
-    el.innerHTML = list.length
-      ? `<div class="card" style="margin-top:16px"><div class="card-head"><div><h2>${t('Bibliothèques du serveur')}</h2><p>${t('Celles que ce profil peut avoir en plus de Films et Séries.')}</p></div></div><div class="list">${list.map((c) => themeRow(c, '')).join('')}</div></div>`
-      : '';
-  };
-  bindPicks(el, p, (view) => {
-    draw(view);
-    onChange();
-  });
-  const view = await choices(p);
-  if (view) draw(view);
 }
 
 async function iptvStep(el, p, base, view = null) {
@@ -355,6 +340,4 @@ async function doneStep(el, p, base) {
 const appsStep = (el, p, base) => downloadShowcase(el, p, `${base}done`);
 
 const BODY = { avatar: avatarStep, prefs: prefsStep, addons: addonsStep, collections: themesStep, iptv: iptvStep, accounts: accountsStep, done: doneStep, apps: appsStep };
-
-window.StremfinWizard = { themePicks };
 })();

@@ -573,8 +573,10 @@ function duplicateProfile(id, name, password) {
   // Modele sans taille maximale : celles par defaut, comme pour un profil vierge.
   if (!Object.keys(p.maxSizes || {}).length) p.maxSizes = { ...state.settings.maxSizes };
   for (const a of p.addons || []) delete a.own;
-  // Comme les sources privees : les collections d'un utilisateur ne se copient pas.
-  p.collections = (p.collections || []).filter((id) => !state.collections.find((c) => c.id === id)?.owner);
+  // Comme les sources privees : les collections d'un utilisateur ne se copient pas. Sa version d'une
+  // bibliotheque du serveur laisse la place a l'originale.
+  const colOf = (id) => state.collections.find((c) => c.id === id);
+  p.collections = [...new Set((p.collections || []).map((id) => (colOf(id)?.owner ? colOf(id).from : id)).filter((id) => id && colOf(id)))];
   state.profiles.push(p);
   save();
   return p;

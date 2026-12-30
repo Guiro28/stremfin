@@ -445,7 +445,7 @@ Tout se règle dans la page **Bibliothèques** (les réglages de l'accueil reste
 - **Groupes** : créer, modifier les listes, copier ou déplacer vers une autre bibliothèque, supprimer.
 - **Images** des bibliothèques et des groupes : générées par Stremfin (mur de jaquettes et nom, logos des chaînes pour *TV en direct* et *Replay*),
   envoyées, ou par adresse.
-- **Bibliothèques de Stremfin** : 20 bibliothèques toutes prêtes, de films ou de séries, avec une image
+- **Bibliothèques de Stremfin** : 22 bibliothèques toutes prêtes, de films ou de séries, avec une image
   pour chaque groupe. Elles sont remplies par TMDB, sans addon à
   installer (il faut seulement une clé TMDB). Leurs listes suivent la version de Stremfin tant que
   leur contenu n'est pas modifié ; un bouton permet de revenir à la version d'origine.
@@ -454,6 +454,7 @@ Tout se règle dans la page **Bibliothèques** (les réglages de l'accueil reste
   - **Kids** : films et séries pour enfants, Nickelodeon, Nick Jr, DreamWorks ;
   - **Genres** : 24 genres, du film d'action au K-Drama ;
   - **Sagas** (films) : 58 sagas dans l'ordre de sortie, de Star Wars à Astérix et Obélix ;
+  - **Marvel** : l'univers Marvel, 16 sagas (Avengers, Spider-Man, X-Men, Venom…) et Marvel Animation ;
   - **Studios** (films) : 28 studios (Pixar, Ghibli, Marvel, A24, Gaumont…) ;
   - **Chaînes TV** (séries) : 23 chaînes (HBO, AMC, FX, BBC…) ;
   - **Décennies** : des années 1950 aux années 2020 ;
@@ -473,7 +474,11 @@ Les listes d'un groupe viennent :
 - d'un **addon** du serveur : un de ses catalogues de films ou de séries, avec son genre si besoin.
   Une liste dont l'addon n'est plus sur le serveur reste, signalée « introuvable ».
 
-Un utilisateur peut créer ses propres bibliothèques à thème depuis son espace : elles sont privées.
+Depuis son espace, un utilisateur ajoute les bibliothèques du serveur ou de Stremfin qu'il veut, crée les
+siennes, et modifie, retire ou supprime toutes celles de son profil. Rien ne change pour les autres : la
+première fois qu'il touche au contenu d'une bibliothèque commune (groupes, listes, images, ordre des
+titres), il en reçoit sa propre version, qui ne suit plus celle du serveur. Un bouton permet d'y revenir.
+L'onglet *Bibliothèques* d'une fiche de profil, dans l'admin, fonctionne de la même façon.
 
 Les fichiers `.json` de collections Nuvio / Xperience ne sont plus pris en charge. Les collections déjà
 ajoutées par un fichier deviennent des bibliothèques ordinaires (films et séries séparés), modifiables dans la page ; seules
@@ -783,13 +788,14 @@ les vidéos lisibles telles quelles (pas de DASH).
 ## Variables d'environnement
 
 Elles ne servent qu'au **premier démarrage** (valeurs initiales) ; ensuite tout se modifie
-dans l'admin. Seuls `PORT` et `DATA_DIR` restent des réglages de déploiement.
+dans l'admin. Seuls `PORT`, `DATA_DIR` et `TZ` restent des réglages de déploiement.
 
 | Variable | Rôle |
 | --- | --- |
 | `PORT` | Port HTTP (défaut 8096) |
 | `PLEX_PORT` | Port des apps Plex au premier démarrage (défaut 32400, modifiable dans l'admin) |
 | `DATA_DIR` | Dossier des données (défaut `./data`) |
+| `TZ` | Fuseau horaire en Docker, par exemple `Europe/Paris` (heures du Replay et des enregistrements) |
 | `AUTH_USER` / `AUTH_PASS` | Compte admin initial (sinon créé depuis l'interface au premier accès) |
 | `UPSTREAM_MODE` / `UPSTREAM_URL` | Proxy externe initial : `direct` (aucun), `socks` (SOCKS5) ou `http` |
 | `TORRENT_SERVER` | URL d'un serveur de streaming Stremio pour les torrents |

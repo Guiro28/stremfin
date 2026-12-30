@@ -3,16 +3,16 @@
 // Une carte par bibliotheque : Films, Series, celles a theme (« Streaming · Films »), TV en direct et
 // Replay. Une bibliotheque est faite de groupes, une rangee dans Plex et une collection dans les
 // trois apps ; un groupe, de listes (themes.js).
-// Page de l'admin (organisation par defaut), et onglet Bibliotheques d'un profil.
+// Page de l'admin (organisation par defaut), et onglet Bibliotheques d'un profil : la, tout changement
+// ne concerne que ce profil, qui recoit sa version de ce qu'il modifie.
 // esc, $, $$, api, busy, toast, icon, toggle, handleBtn, sortable, modal, head, t, typeLabel,
 // state, PAGES : app.js.
 
-/** Editeur des bibliotheques d'un profil dans `el`. onContent : appele quand un theme a change. */
-async function librariesEditor(el, profileId, { onContent = null } = {}) {
+/** Editeur des bibliotheques d'un profil (ou de l'organisation par defaut) dans `el`. */
+async function librariesEditor(el, profileId) {
   let data = await api('GET', `/profiles/${profileId}/libraries`);
   if (!data) return null;
   const isDefault = profileId === 'default';
-  const admin = state.role === 'admin';
   const profiles = isDefault ? (await api('GET', '/profiles')) || [] : [];
   // Copie de travail : l'organisation part avec "Enregistrer" ; images et contenu, tout de suite.
   let work;
@@ -39,15 +39,18 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
       });
   };
 
+  /** Carte d'un theme : la meme pour celui du serveur et pour la version qu'en a ce profil. */
+  const cardId = (theme) => `theme:${theme.from || theme.id}`;
+
   /** Une carte par bibliotheque. lib : ce que voient les apps (null : theme vide, ou donne a personne). */
   const cardsOf = (d) => {
     const cards = d.libraries.map((l) => {
       const lib = { key: l.key, name: l.name, defaultName: l.defaultName, hidden: l.hidden, latest: l.latest, image: l.image, preview: l.preview, active: l.active, rows: l.rows };
       if (l.kind !== 'theme') return { id: l.key, kind: l.kind, type: l.type, lib, sagas: l.sagas ? { ...l.sagas } : null, groups: l.rows.map((r) => ({ ...r })) };
       const theme = d.themes.find((x) => x.id === l.colId);
-      return { id: `theme:${l.colId}`, kind: 'theme', type: l.type, theme, lib, groups: themeGroups(theme, lib) };
+      return { id: cardId(theme), kind: 'theme', type: l.type, theme, lib, groups: themeGroups(theme, lib) };
     });
-    for (const x of d.themes) if (!cards.some((c) => c.id === `theme:${x.id}`)) cards.push({ id: `theme:${x.id}`, kind: 'theme', type: x.type, theme: x, lib: null, groups: themeGroups(x, null) });
+    for (const x of d.themes) if (!cards.some((c) => c.id === cardId(x))) cards.push({ id: cardId(x), kind: 'theme', type: x.type, theme: x, lib: null, groups: themeGroups(x, null) });
     for (const c of cards) c.before = rowsJson(c.groups);
     return cards;
   };
@@ -94,20 +97,18 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
     if (pick && cardOf(pick)) selected = pick;
     draw();
   };
-  const contentChanged = async (pick = null) => {
-    await reload(pick);
-    onContent?.();
-  };
 
-  // ---- Droits --------------------------------------------------------------------------------------
+  // ---- Contenu ---------------------------------------------------------------------------------------
 
-  /** Contenu modifiable : l'admin partout, un utilisateur pour ses bibliotheques privees. */
-  const canEdit = (theme) => admin || theme.own;
-  const baseOf = (theme) => (admin ? '/collections' : `/profiles/${profileId}/collections`);
+  /** Routes du contenu : pour tous les profils (page de l'admin), ou pour ce profil seulement. */
+  const base = isDefault ? '/collections' : `/profiles/${profileId}/collections`;
   /** Theme d'un groupe fait de listes : celui de la carte, ou celui, reserve, de Films et Series. */
   const themeFor = (c) => (c.kind === 'theme' ? c.theme : data.main);
-  const canEditCard = (c) => (c.kind === 'theme' ? canEdit(c.theme) : c.kind === 'main' && isDefault);
-  const lists = (c, only) => themeDialog({ theme: themeFor(c), only, type: c.type, base: baseOf(themeFor(c)), scope: profileId, tmdb: data.tmdb });
+  const urlOf = (theme) => `${base}/${encodeURIComponent(theme.id)}`;
+  const canEditCard = (c) => c.kind !== 'live';
+  /** Contenu encore commun aux profils : le changer ici donne sa version a celui-ci. */
+  const isShared = (c) => !isDefault && canEditCard(c) && !themeFor(c).own;
+  const lists = (c, only) => themeDialog({ theme: themeFor(c), only, type: c.type, base, scope: profileId, tmdb: data.tmdb });
 
   // ---- Affichage ------------------------------------------------------------------------------------
 
@@ -119,8 +120,8 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
     }
     const n = shownGroups(c);
     return `<span class="badge">${esc(typeLabel(c.type))}</span><span class="badge ${n ? '' : 'warn'}">${esc(n ? t('{n} groupe(s)', { n }) : t('Aucun groupe'))}</span>
-      ${c.theme?.owner && !c.theme.own ? `<span class="badge accent">${esc(t('Privée · {name}', { name: c.theme.ownerName }))}</span>` : c.theme?.own ? `<span class="badge accent">${t('Privée')}</span>` : ''}
-      ${isDefault && c.theme && !c.theme.owner && !c.theme.profiles.length ? `<span class="badge warn">${t('Visible pour personne')}</span>` : ''}${c.sagas?.enabled ? `<span class="badge">${t('Sagas')}</span>` : ''}`;
+      ${c.theme?.owner && !c.theme.own ? `<span class="badge accent">${esc(t('Privée · {name}', { name: c.theme.ownerName }))}</span>` : c.theme?.own ? `<span class="badge accent">${c.theme.copy ? t('Modifiée') : t('Privée')}</span>` : ''}
+      ${isDefault && c.theme && !c.theme.owner && !c.theme.profiles.length && !c.theme.versions.length ? `<span class="badge warn">${t('Visible pour personne')}</span>` : ''}${c.sagas?.enabled ? `<span class="badge">${t('Sagas')}</span>` : ''}`;
   };
   const cardItem = (c) => {
     const on = !!c.lib && !c.lib.hidden;
@@ -140,7 +141,7 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
         ${c.kind === 'live' ? '' : `<label class="row small muted" style="gap:6px" title="${esc(t("Rangée de la bibliothèque sur l'accueil des apps"))}">${t('Accueil')} ${toggle(`id="libLatest" aria-label="${esc(t("Rangée sur l'accueil"))}"`, c.lib.latest)}</label>`}</div></div>`;
 
   const iconBtn = (attr, id, ic, label) => `<button type="button" class="btn ghost icon-only sm" ${attr}="${esc(id)}" title="${esc(label)}" aria-label="${esc(label)}">${icon(ic)}</button>`;
-  // Ordre des titres des groupes faits de listes : enregistre tout de suite, pour tous les profils.
+  // Ordre des titres des groupes faits de listes : enregistre tout de suite.
   const sortOptions = (mixed, value) => [
     ['', mixed ? 'Listes mélangées' : 'Ordre de la liste'], ['popular', 'Populaires'], ['recent', 'Nouveautés'], ['rating', 'Mieux notés'], ['oldest', 'Plus anciens'], ['name', 'De A à Z']
   ].map(([v, label]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(t(label))}</option>`).join('');
@@ -181,17 +182,17 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
         : c.kind === 'main'
           ? t('Un groupe par catalogue. Masquer un catalogue le désactive aussi pour la recherche.')
           : c.type === 'series' ? t('Bibliothèque de séries, faite de groupes de listes.') : t('Bibliothèque de films, faite de groupes de listes.');
-    const head = x && edit
-      ? `<div class="row">${x.restorable && admin ? `<button type="button" class="btn sm" id="thRestore">${icon('refresh')}${t('Version de Stremfin')}</button>` : ''}
-          <button type="button" class="btn sm danger" id="thDelete">${icon('trash')}${t('Supprimer')}</button></div>`
-      : '';
-    // Onglet d'un profil : le contenu d'une bibliotheque du serveur est commun a tous.
-    const shared = head && !isDefault && !x.owner ? `<p class="small lib-note" style="margin-top:12px">${t('Groupes, listes et images des groupes : communs à tous les profils. Noms, ordre, groupes masqués et image de la bibliothèque : ce profil seulement.')}</p>` : '';
+    // Retour a la version de Stremfin (page de l'admin), ou a celle du serveur (version d'un profil).
+    const restore = isDefault ? x?.restorable && t('Version de Stremfin') : (x ? x.from : edit && data.main.own) && t('Version du serveur');
+    const buttons = `${restore ? `<button type="button" class="btn sm" id="thRestore">${icon('refresh')}${restore}</button>` : ''}${x ? `<button type="button" class="btn sm danger" id="thDelete">${icon(isDefault || x.own ? 'trash' : 'x')}${isDefault || x.own ? t('Supprimer') : t('Retirer')}</button>` : ''}`;
+    const head = buttons ? `<div class="row">${buttons}</div>` : '';
+    const note = isDefault || !edit ? '' : isShared(c) ? t('Change ce que tu veux : le contenu modifié ici ne vaut que pour ce profil, les autres gardent l’original.') : themeFor(c).copy || c.kind === 'main' ? t('Version propre à ce profil : elle ne suit plus celle du serveur.') : '';
+    const shared = note ? `<p class="small lib-note" style="margin-top:12px">${note}</p>` : '';
     const live = c.kind === 'live' ? `<p class="small faint" style="margin-top:12px">${t('Les chaînes et leurs groupes se règlent dans la page TV en direct.')}</p>` : '';
     return `<div class="card" id="libDetail">
       <div class="card-head"><div><h2>${esc(titleOf(c))}</h2><p>${esc(lead)}</p></div></div>${head}${shared}
       ${c.lib ? `<h3 class="lib-sub">${t('Dans les apps')}</h3><div class="list">${appItem(c)}</div>` : c.groups.length ? '' : `<p class="small muted">${t('Ajoute un premier groupe : la bibliothèque apparaîtra alors dans les apps.')}</p>`}
-      ${isDefault && x && !x.owner ? `<h3 class="lib-sub">${t('Visible pour')}</h3><div class="chips" id="thFor">${profileChips(profiles, (p) => x.profiles.includes(p.id))}</div>` : ''}
+      ${isDefault && x && !x.owner ? `<h3 class="lib-sub">${t('Visible pour')}</h3><div class="chips" id="thFor">${profileChips(profiles, (p) => x.profiles.includes(p.id), (p) => x.versions.includes(p.id))}</div>` : ''}
       ${c.sagas ? `<div class="setting"><div class="text"><b>${t('Sagas')}</b><span>${t('Ajoute les sagas TMDB (Star Wars, Dune…) aux collections de cette bibliothèque, après ses groupes.')}</span></div><div class="control">${toggle('id="libSagas"', c.sagas.enabled)}</div></div>` : ''}
       ${live || `<div class="row lib-sub-row"><h3 class="lib-sub">${t('Groupes')}</h3>${edit ? `<button type="button" class="btn sm" id="grNew">${icon('plus')}${t('Nouveau groupe')}</button>` : ''}</div>
       <p class="small faint" style="margin:-2px 0 10px">${t('Une rangée dans Plex, une collection dans Plex, Emby et Jellyfin. Glisse les poignées pour changer l’ordre, clique sur un nom pour le changer.')}</p>
@@ -226,7 +227,7 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
       <div class="card">
         <div class="card-head"><div><h2>${t('Bibliothèques')}</h2><p>${t('Ce que voient les apps, dans cet ordre. Clique sur une bibliothèque pour régler ses groupes.')}</p></div></div>
         <div class="row" style="margin-bottom:12px"><button type="button" class="btn primary" id="libNew">${icon('plus')}${t('Nouvelle bibliothèque')}</button>
-          ${admin ? `<button type="button" class="btn" id="libBuiltin">${icon('layers')}${t('Bibliothèques de Stremfin')}</button>` : ''}</div>
+          <button type="button" class="btn" id="libBuiltin">${icon('layers')}${isDefault ? t('Bibliothèques de Stremfin') : t('Ajouter une bibliothèque')}</button></div>
         <div class="list" id="libsList">${work.cards.map(cardItem).join('')}</div>
         <p class="small faint" style="margin-top:10px">${t('« Apps » : bibliothèque visible dans les apps. TV en direct et Replay : apps Jellyfin et Emby.')}</p>
       </div>
@@ -261,46 +262,64 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
       if (window.innerWidth <= 1100) $('#libDetail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     $('#libNew').onclick = async () => {
-      const r = await themeDialog({ base: isDefault ? '/collections' : `/profiles/${profileId}/collections`, scope: profileId, tmdb: data.tmdb, profiles: isDefault ? profiles : null });
+      const r = await themeDialog({ base, scope: profileId, tmdb: data.tmdb, profiles: isDefault ? profiles : null });
       if (!r) return;
       toast(t('Bibliothèque créée'));
       const before = new Set(data.themes.map((x) => x.id));
-      await contentChanged();
+      await reload();
       const added = data.themes.find((x) => !before.has(x.id));
       if (added) {
-        selected = `theme:${added.id}`;
+        selected = cardId(added);
         draw();
       }
     };
-    if ($('#libBuiltin')) $('#libBuiltin').onclick = async (e) => {
-      if (await builtinDialog(isDefault ? profiles : [state.profile].filter(Boolean), e.currentTarget)) contentChanged();
+    $('#libBuiltin').onclick = async (e) => {
+      if (await (isDefault ? builtinDialog(profiles, e.currentTarget) : addDialog(profileId, e.currentTarget))) reload();
     };
   };
 
   const bindTheme = (c) => {
     const x = c.theme;
-    const url = `${baseOf(x)}/${encodeURIComponent(x.id)}`;
     bindChips($('#thFor'), async (chip) => {
       const ok = await busy(null, () => api('PUT', `/collections/${encodeURIComponent(x.id)}/profiles`, { profiles: chosenChips($('#thFor')) }), t('Profils mis à jour'));
-      if (ok) contentChanged();
+      if (ok) reload();
       else chip.classList.toggle('on');
     });
-    if (!$('#thDelete')) return;
     $('#thDelete').onclick = async () => {
-      if (!(await confirmDialog(t('Supprimer « {name} » ?', { name: x.title }), t('Elle disparaît des apps de tous les profils qui l’ont, avec ses groupes et leurs images.'), t('Supprimer'), true))) return;
-      if (await busy(null, () => api('DELETE', url), t('Bibliothèque supprimée'))) contentChanged();
+      const gone = isDefault || x.own;
+      const text = isDefault
+        ? t('Elle disparaît des apps de tous les profils qui l’ont, avec ses groupes et leurs images.')
+        : !x.own
+          ? t('Elle disparaît des apps de ce profil seulement. Tu peux la remettre avec « Ajouter une bibliothèque ».')
+          : x.from
+            ? t('La version de ce profil est supprimée. Celle du serveur pourra être remise avec « Ajouter une bibliothèque ».')
+            : t('Elle disparaît des apps, avec ses groupes et leurs images.');
+      if (!(await confirmDialog(gone ? t('Supprimer « {name} » ?', { name: x.title }) : t('Retirer « {name} » ?', { name: x.title }), text, gone ? t('Supprimer') : t('Retirer'), true))) return;
+      if (await busy(null, () => api('DELETE', urlOf(x)), gone ? t('Bibliothèque supprimée') : t('Bibliothèque retirée'))) reload();
     };
+  };
+
+  const bindRestore = (c) => {
+    const x = themeFor(c);
     if ($('#thRestore')) $('#thRestore').onclick = async () => {
-      if (!(await confirmDialog(t('Revenir à la version de Stremfin ?'), t('Les groupes et les listes de « {name} » redeviennent ceux de Stremfin : tes changements de contenu sont perdus.', { name: x.title }), t('Revenir'), true))) return;
-      if (await busy(null, () => api('POST', '/collections/builtin', { ids: [x.rawId] }), t('Version de Stremfin rétablie'))) contentChanged();
+      const [title, text] = isDefault
+        ? [t('Revenir à la version de Stremfin ?'), t('Les groupes et les listes de « {name} » redeviennent ceux de Stremfin : tes changements de contenu sont perdus.', { name: x.title })]
+        : [t('Revenir à la version du serveur ?'), c.kind === 'main'
+          ? t('Les groupes ajoutés à Films et à Séries redeviennent ceux du serveur : les changements faits pour ce profil sont perdus.')
+          : t('Les groupes et les listes de « {name} » redeviennent ceux du serveur : les changements faits pour ce profil sont perdus.', { name: x.title })];
+      if (!(await confirmDialog(title, text, t('Revenir'), true))) return;
+      const ok = isDefault
+        ? await busy(null, () => api('POST', '/collections/builtin', { ids: [x.rawId] }), t('Version de Stremfin rétablie'))
+        : await busy(null, () => api('POST', `${urlOf(x)}/restore`), t('Version du serveur rétablie'));
+      if (ok) reload();
     };
   };
 
   /** Image d'une bibliotheque (une moitie) ou d'un catalogue : propre a cette organisation. */
   const layoutPicture = async (key, name, { preview, custom, gen, note }) => {
     const q = `key=${encodeURIComponent(key)}`;
-    const base = `/profiles/${profileId}/library-image`;
-    if (await pictureDialog({ name, lead: t(PICTURE_FORMAT), note, preview, custom, url: `${base}?${q}`, gen: gen ? `${base}/generate?${q}` : null, resetLabel: t("Revenir à l'image automatique") })) reload();
+    const route = `/profiles/${profileId}/library-image`;
+    if (await pictureDialog({ name, lead: t(PICTURE_FORMAT), note, preview, custom, url: `${route}?${q}`, gen: gen ? `${route}/generate?${q}` : null, resetLabel: t("Revenir à l'image automatique") })) reload();
   };
 
   const bindDetail = (c) => {
@@ -313,7 +332,10 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
         const theme = themeFor(c);
         const folders = gsort ? [theme.folders.find((f) => f.id === groupOf(gsort).folderId)] : sortables(c);
         const sort = e.target.value;
-        if (await busy(null, () => api('PUT', `/collections/${encodeURIComponent(theme.id)}/sort`, { groups: folders.map((f) => f.id), sort }), t('Ordre enregistré'))) folders.forEach((f) => (f.sort = sort));
+        const ok = await busy(null, () => api('PUT', `${urlOf(theme)}/sort`, { groups: folders.map((f) => f.id), sort }), t('Ordre enregistré'));
+        // Le profil vient peut-etre de recevoir sa version : on relit.
+        if (ok && isShared(c)) return reload();
+        if (ok) folders.forEach((f) => (f.sort = sort));
         if (box.isConnected) draw();
         return;
       }
@@ -341,31 +363,32 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
       const { gimg, glists, gmove, grm } = b.dataset;
       if (b.id === 'libImage') {
         const h = c.lib;
-        const note = c.kind === 'live' ? t('Sans image choisie, Stremfin la génère avec les logos des chaînes et le nom.') : c.kind === 'theme' ? t('Sans image choisie, Stremfin la génère avec les jaquettes et le nom.') : t('Sans image choisie : celle du premier groupe.');
-        return layoutPicture(h.key, nameOf(h), { preview: h.preview, custom: h.image, gen: h.active !== false && !h.hidden, note });
+        const provided = c.kind === 'theme' && /^\/stremfin\/collections\//.test(c.theme.ownImage || '');
+        const note = provided ? t('Sans image choisie : celle fournie avec Stremfin.') : c.kind === 'live' ? t('Sans image choisie, Stremfin la génère avec les logos des chaînes et le nom.') : c.kind === 'theme' ? t('Sans image choisie, Stremfin la génère avec les jaquettes et le nom.') : t('Sans image choisie : celle du premier groupe.');
+        return layoutPicture(h.key, nameOf(h), { preview: h.preview, custom: h.image || ((isDefault || c.theme?.own) && c.theme?.image), gen: h.active !== false && !h.hidden, note });
       }
       const g = groupOf(gimg || glists || gmove || grm);
       const theme = themeFor(c);
       const folder = theme.folders.find((f) => f.id === g.folderId);
       if (gimg && !g.folderId) return layoutPicture(g.id, nameOf(g), { preview: g.preview, custom: g.image, gen: !g.hidden, note: t('Sans image choisie, Stremfin la génère avec les jaquettes et le nom.') });
-      if (gimg) return (await themePicture(theme, g.folderId)) && contentChanged();
+      if (gimg) return (await themePicture(theme, g.folderId, urlOf(theme), isDefault)) && reload();
       if (glists) {
         if (await lists(c, g.folderId)) {
           toast(t('Groupe enregistré'));
-          contentChanged();
+          reload();
         }
         return;
       }
       if (gmove) {
-        const others = data.themes.filter((x) => x !== theme && x.type === c.type && canEdit(x)).map((x) => ({ id: x.id, title: x.title }));
-        const targets = [...(isDefault && c.kind === 'theme' ? [{ id: MAIN_THEME, title: typeLabel(c.type) }] : []), ...others];
+        const others = data.themes.filter((x) => x !== theme && x.type === c.type).map((x) => ({ id: x.id, title: x.title }));
+        const targets = [...(c.kind === 'theme' ? [{ id: MAIN_THEME, title: typeLabel(c.type) }] : []), ...others];
         if (!targets.length) return toast(t('Aucune autre bibliothèque où le mettre'), true);
-        if (await transferDialog(theme, folder, targets)) contentChanged();
+        if (await transferDialog(folder, targets, urlOf(theme))) reload();
         return;
       }
       if (!(await confirmDialog(t('Supprimer le groupe « {name} » ?', { name: nameOf(g) }), t('Il disparaît des apps, avec son image et ses listes.'), t('Supprimer'), true))) return;
       const body = themeBody(theme, theme.folders.filter((f) => f !== folder));
-      if (await busy(null, () => api('PUT', `${baseOf(theme)}/${encodeURIComponent(theme.id)}`, body), t('Groupe supprimé'))) contentChanged();
+      if (await busy(null, () => api('PUT', urlOf(theme), body), t('Groupe supprimé'))) reload();
     });
     if ($('#rowList')) sortable($('#rowList'), (keys) => {
       c.groups.sort((a, b) => keys.indexOf(a.id) - keys.indexOf(b.id));
@@ -374,9 +397,10 @@ async function librariesEditor(el, profileId, { onContent = null } = {}) {
     if ($('#grNew')) $('#grNew').onclick = async () => {
       if (!(await lists(c, 'new'))) return;
       toast(t('Groupe ajouté'));
-      contentChanged();
+      reload();
     };
     if (c.kind === 'theme') bindTheme(c);
+    bindRestore(c);
   };
 
   const save = async (button) => {

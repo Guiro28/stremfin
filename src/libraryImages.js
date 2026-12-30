@@ -333,6 +333,17 @@ function copyTarget(from, target, to, newTarget) {
   else if (!url.startsWith(PREFIX)) collectionHolder(to, newTarget).image = url;
 }
 
+/** Images generees d'un theme, copiees dans une version de ce theme : elle les a tout de suite. */
+function copyAuto(from, to) {
+  for (const [t, a] of Object.entries(from.autoImages || {})) {
+    const f = a?.file && file(a.file);
+    if (!f) continue;
+    const name = `auto-col-${hash(`${to.id}|${t}`)}.jpg`;
+    fs.copyFileSync(f.file, path.join(DIR, name));
+    to.autoImages = { ...to.autoImages, [t]: { ...a, file: name } };
+  }
+}
+
 /** Toutes les images d'une collection (quand on la retire). */
 function clearCollectionAll(c) {
   for (const t of Object.keys(c.images || {})) clearCollection(c, t);
@@ -380,4 +391,4 @@ function routes(app) {
   });
 }
 
-module.exports = { routes, storeFile, storeUrl, dropFile, saveFile, setUrl, clear, moveTargets, copyTarget, dropAuto, forget, saveCollectionFile, setCollectionUrl, clearCollection, clearCollectionAll, file, custom, generate, generateLive, autoImage, autoLiveImage, autoCollectionImage, generateCollection };
+module.exports = { routes, storeFile, storeUrl, dropFile, saveFile, setUrl, clear, moveTargets, copyTarget, copyAuto, dropAuto, forget, saveCollectionFile, setCollectionUrl, clearCollection, clearCollectionAll, file, custom, generate, generateLive, autoImage, autoLiveImage, autoCollectionImage, generateCollection };

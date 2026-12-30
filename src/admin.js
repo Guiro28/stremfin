@@ -90,7 +90,7 @@ router.put('/api/no-source', express.raw({ type: () => true, limit: '51mb' }));
 router.put('/api/iptv/:id/groups/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/iptv/:id/merged/groups/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/downloads/:id/banner', express.raw({ type: () => true, limit: avatars.MAX_BYTES + 1024 }));
-router.put('/api/collections/:id/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
+router.put(['/api/collections/:id/image', '/api/profiles/:id/collections/:cid/image'], express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 // 8 Mo : fichiers .json de collections envoyes depuis l'interface.
 router.use('/api', express.json({ limit: '8mb' }));
 
@@ -916,18 +916,14 @@ router.put('/api/collections/:id', adminOnly, (req, res) => {
   if (id) res.json({ id });
 });
 
-// Copie ou deplace un groupe vers une autre bibliotheque : { to, move }. Admin : partout ; un
-// utilisateur : entre les siennes.
-router.post('/api/collections/:id/groups/:fid/transfer', (req, res) => {
-  const mine = (id) => req.role === 'admin' || (!!collections.byId(id)?.owner && collections.byId(id).owner === req.sessionProfileId);
-  const to = String(req.body?.to || '');
-  if (!mine(req.params.id) || !mine(to)) return fail(res, 403, 'Accès refusé');
-  const id = attempt(res, () => collections.transferGroup(req.params.id, req.params.fid, to, !!req.body.move));
+// Copie ou deplace un groupe vers une autre bibliotheque : { to, move }.
+router.post('/api/collections/:id/groups/:fid/transfer', adminOnly, (req, res) => {
+  const id = attempt(res, () => collections.transferGroup(req.params.id, req.params.fid, String(req.body?.to || ''), !!req.body?.move));
   if (id) res.json({ id });
 });
 
 // Ordre des titres d'un ou plusieurs groupes : { groups: [id], sort } ("" : celui de leurs listes).
-router.put('/api/collections/:id/sort', themeOwner, (req, res) => {
+router.put('/api/collections/:id/sort', adminOnly, (req, res) => {
   if (attempt(res, () => (collections.setSort(req.params.id, req.body?.groups, String(req.body?.sort || '')), true))) res.json({ ok: true });
 });
 
@@ -959,11 +955,6 @@ router.put('/api/collections/:id/profiles', adminOnly, (req, res) => {
 
 // Image de la tuile "Mes medias" d'un theme, ou d'un de ses groupes (?target=groupe) : fichier
 // envoye ou adresse (JSON { url }).
-function themeOwner(req, res, next) {
-  const owner = collections.byId(req.params.id)?.owner;
-  if (req.role === 'admin' || (owner && owner === req.sessionProfileId)) return next();
-  fail(res, 403, 'Accès refusé');
-}
 const themeOf = (id) => (id === collections.MAIN_ID ? collections.mainTheme() : collections.list().find((x) => x.id === id));
 function imageTargetOr404(req, res) {
   const c = collections.byId(req.params.id);
@@ -975,7 +966,7 @@ function imageTargetOr404(req, res) {
   return { c, target };
 }
 
-router.put('/api/collections/:id/image', themeOwner, (req, res) => {
+router.put('/api/collections/:id/image', adminOnly, (req, res) => {
   const t = imageTargetOr404(req, res);
   if (!t) return;
   const ok = attempt(res, () => (Buffer.isBuffer(req.body) ? libraryImages.saveCollectionFile(t.c, t.target, req.body) : libraryImages.setCollectionUrl(t.c, t.target, req.body?.url)));
@@ -983,7 +974,7 @@ router.put('/api/collections/:id/image', themeOwner, (req, res) => {
 });
 
 // Genere l'image d'un theme ou d'un de ses groupes (jaquettes et nom, style Polyfin).
-router.post('/api/collections/:id/image/generate', themeOwner, async (req, res) => {
+router.post('/api/collections/:id/image/generate', adminOnly, async (req, res) => {
   const t = imageTargetOr404(req, res);
   if (!t) return;
   try {
@@ -994,7 +985,7 @@ router.post('/api/collections/:id/image/generate', themeOwner, async (req, res) 
   res.json(themeOf(t.c.id));
 });
 
-router.delete('/api/collections/:id/image', themeOwner, (req, res) => {
+router.delete('/api/collections/:id/image', adminOnly, (req, res) => {
   const t = imageTargetOr404(req, res);
   if (!t) return;
   libraryImages.clearCollection(t.c, t.target);
@@ -1070,12 +1061,12 @@ router.delete('/api/profiles/:id', adminOnly, (req, res) => {
 // ---- Configuration guidee et collections d'un profil (voir setup.js) ----
 
 /** fn(profil, admin) puis les choix a jour. */
-const setupAction = (fn) => (req, res) => {
+const setupAction = (fn) => async (req, res) => {
   const p = profileOr404(req, res);
   if (!p) return;
   const admin = req.role === 'admin';
   try {
-    fn?.(p, admin, req);
+    await fn?.(p, admin, req);
     require('./jellyfin/livetv').forget();
     res.json(setup.view(p, admin));
   } catch (e) {
@@ -1094,6 +1085,27 @@ router.get('/api/profiles/:id/group-addons', (req, res) => {
 router.post('/api/profiles/:id/collections', setupAction((p, admin, req) => setup.saveCollection(p, admin, null, req.body)));
 router.put('/api/profiles/:id/collections/:cid', setupAction((p, admin, req) => setup.saveCollection(p, admin, req.params.cid, req.body)));
 router.delete('/api/profiles/:id/collections/:cid', setupAction((p, admin, req) => setup.removeCollection(p, req.params.cid)));
+// Bibliotheques du serveur ou de Stremfin que ce profil peut ajouter, puis leur ajout : { ids, rawIds }.
+router.get('/api/profiles/:id/collections', (req, res) => {
+  const p = profileOr404(req, res);
+  if (p) res.json(collections.available(p));
+});
+router.post('/api/profiles/:id/collections/add', setupAction((p, admin, req) => collections.give(p, req.body?.ids, req.body?.rawIds)));
+// Comme /api/collections/:id, pour ce profil seulement : il recoit sa version au premier changement.
+router.post('/api/profiles/:id/collections/:cid/restore', setupAction((p, admin, req) => setup.restoreCollection(p, req.params.cid)));
+router.post('/api/profiles/:id/collections/:cid/groups/:fid/transfer', setupAction((p, admin, req) => setup.transferGroup(p, req.params.cid, req.params.fid, String(req.body?.to || ''), !!req.body?.move)));
+router.put('/api/profiles/:id/collections/:cid/sort', setupAction((p, admin, req) => setup.editCollection(p, req.params.cid, (c) => collections.setSort(c.id, req.body?.groups, String(req.body?.sort || '')))));
+const pictureAction = (fn) =>
+  setupAction((p, admin, req) => {
+    const target = String(req.query.target || '');
+    return setup.editCollection(p, req.params.cid, (c) => {
+      if (!collections.imageTarget(c, target)) throw new Error('Groupe introuvable');
+      return fn(c, target, req);
+    });
+  });
+router.put('/api/profiles/:id/collections/:cid/image', pictureAction((c, target, req) => (Buffer.isBuffer(req.body) ? libraryImages.saveCollectionFile(c, target, req.body) : libraryImages.setCollectionUrl(c, target, req.body?.url))));
+router.post('/api/profiles/:id/collections/:cid/image/generate', pictureAction((c, target) => libraryImages.generateCollection(c, target, collections.generationSpec(c, target))));
+router.delete('/api/profiles/:id/collections/:cid/image', pictureAction((c, target) => libraryImages.clearCollection(c, target)));
 
 router.put('/api/profiles/:id/avatar', (req, res) => {
   const p = profileOr404(req, res);
@@ -1139,10 +1151,11 @@ function viewPreview(p, v) {
 
 /**
  * Themes regles dans la page Bibliotheques. Organisation par defaut : tous ceux du serveur, meme
- * sans profil, et ceux des utilisateurs. Profil : les siens (own : prive).
+ * sans profil, et ceux des utilisateurs (sans leurs versions de ceux du serveur, reglees dans leur
+ * profil). Profil : les siens (own : prive).
  */
 function themesDetail(p) {
-  return collections.list().filter((c) => p.isDefault || (p.collections || []).includes(c.id)).map(({ profiles, ...c }) => ({ ...c, ...(p.isDefault ? { profiles } : {}), own: !!c.owner && c.owner === p.id }));
+  return collections.list().filter((c) => (p.isDefault ? !c.copy : (p.collections || []).includes(c.id))).map(({ profiles, versions, ...c }) => ({ ...c, ...(p.isDefault ? { profiles, versions } : {}), own: !!c.owner && c.owner === p.id }));
 }
 
 function librariesDetail(p) {
@@ -1244,7 +1257,7 @@ function librariesDetail(p) {
   const search = all
     .filter((c) => !c.browsable && c.searchable)
     .map((c) => ({ id: c.key, name: eff.catalogs?.[c.key]?.name || c.defaultName, source: sourceOf(c), type: c.type, enabled: catalog.isEnabled(p, c) }));
-  return { libraries: libs, themes: themesDetail(p), main: collections.mainTheme(), search, tmdb: tmdb.enabled(), layout: p.isDefault ? 'base' : layout.followsDefault(p) ? 'default' : 'custom', hasDefault: !!layout.defaults() };
+  return { libraries: libs, themes: themesDetail(p), main: collections.mainTheme(p.isDefault ? null : p), search, tmdb: tmdb.enabled(), layout: p.isDefault ? 'base' : layout.followsDefault(p) ? 'default' : 'custom', hasDefault: !!layout.defaults() };
 }
 
 const cleanName = (v) => String(v || '').trim().slice(0, 60);
@@ -1467,6 +1480,9 @@ router.delete('/api/profiles/:id/library-image', (req, res) => {
   if (!key) return fail(res, 404, 'Bibliothèque introuvable');
   if (!p.isDefault) layout.makeCustom(p);
   libraryImages.clear(p, key);
+  // Ancienne image gardee avec la bibliotheque elle-meme (page commune, ou version de ce profil).
+  const theme = config.get().collections.find((c) => (p.isDefault ? !c.owner : c.owner === p.id) && c.type && `lib:${collections.libIdOf(c)}` === key);
+  if (theme) libraryImages.clearCollection(theme, '');
   config.save();
   res.json(imageReply(p));
 });

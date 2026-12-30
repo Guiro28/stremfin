@@ -17,8 +17,15 @@ const themeBody = (c, folders = c.folders) => ({
   folders: folders.map((f) => ({ id: f.id, title: f.title, lists: f.lists || f.sources.map((s) => ({ from: `${f.id}:${s.index}`, title: s.title })) }))
 });
 
-const profileChips = (profiles, on = () => true) =>
-  profiles.map((p) => `<button type="button" class="chip ${on(p) ? 'on' : ''}" data-p="${esc(p.id)}" aria-pressed="${!!on(p)}">${esc(p.name)}</button>`).join('');
+/** version(p) : le profil a sa propre version de la bibliotheque, sa pastille ne se coche pas. */
+const profileChips = (profiles, on = () => true, version = () => false) =>
+  profiles
+    .map((p) =>
+      version(p)
+        ? `<button type="button" class="chip" disabled title="${esc(t('Ce profil a sa propre version : elle se règle dans sa fiche.'))}">${esc(t('{name} · sa version', { name: p.name }))}</button>`
+        : `<button type="button" class="chip ${on(p) ? 'on' : ''}" data-p="${esc(p.id)}" aria-pressed="${!!on(p)}">${esc(p.name)}</button>`
+    )
+    .join('');
 
 /** Pastilles a cocher ; onChange (facultatif) est appele apres chaque clic, avec la pastille. */
 function bindChips(box, onChange = null) {
@@ -254,15 +261,15 @@ async function pictureDialog({ name, lead, note, preview, custom, url, gen, rese
 
 const PICTURE_FORMAT = 'Format conseillé : paysage 16:9 (par exemple 1280 × 720). PNG, JPEG, WebP ou GIF, 3 Mo max.';
 
-/** Image d'un theme (target vide) ou d'un de ses groupes, pour tous les profils. */
-function themePicture(c, target = '') {
-  const h = target ? c.folders.find((f) => f.id === target) : c;
+/** Image d'un groupe. url : route de son theme ; everyone : pour tous les profils, sinon un seul. */
+function themePicture(c, target, url, everyone) {
+  const h = c.folders.find((f) => f.id === target);
   const q = `target=${encodeURIComponent(target)}`;
-  const base = `/collections/${encodeURIComponent(c.id)}/image`;
+  const base = `${url}/image`;
   return pictureDialog({
     name: h.title,
     lead: t(PICTURE_FORMAT),
-    note: target ? t('Image du groupe dans les apps, pour tous les profils. Sans image, Stremfin la génère avec les jaquettes et le nom.') : t('Image de la bibliothèque pour tous les profils. Sans image, Stremfin la génère avec les jaquettes et le nom.'),
+    note: everyone ? t('Image du groupe dans les apps, pour tous les profils. Sans image, Stremfin la génère avec les jaquettes et le nom.') : t('Image du groupe dans les apps, pour ce profil seulement. Sans image, Stremfin la génère avec les jaquettes et le nom.'),
     preview: themeThumb(c, target),
     custom: h.image,
     url: `${base}?${q}`,
@@ -303,15 +310,42 @@ async function builtinDialog(profiles, button) {
   return r;
 }
 
-/** Copie ou deplace un groupe vers une autre bibliotheque. targets : [{ id, title }]. */
-async function transferDialog(c, folder, targets) {
+/** Ajoute a un profil des bibliotheques du serveur, ou fournies avec Stremfin. */
+async function addDialog(profileId, button) {
+  const list = await busy(button, () => api('GET', `/profiles/${profileId}/collections`));
+  if (!list) return null;
+  if (!list.length) return toast(t('Ce profil a déjà toutes les bibliothèques disponibles')), null;
+  const cover = (c) => (c.id ? themeThumb(c) : esc(c.cover || ''));
+  const done = modal({
+    title: t('Ajouter une bibliothèque'),
+    lead: t('Elles s’ajoutent à ce profil seulement, et peuvent ensuite être modifiées ou retirées sans rien changer aux autres.'),
+    okLabel: t('Ajouter'),
+    wide: true,
+    body: `<div class="list col-pick" id="colPick">${list
+      .map((c, i) => `<label class="item"><input type="checkbox" value="${i}">
+        <div class="col-thumb">${icon('layers')}${cover(c) ? `<img src="${cover(c)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>
+        <div class="body"><div class="title">${esc(c.title)}</div><div class="meta"><span class="badge">${esc(typeLabel(c.type))}</span> ${t('{n} groupe(s)', { n: c.folders })}</div></div></label>`)
+      .join('')}</div>`,
+    onOk: async (form) => {
+      const picked = $$('#colPick input:checked', form).map((x) => list[Number(x.value)]);
+      if (!picked.length) throw new Error(t('Choisis au moins une bibliothèque'));
+      const r = await api('POST', `/profiles/${profileId}/collections/add`, { ids: picked.flatMap((c) => c.id || []), rawIds: picked.flatMap((c) => c.rawId || []) });
+      toast(t('{n} bibliothèque(s) ajoutée(s)', { n: picked.length }));
+      return r;
+    }
+  });
+  return done;
+}
+
+/** Copie ou deplace un groupe vers une autre bibliotheque. targets : [{ id, title }] ; url : route de son theme. */
+async function transferDialog(folder, targets, url) {
   const r = await modal({
     title: t('Copier ou déplacer « {name} »', { name: folder.title }),
     lead: t('Le groupe garde ses listes et son image.'),
     okLabel: t('Valider'),
     body: `<div class="stack"><div class="field"><label>${t('Vers')}</label><select name="to">${targets.map((x) => `<option value="${esc(x.id)}">${esc(x.title)}</option>`).join('')}</select></div>
       <label class="row"><input type="checkbox" name="move"> ${t('Le retirer de sa bibliothèque actuelle')}</label></div>`,
-    onOk: (f) => api('POST', `/collections/${encodeURIComponent(c.id)}/groups/${encodeURIComponent(folder.id)}/transfer`, { to: f.to.value, move: f.move.checked })
+    onOk: (f) => api('POST', `${url}/groups/${encodeURIComponent(folder.id)}/transfer`, { to: f.to.value, move: f.move.checked })
   });
   if (r) toast(t('Groupe enregistré'));
   return r;

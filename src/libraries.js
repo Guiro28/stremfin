@@ -1,7 +1,7 @@
 // Bibliotheques "a la Ether" : peu de bibliotheques, chacune faite de groupes. Un groupe est une
 // rangee et une collection dans Plex, une collection dans Jellyfin et Emby.
 // - Films / Series : un groupe par catalogue actif du profil (TMDB, addons, IPTV), et ceux crees
-//   par l'admin (collections.MAIN_ID), dans l'ordre du profil.
+//   par l'admin ou par le profil pour lui seul (collections.mainOf), dans l'ordre du profil.
 // - Bibliotheques a theme du profil (src/collections.js), chacune de films ou de series
 //   ("Streaming · Films") : ses groupes (Netflix, Disney+...).
 // Le contenu d'une bibliotheque est l'union de ses groupes (addon virtuel stremfin://libraries,
@@ -32,9 +32,9 @@ const settingsOf = (profile, key) => profile.catalogs?.[key] || {};
 /** Cle des reglages d'un groupe cree dans Films ou Series (nom, actif), dans profile.catalogs. */
 const groupKey = (folderId, type) => `grp:${folderId}:${type}`;
 
-/** Groupes crees par l'admin dans Films ou Series : [{ id, name, defaultName, view, folderId, colId, enabled }]. */
+/** Groupes crees dans Films ou Series : [{ id, name, defaultName, view, folderId, colId, enabled }]. */
 function mainGroups(profile, type) {
-  const c = collections.byId(collections.MAIN_ID);
+  const c = collections.mainOf(profile);
   if (!c) return [];
   const eff = layout.of(profile);
   return collections.typedFolders(c, type).map((f) => {

@@ -3,6 +3,8 @@
 // est de films ou de series (type) et donne une bibliotheque dans les apps (src/libraries.js). Gardes une
 // fois au niveau du serveur, puis attribues aux profils. Fournis avec Stremfin
 // (Streaming, Genres, Sagas...), crees dans l'admin, ou par un utilisateur pour lui seul.
+// Un profil qui change le contenu d'un theme du serveur recoit sa propre version (personal) : les
+// autres gardent l'original.
 // Le tout passe par un addon virtuel : pagination, anticipation et prechauffage de
 // src/catalog.js s'appliquent sans changement.
 // Noms internes d'origine, gardes parce qu'ils sont dans les reglages enregistres : collections,
@@ -39,6 +41,18 @@ function byId(id) {
 function byRawId(rawId) {
   return all().find((c) => String(c.data?.id) === String(rawId)) || null;
 }
+
+/** Groupes ajoutes a Films et Series : ceux du serveur, ou la version d'un profil. */
+const isMain = (c) => c.id === MAIN_ID || !!c.main;
+const mainIdOf = (p) => `${MAIN_ID}-${p.id}`;
+
+/** Groupes ajoutes a Films et Series que voit ce profil : sa version, sinon ceux du serveur. */
+function mainOf(profile) {
+  return (profile && byId(mainIdOf(profile))) || byId(MAIN_ID);
+}
+
+/** Version propre a un profil d'un theme du serveur, ou undefined. */
+const versionOf = (profileId, id) => all().find((c) => c.owner === profileId && c.from === id);
 
 /** Id Stremfin d'un nouveau theme (sans separateurs de cle). */
 function newId(rawId) {
@@ -79,6 +93,9 @@ const withType = (title, type) => `${title} · ${require('./catalog').label(type
 /** Moitie films ou series d'un theme qui melange les deux : ses groupes, avec leurs seules listes de ce type. */
 function part(data, type) {
   const folders = (data.folders || []).map((f) => ({ ...f, sources: (f.sources || []).filter((s) => typeOf(s) === type) })).filter((f) => f.sources.length);
+  // tiles : image de la bibliotheque de films et de celle de series, avec le nom ecrit dessus.
+  const { tiles, ...rest } = data;
+  data = tiles?.[type] ? { ...rest, tile: tiles[type] } : rest;
   return { ...data, id: type === 'movie' ? data.id : `${data.id}-series`, type, title: withType(data.title || 'Bibliothèque', type), folders };
 }
 
@@ -127,7 +144,7 @@ function builtins() {
       title: String(raw.title),
       type: raw.type,
       folders: raw.folders.length,
-      cover: safeUrl(raw.folders[0]?.coverImageUrl),
+      cover: tileImage(raw, raw.title) || safeUrl(raw.folders[0]?.coverImageUrl),
       state: !c ? 'absent' : c.origin?.builtin ? 'followed' : 'modified'
     };
   });
@@ -183,7 +200,7 @@ const SAGAS = 'tmdb-sagas';
 async function convert() {
   const s = config.get();
   const first = !s.migrations.includes(MIGRATION);
-  const mixed = s.migrations.includes(SPLIT) ? [] : s.collections.filter((c) => c.id !== MAIN_ID && !c.type);
+  const mixed = s.migrations.includes(SPLIT) ? [] : s.collections.filter((c) => !isMain(c) && !c.type);
   if (!first && s.migrations.includes(SPLIT)) return;
   const old = first ? s.collections.filter((c) => !c.origin?.builtin && !c.origin?.manual) : [];
   const holders = first ? [s.libraryDefaults, ...s.profiles].filter(Boolean) : [];
@@ -344,11 +361,12 @@ function cleanList(src, owner) {
  * (liste deja presente) ou source, title }] }] }, dans l'ordre voulu. Les images suivent leur groupe
  * ou leur liste, et ce qui n'est pas touche reste tel quel. Une bibliotheque fournie dont le contenu
  * change ne suit plus Stremfin. A la creation, type : "movie" ou "series" (tout le contenu est de ce
- * type). owner : profil qui la cree pour lui seul.
+ * type). owner : profil qui la cree pour lui seul. anyAddon : l'admin prend aussi les addons que ce
+ * profil n'a pas.
  */
-function saveManual(id, body, owner = null) {
+function saveManual(id, body, owner = null, anyAddon = false) {
   const c = id ? byId(id) : null;
-  const main = id === MAIN_ID;
+  const main = id === MAIN_ID || !!c?.main;
   if (id && !c && !main) throw new Error('Bibliothèque introuvable');
   const title = main ? 'Films et séries' : text(body?.title, 80);
   if (!title) throw new Error('Donne un nom à la bibliothèque');
@@ -375,7 +393,7 @@ function saveManual(id, body, owner = null) {
     if (before) moves.set(key, key);
     const sources = lists.map((l, i) => {
       if (!l?.from) {
-        const src = cleanList({ ...l?.source, title: text(l?.title, 120) || l?.source?.title }, c?.owner || owner);
+        const src = cleanList({ ...l?.source, title: text(l?.title, 120) || l?.source?.title }, anyAddon ? null : c?.owner || owner);
         if (type && typeOf(src) !== type) throw new Error(type === 'movie' ? 'Cette bibliothèque ne prend que des films' : 'Cette bibliothèque ne prend que des séries');
         return src;
       }
@@ -456,13 +474,87 @@ function transferGroup(fromId, folderId, toId, move = false) {
   return id;
 }
 
+// ---- Version propre a un profil ----------------------------------------------------------------------
+
+const viewKey = (id) => `${ADDON_URL}|nuviocol|col:${id}`;
+
+/**
+ * Theme que ce profil peut modifier sans rien changer aux autres : le sien, ou une copie de celui du
+ * serveur, qui le remplace chez lui. La copie garde l'id que les apps connaissent (ref) et ceux des
+ * groupes : noms, ordre, masquage et images du profil ne bougent pas. id MAIN_ID : les groupes de Films
+ * et de Series. Renvoie { c, fresh } (fresh : la copie vient d'etre faite), ou null.
+ */
+function personal(p, id) {
+  const main = id === MAIN_ID || id === mainIdOf(p);
+  const c = main ? byId(MAIN_ID) : byId(id);
+  const mine = main ? byId(mainIdOf(p)) : c?.owner === p.id ? c : versionOf(p.id, id);
+  if (mine) return { c: mine, fresh: false };
+  if (!main && (!c || c.owner || !(p.collections || []).includes(id))) return null;
+  const now = Date.now();
+  const rawId = main ? mainIdOf(p) : `stremfin-${crypto.randomBytes(8).toString('hex')}`;
+  const title = c?.title || 'Films et séries';
+  const data = { autoTile: true, folders: [], ...JSON.parse(JSON.stringify(c?.data || {})), id: rawId, title };
+  const d = { id: main ? rawId : newId(rawId), owner: p.id, origin: { manual: true }, data, title, rev: revOf(data), importedAt: now, updatedAt: now };
+  if (main) d.main = true;
+  else Object.assign(d, { from: c.id, ref: c.ref || c.id, type: c.type });
+  for (const k of ['sorts', 'addons']) if (c?.[k]) d[k] = JSON.parse(JSON.stringify(c[k]));
+  all().push(d);
+  if (c) {
+    for (const t of ['', ...Object.keys(c.images || {})]) libraryImages.copyTarget(c, t, d, t);
+    libraryImages.copyAuto(c, d);
+  }
+  if (!main) {
+    p.collections = p.collections.map((x) => (x === c.id ? d.id : x));
+    // Reglages gardes au nom du theme lui-meme (anciens profils) : ils valent aussi pour la copie.
+    const conf = require('./layout').of(p).catalogs?.[viewKey(c.id)];
+    if (conf) {
+      const { image, card, auto, ...rest } = conf;
+      p.catalogs = { ...p.catalogs, [viewKey(d.id)]: rest };
+    }
+    for (const k of ['catalogOrder', 'myMediaExcludes', 'latestExcludes']) {
+      if (p[k]?.includes(viewKey(c.id))) p[k] = p[k].flatMap((x) => (x === viewKey(c.id) ? [x, viewKey(d.id)] : [x]));
+    }
+  }
+  config.save();
+  return { c: d, fresh: true };
+}
+
+/** Le profil abandonne sa version : celle du serveur, si elle existe encore, reprend sa place. */
+function dropPersonal(p, d) {
+  const back = d.from && byId(d.from) ? [d.from] : [];
+  if (!d.main) p.collections = (p.collections || []).flatMap((x) => (x === d.id ? back : [x]));
+  remove(d.id);
+}
+
+/** Themes que ce profil peut ajouter : ceux du serveur qu'il n'a pas, puis ceux fournis avec Stremfin. */
+function available(p) {
+  const has = new Set(p.collections || []);
+  const server = all()
+    .filter((c) => !c.owner && !isMain(c) && !has.has(c.id) && !versionOf(p.id, c.id))
+    .map((c) => ({ id: c.id, rev: c.rev, title: c.title, type: c.type, folders: (c.data.folders || []).length }));
+  const builtin = require('./tmdb').enabled() ? builtins().filter((x) => x.state === 'absent') : [];
+  return [...server, ...builtin.map(({ rawId, title, type, folders, cover }) => ({ rawId, title, type, folders, cover }))];
+}
+
+/** Ajoute des themes a ce seul profil : ids du serveur, et rawIds des bibliotheques fournies. */
+function give(p, ids, rawIds) {
+  const wanted = new Set([...(ids || []), ...(rawIds || [])].map(String));
+  const list = available(p).filter((x) => wanted.has(x.id || x.rawId));
+  if (!list.length) throw new Error('Aucune bibliothèque choisie');
+  const raws = list.filter((x) => x.rawId).map((x) => x.rawId);
+  const added = [...list.filter((x) => x.id).map((x) => x.id), ...(raws.length ? addBuiltins(raws) : [])];
+  p.collections = [...(p.collections || []), ...added];
+  config.save();
+  return added;
+}
+
 /**
  * Image d'un dossier ou d'une liste pour l'admin (celle des apps) : choisie, fournie par la
  * collection, generee, sinon celle du premier titre en attendant.
  */
 async function thumbUrl(c, target) {
   const [folderId, index] = String(target).split(':');
-  const own = customImage(c, target);
+  const own = target ? customImage(c, target) : imageOf(c);
   if (own) return own;
   if (index === undefined) {
     const f = (c.data.folders || []).find((x) => fid(x) === folderId);
@@ -509,7 +601,7 @@ function prune() {
   return n;
 }
 
-/** Attribue une collection a la liste de profils donnee (et la retire des autres). */
+/** Attribue une collection a la liste de profils donnee (et la retire des autres). Un profil qui en a sa propre version la garde. */
 function assign(id, profileIds) {
   if (!byId(id)) return false;
   const owner = byId(id).owner;
@@ -517,7 +609,7 @@ function assign(id, profileIds) {
   const keep = new Set((profileIds || []).map(String).filter((x) => !owner || x === owner));
   for (const p of config.get().profiles) {
     const list = (p.collections || []).filter((x) => x !== id);
-    if (keep.has(p.id)) list.push(id);
+    if (keep.has(p.id) && !versionOf(p.id, id)) list.push(id);
     p.collections = list;
   }
   config.save();
@@ -638,8 +730,13 @@ function catalogName(c, src) {
 /** Image choisie dans l'interface pour un dossier ("dossier") ou un sous-dossier ("dossier:n"). */
 const customImage = (c, target) => c.images?.[target]?.image || null;
 
+/** Image fournie avec Stremfin pour une bibliotheque, tant qu'elle porte le nom ecrit dessus. */
+const tileImage = (data, title) => (data.tile && data.tile.name === title ? safeUrl(data.tile.image) : null);
+
 /** Image d'origine d'un theme (bibliotheque fournie, ancien .json) : son fond, sinon celui de son premier groupe. */
 function ownImageOf(c) {
+  const tile = tileImage(c.data, c.title);
+  if (tile) return tile;
   // Tuile generee par Stremfin (jaquettes et nom), sauf image choisie.
   if (c.data.autoTile) return safeUrl(c.data.backdropImageUrl);
   const f = (c.data.folders || [])[0] || {};
@@ -906,6 +1003,11 @@ function describe(c) {
     restorable: !c.origin?.builtin && builtinIds().has(String(c.data.id)),
     // Creee par un utilisateur : seul son profil l'a.
     owner: c.owner || null,
+    // Version d'un profil : theme du serveur dont elle vient, s'il existe encore.
+    from: c.from && byId(c.from) ? c.from : null,
+    copy: !!c.from,
+    // Profils qui ont leur propre version de celui-ci.
+    versions: c.owner ? [] : all().filter((x) => x.from === c.id).map((x) => x.owner),
     ownerName: c.owner ? config.getProfile(c.owner)?.name || '?' : null,
     // Image de la tuile : choisie ici, sinon la sienne, sinon celle generee.
     image: c.image || null,
@@ -935,13 +1037,13 @@ const builtinIds = () => (rawIds ||= new Set(readBuiltins().map((raw) => String(
 
 /** Themes pour l'interface, sans celui, reserve, des groupes de Films et Series. */
 function list() {
-  return all().filter((c) => c.id !== MAIN_ID).map(describe);
+  return all().filter((c) => !isMain(c)).map(describe);
 }
 
-/** Groupes ajoutes par l'admin a Films et Series (meme forme qu'un theme). */
-function mainTheme() {
-  const c = byId(MAIN_ID);
-  return c ? describe(c) : { id: MAIN_ID, title: '', kind: 'manual', rev: '', folders: [], profiles: [] };
+/** Groupes ajoutes a Films et Series (meme forme qu'un theme) : ceux du serveur, ou ceux que voit un profil. */
+function mainTheme(profile = null) {
+  const c = profile ? mainOf(profile) : byId(MAIN_ID);
+  return c ? { ...describe(c), own: !!c.owner } : { id: MAIN_ID, title: '', kind: 'manual', rev: '', folders: [], profiles: [] };
 }
 
 /** La cible d'image existe-t-elle ? ("" collection, "dossier", "dossier:n" sous-dossier) */
@@ -953,4 +1055,4 @@ function imageTarget(c, target) {
   return index === undefined || (list.length > 1 && list.some((x) => x.index === Number(index)));
 }
 
-module.exports = { ADDON_URL, MAIN_ID, libIdOf, builtinImage, builtins, addBuiltins, addonChoices, saveManual, transferGroup, setSort, thumbUrl, tileOf, imageTarget, list, mainTheme, remove, assign, start, addon, folderView, typedFolders, folderMetas, subfolders, sourceViewOf, warmViews, catalog, byId, imageOf, generationSpec };
+module.exports = { ADDON_URL, MAIN_ID, isMain, mainOf, versionOf, personal, dropPersonal, available, give, libIdOf, builtinImage, builtins, addBuiltins, addonChoices, saveManual, transferGroup, setSort, thumbUrl, tileOf, imageTarget, list, mainTheme, remove, assign, start, addon, folderView, typedFolders, folderMetas, subfolders, sourceViewOf, warmViews, catalog, byId, imageOf, generationSpec };

@@ -733,6 +733,11 @@ router.get(['/Users/:u/Items', '/Items'], async (req, res) => {
   // Collection (dossiers) et dossier de collection (films et series melanges) : pas de filtre de type.
   const loose = ['colfolder', 'colcat'].includes(parent?.kind) || (parent?.kind === 'view' && parent.data.type === 'nuviocol');
   const shown = filterPlayed(loose ? items : items.filter(typeOk), q);
+  // Replay : date et heure de diffusion sous chaque programme.
+  const web = req.tok?.client === 'Jellyfin Web' || /\/web\//.test(req.headers.referer || '');
+  if (parent?.kind === 'replaychan') livetv.showAired(shown, { emby: isEmby(req), web });
+  // Client web : reconnait les chaines parmi les dossiers, pour montrer leur logo entier (public/web-programs.js).
+  if (parent?.kind === 'replay' && web) for (const d of shown) d.ChannelId = ids.get(d.Id)?.data.chan;
   send(shown, shown.length === items.length ? total : shown.length + start);
 });
 
@@ -980,6 +985,11 @@ router.get('/DisplayPreferences/:id', (req, res) => {
       ShowSidebar: false,
       Client: q.client || 'emby'
     };
+  // Programmes d'une chaine de Replay : en vignettes, tant que l'utilisateur n'a pas choisi une autre vue dans l'app.
+  if (ids.get(req.params.id)?.kind === 'replaychan') {
+    const wide = q.client === 'ATV' ? { 'folders-ImageType': '1', 'folders-PosterSize': '0', 'folders-ShowLabels': 'true' } : q.client === 'jellyfin-androidtv' ? { ImageType: 'THUMB' } : {};
+    return res.json({ ...prefs, CustomPrefs: { ...wide, ...(prefs.CustomPrefs || {}) } });
+  }
   const sections = jfHome.sectionsOf(req.profile);
   if (req.params.id.toLowerCase() === 'usersettings' && Array.isArray(sections)) {
     prefs.CustomPrefs = { ...(prefs.CustomPrefs || {}) };

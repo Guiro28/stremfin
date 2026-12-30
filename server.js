@@ -114,7 +114,7 @@ app.get('/web/manifest.json', (req, res, next) => {
 if (hasWeb) {
   // Page du client web : on y ajoute le theme (Abyss par defaut) et le script qui applique
   // le CSS du profil connecte (apres le theme, pour pouvoir le surcharger).
-  const webIndex = fs.readFileSync(path.join(WEB_DIR, 'index.html'), 'utf8').replace('</head>', '<script defer src="/stremfin/web-css.js"></script></head>');
+  const webIndex = fs.readFileSync(path.join(WEB_DIR, 'index.html'), 'utf8').replace('</head>', '<script defer src="/stremfin/web-css.js"></script><script defer src="/stremfin/web-programs.js"></script></head>');
   const webCss = fs.readFileSync(path.join(__dirname, 'public', 'web-css.js'), 'utf8');
   app.get(['/web/', '/web/index.html'], (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
@@ -125,6 +125,11 @@ if (hasWeb) {
   app.get('/stremfin/web-css.js', (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
     res.type('js').send(webCss.replace('__SERVER_ID__', config.get().serverId));
+  });
+  // Images des programmes sur la fiche d'une chaine TV.
+  app.get('/stremfin/web-programs.js', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(__dirname, 'public', 'web-programs.js'));
   });
   app.use('/web', express.static(WEB_DIR, { index: 'index.html' }));
 }

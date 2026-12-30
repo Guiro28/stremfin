@@ -1349,10 +1349,8 @@ const typeLabel = (type) => (TYPE_LABEL[type] ? t(TYPE_LABEL[type]) : type);
 
 // Onglet Bibliotheques : l'editeur de la page Bibliotheques (libs.js), pour ce profil.
 async function tabLibraries(el, p) {
-  el.innerHTML = '<div id="libsEditor"></div><div id="libsPick"></div>';
-  const picks = () => window.StremfinWizard.themePicks($('#libsPick', el), p, () => editor?.reload());
-  const editor = await librariesEditor($('#libsEditor', el), p.id, { onContent: picks });
-  await picks();
+  el.innerHTML = '<div id="libsEditor"></div>';
+  await librariesEditor($('#libsEditor', el), p.id);
 }
 
 function deviceRows(devices, withProfile) {

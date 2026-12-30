@@ -20,6 +20,8 @@ services:
     environment:
       - PORT=8096
       - DATA_DIR=/app/data
+      # Fuseau horaire : heures de diffusion du Replay, enregistrements.
+      - TZ=Europe/Paris
       # Facultatif : proxy externe (SOCKS5 ou HTTP) des le 1er demarrage, pour TMDB, les
       # catalogues et les addons en mode "Proxy externe". Sinon, il se regle dans l'interface
       # (Reglages -> Lecture et reseau).

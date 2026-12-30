@@ -6,6 +6,11 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 ## Non publié
 
 ### Ajouts
+- **Marvel** dans les bibliothèques de Stremfin, en films (18 groupes) et en séries (2 groupes), avec une image par groupe.
+- **Bibliothèques d'un profil** : chaque utilisateur ajoute, modifie, retire ou supprime ses bibliothèques et leurs
+  groupes depuis son espace, y compris les groupes de *Films* et de *Séries*, sans rien changer aux autres. Le bouton
+  *Ajouter une bibliothèque* propose celles du serveur et celles de Stremfin. Dès qu'il change le contenu d'une
+  bibliothèque commune, il reçoit sa propre version (noms, ordre et images gardés) ; un bouton revient à celle du serveur.
 - **Tableau de bord** : processeur, mémoire et espace disque du serveur, mis à jour en direct, et version installée avec
   l'annonce d'une nouvelle version. Une carte *TV en direct et addons* donne l'état de chaque abonnement (lectures,
   expiration), les prochains enregistrements et les addons en panne, avec la cause. Alkodiques a sa ligne dans *État*.
@@ -46,6 +51,16 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   autres apps Emby, les bibliothèques gardent l'ordre des catalogues : pas de barre A-Z, et ses filtres sont vides.
 
 ### Modifications
+- **Client web Jellyfin** : la fiche d'une chaîne TV affiche l'image de chaque programme (ou le logo de la chaîne s'il n'en a pas), son heure de fin, sa durée, l'épisode, le genre et le résumé.
+  Le logo des chaînes n'est plus rogné, sur leur fiche et dans *Replay*.
+- **Replay** : la date et l'heure de diffusion s'affichent sous chaque programme (« 29/12 · 20:50 »), à la place de sa durée.
+  Les programmes d'une chaîne s'ouvrent en vignettes, sans rien régler dans l'app ; une autre vue choisie dans l'app
+  reste gardée.
+- **Images des bibliothèques de Stremfin** : elles ont toutes une image fournie avec Stremfin, visible tout de suite dans *Mes médias*. Une image choisie reste prioritaire. Après un
+  changement de nom, le bouton *Générer l'image* en refait une avec le nouveau.
+- **Fiche d'un profil** : ce que l'admin y change dans l'onglet *Bibliothèques* ne vaut plus que pour ce profil. Pour
+  tous les profils, c'est la page *Bibliothèques*. La carte *Bibliothèques du serveur* est remplacée par le bouton
+  *Ajouter une bibliothèque*.
 - **Abonnements IPTV** (Xtream, Stalker, M3U et abonnements de secours) : actualisés un par un, avec 5 minutes de
   pause entre deux, pour ne pas être banni par le fournisseur. Avant, ils se suivaient sans pause. Les abonnements
   de secours ne sont plus vérifiés qu'une fois par jour.
@@ -64,6 +79,7 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
   le découpage.
 
 ### Corrections
+- **Bibliothèques** : la page ne dépasse plus de l'écran sur téléphone.
 - **Tableau de bord** : un titre lancé n'apparaît plus deux fois dans *Activité récente*.
 - **Sauvegardes** : les fichiers inachevés laissés par une sauvegarde interrompue (serveur arrêté au milieu) sont
   effacés. Ils pouvaient peser plusieurs Go sans apparaître dans l'admin.

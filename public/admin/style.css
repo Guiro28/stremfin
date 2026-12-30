@@ -350,7 +350,7 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--input); pa
 .lib-group .actions, .lib-half .actions { margin-left: auto; }
 .item select.lib-sort { width: auto; max-width: 100%; padding: 3px 26px 3px 8px; font-size: 12.5px; }
 .libs-grid { align-items: start; }
-@media (max-width: 1100px) { .libs-grid { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .libs-grid { grid-template-columns: minmax(0, 1fr); } }
 .item input.inline-name:hover { border-color: var(--line-2); }
 .item input.inline-name:focus { background: var(--input); }
 
@@ -444,7 +444,7 @@ button.col-mini:hover, button.col-mini:focus-visible { border-color: var(--accen
   .shell.menu-open .sidebar { transform: none; }
   .topbar { display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 30; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); backdrop-filter: blur(18px); }
   .main { padding: 18px 16px 80px; }
-  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
   .setting { flex-direction: column; align-items: stretch; }
   .setting .control.wide { width: 100%; flex-basis: auto; }
   .setting .control { align-self: flex-start; }

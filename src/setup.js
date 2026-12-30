@@ -11,12 +11,12 @@ const tmdb = require('./tmdb');
 const DAY = 86400000;
 const TTL = 7 * DAY; // au-dela, les propositions de l'invitation ne sont plus valables
 const KINDS = ['addons', 'collections', 'iptv'];
-const MAX_OWN = 40; // bibliotheques creees par un utilisateur
+const MAX_OWN = 40; // bibliotheques creees par un utilisateur (sans ses versions de celles du serveur)
 
 const error = (message, status) => Object.assign(new Error(message), { status });
 
 /** Themes du serveur, sans celui, reserve, des groupes de Films et Series. */
-const themes = () => config.get().collections.filter((x) => x.id !== collections.MAIN_ID);
+const themes = () => config.get().collections.filter((x) => !collections.isMain(x));
 
 /** Propositions d'une invitation : { addons: [id], collections: [id], iptv: [id] }, seulement ce qui existe. */
 function cleanOffers(input) {
@@ -66,7 +66,8 @@ function visible(p, admin, kind, id, owner) {
 function view(p, admin) {
   const c = config.get();
   // can : peut etre coche ou decoche. Un utilisateur garde ce que l'admin lui a donne.
-  const can = (kind, id, owner) => admin || owner === p.id || offered(p, kind, id);
+  // Sauf ses bibliotheques, qu'il ajoute et retire librement.
+  const can = (kind, id, owner) => admin || kind === 'collections' || owner === p.id || offered(p, kind, id);
   const pick = (kind, list) => {
     const on = new Set(onProfile[kind](p));
     return list.filter((x) => visible(p, admin, kind, x.id, x.owner)).map((x) => ({ id: x.id, on: on.has(x.id), own: !!x.owner, can: can(kind, x.id, x.owner) }));
@@ -88,9 +89,10 @@ function view(p, admin) {
       // Un addon du profil se retire toujours (onglet Addons).
       return { ...x, can: x.can || x.on, name: a.name === a.url ? 'Addon' : a.name, logo: a.logo, description: a.description, ok: a.ok, resources: a.resources };
     }),
-    collections: pick('collections', themes()).sort(order('collections')).map((x) => {
+    // Celle dont le profil a sa propre version n'est pas proposee en plus.
+    collections: pick('collections', themes().filter((x) => !collections.versionOf(p.id, x.id))).sort(order('collections')).map((x) => {
       const d = cols.get(x.id);
-      return { ...x, title: d.title, type: d.type, kind: d.kind, rev: d.rev, folders: d.folders.map((f) => ({ id: f.id, title: f.title, sources: f.sources })) };
+      return { ...x, title: d.title, type: d.type, kind: d.kind, copy: d.copy, rev: d.rev, folders: d.folders.map((f) => ({ id: f.id, title: f.title, sources: f.sources })) };
     }),
     iptv: pick('iptv', c.iptv).sort(order('iptv')).map((x) => {
       const s = srcs.get(x.id);
@@ -108,10 +110,10 @@ function choose(p, admin, { kind, id, on } = {}) {
   if (item?.owner) throw error('Choix invalide', 400);
   const has = !!item && onProfile[kind](p).includes(item.id);
   if (!item || !visible(p, admin, kind, item.id, item.owner)) throw error('Accès refusé', 403);
-  // Hors propositions : un utilisateur peut retirer un addon ou une source, pas une collection.
-  const allowed = admin || offered(p, kind, item.id) || (has && !on && kind !== 'collections');
+  // Hors propositions, un utilisateur peut toujours retirer ce qu'il a.
+  const allowed = admin || offered(p, kind, item.id) || (has && !on);
   if (!allowed) throw error('Accès refusé', 403);
-  if (!!on === has) return;
+  if (!!on === has || (on && kind === 'collections' && collections.versionOf(p.id, item.id))) return;
   const mode = (offered(p, 'addons', item.id) && p.setup.addonMode) || c.settings.addonMode;
   if (kind === 'collections') p.collections = on ? [...(p.collections || []), item.id] : p.collections.filter((x) => x !== item.id);
   else if (kind === 'addons') {
@@ -122,30 +124,61 @@ function choose(p, admin, { kind, id, on } = {}) {
   config.save();
 }
 
-/**
- * Bibliotheque a theme creee ou modifiee depuis un profil : par l'admin, elle rejoint celles du
- * serveur ; par l'utilisateur, elle est a lui (seul son profil l'a).
- */
-function saveCollection(p, admin, id, body) {
-  if (id) {
-    const c = collections.byId(id);
-    if (!c || c.id === collections.MAIN_ID || !(c.owner ? c.owner === p.id : admin)) throw error('Accès refusé', 403);
-    return collections.saveManual(id, body);
+// ---- Bibliotheques d'un profil ------------------------------------------------------------------------
+// Tout ce qui est fait depuis un profil, par l'utilisateur ou par l'admin, ne concerne que lui : une
+// bibliotheque creee est a lui, et celle du serveur qu'il modifie devient sa version.
+
+/** fn(theme du profil), sur sa version ; faite pour l'occasion, elle est abandonnee si fn echoue. */
+async function editCollection(p, id, fn) {
+  const v = collections.personal(p, String(id));
+  if (!v) throw error('Bibliothèque introuvable', 404);
+  try {
+    return await fn(v.c);
+  } catch (e) {
+    if (v.fresh) collections.dropPersonal(p, v.c);
+    throw e;
   }
-  if (!admin && config.get().collections.filter((c) => c.owner === p.id).length >= MAX_OWN) throw error(`${MAX_OWN} bibliothèques au plus`, 400);
-  const created = collections.saveManual(null, body, admin ? null : p.id);
+}
+
+/** Cree (id null) ou modifie une bibliotheque a theme depuis un profil. */
+async function saveCollection(p, admin, id, body) {
+  if (id) return editCollection(p, id, (c) => collections.saveManual(c.id, body, null, admin));
+  if (!admin && config.get().collections.filter((c) => c.owner === p.id && !c.from && !c.main).length >= MAX_OWN) throw error(`${MAX_OWN} bibliothèques au plus`, 400);
+  const created = collections.saveManual(null, body, p.id, admin);
   p.collections = [...(p.collections || []), created];
   config.save();
   return created;
 }
 
-function removeCollection(p, id) {
-  const c = collections.byId(id);
-  if (!c || c.owner !== p.id) throw error('Accès refusé', 403);
-  collections.remove(id);
+/** Copie ou deplace un groupe entre deux bibliotheques du profil. */
+function transferGroup(p, fromId, folderId, toId, move) {
+  return editCollection(p, toId, (to) => {
+    // Simple copie : la bibliotheque de depart ne change pas.
+    if (move) return editCollection(p, fromId, (from) => collections.transferGroup(from.id, folderId, to.id, true));
+    const from = collections.isMain({ id: fromId }) ? collections.mainOf(p) : collections.byId(fromId);
+    if (!from || !(from.owner ? from.owner === p.id : collections.isMain(from) || (p.collections || []).includes(from.id))) throw error('Bibliothèque introuvable', 404);
+    return collections.transferGroup(from.id, folderId, to.id);
+  });
 }
 
-/** Miniature d'un theme : pour l'admin, son proprietaire, ou un profil qui l'a ou a qui il est propose. */
-const canSeeCollection = (p, c) => !!p && (c.id === collections.MAIN_ID || visible(p, false, 'collections', c.id, c.owner));
+/** Retire une bibliotheque du profil. La sienne est supprimee ; celle du serveur reste aux autres. */
+function removeCollection(p, id) {
+  const c = collections.byId(id);
+  if (!c || collections.isMain(c) || !(p.collections || []).includes(id) || (c.owner && c.owner !== p.id)) throw error('Bibliothèque introuvable', 404);
+  if (c.owner) return collections.remove(id);
+  p.collections = p.collections.filter((x) => x !== id);
+  config.save();
+}
 
-module.exports = { cleanOffers, open, done, active, view, choose, saveCollection, removeCollection, canSeeCollection };
+/** Le profil revient a la version du serveur. */
+function restoreCollection(p, id) {
+  const c = collections.byId(id);
+  if (c?.owner !== p.id || !(c.from || c.main)) throw error('Bibliothèque introuvable', 404);
+  if (c.from && !collections.byId(c.from)) throw error("La version du serveur n'existe plus", 400);
+  collections.dropPersonal(p, c);
+}
+
+/** Miniature d'un theme : ceux du serveur, que chacun peut ajouter, et les siens. */
+const canSeeCollection = (p, c) => !!p && (!c.owner || c.owner === p.id);
+
+module.exports = { cleanOffers, open, done, active, view, choose, editCollection, saveCollection, transferGroup, removeCollection, restoreCollection, canSeeCollection };
