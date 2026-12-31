@@ -4,6 +4,8 @@
 
 <p align="center">Tes addons Stremio et ta TV en direct dans les apps <b>Jellyfin</b>, <b>Emby</b> et <b>Plex</b>.</p>
 
+<p align="center"><b>Français</b> · <a href="README.en.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a></p>
+
 <p align="center"><a href="https://discordapp.com/invite/ZhWvKVmTuh">Discord</a> · <a href="CHANGELOG.md">Journal des versions</a></p>
 
 Stremfin est un serveur multimédia à héberger chez soi. Il ne stocke pas de films : il va chercher les
