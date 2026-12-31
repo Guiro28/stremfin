@@ -3,7 +3,7 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
-## Non publié
+## 0.5.0 — 2026-12-31
 
 ### Ajouts
 - **Marvel** dans les bibliothèques de Stremfin, en films (18 groupes) et en séries (2 groupes), avec une image par groupe.
