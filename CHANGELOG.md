@@ -317,12 +317,10 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 ## 0.3.1 — 2026-12-20
 
 ### Changements
-- **Proxy externe** : plus aucune mention de WARP, on parle seulement de proxy (SOCKS5 ou HTTP).
-  Le mode s'appelle maintenant « proxy » dans les réglages ; les anciens réglages sont convertis
-  tout seuls au démarrage (addons, lecture et requêtes des sources IPTV). Le test du proxy et la
-  carte « État » n'indiquent plus si WARP est actif.
-- **docker-compose** : plus de conteneur WARP ; le proxy externe y est facultatif (lignes
-  commentées), sinon il se règle dans l'interface.
+- **Proxy externe** : le mode s'appelle maintenant « proxy » (SOCKS5 ou HTTP) dans les réglages ; les
+  anciens réglages sont convertis tout seuls au démarrage (addons, lecture et requêtes des sources IPTV).
+- **docker-compose** : le proxy externe y est facultatif (lignes commentées), sinon il se règle dans
+  l'interface.
 - **README** : présentation Jellyfin, Emby et Plex, résumé des fonctions principales, section
   Conversion vidéo, déploiement Docker et limites mis à jour.
 
@@ -333,8 +331,8 @@ Première version avec les apps Plex. Regroupe aussi les versions de développem
 
 ### Ajouts
 - **Bouton « Tester » du proxy externe** (Réglages › Lecture et réseau) : essaie l'adresse saisie,
-  enregistrée ou non, en passant par le proxy comme les addons. Affiche l'IP de sortie, le lieu,
-  le temps de réponse et si WARP est actif ; signale une sortie par la même IP que le serveur, et
+  enregistrée ou non, en passant par le proxy comme les addons. Affiche l'IP de sortie, le lieu
+  et le temps de réponse ; signale une sortie par la même IP que le serveur et,
   en cas d'échec la raison (connexion refusée, hôte introuvable, pas de réponse, identifiants
   refusés). Une adresse invalide n'est plus testée en passant discrètement par l'IP du serveur.
 - **Apps Plex** : Stremfin est aussi un serveur Plex (port 32400), lié au compte plex.tv ;
@@ -464,7 +462,7 @@ Première version avec les apps Plex. Regroupe aussi les versions de développem
   (profil de lecture) ; une version qu'elle ne lit pas telle quelle est diffusée en HLS avec FFmpeg,
   en ne convertissant que le nécessaire (le son en AAC, l'image en H.264 en 1080p au plus, couleurs
   corrigées pour le HDR). Une avance rapide relance FFmpeg à l'endroit demandé ; FFmpeg lit la
-  source par les mêmes routes que les apps (WARP, proxy) et à deux fois la vitesse de la vidéo au plus.
+  source par les mêmes routes que les apps (proxy compris) et à deux fois la vitesse de la vidéo au plus.
   Les apps qui n'envoient pas de profil (apps TV) lisent tout en direct, comme avant.
 - **Encodeur détecté automatiquement** et vérifié par un essai : NVIDIA (NVENC), Intel (QuickSync,
   VA-API), AMD (VA-API, AMF), Apple (VideoToolbox), sinon le processeur. Réglages › Lecture et réseau
