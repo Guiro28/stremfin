@@ -1086,7 +1086,7 @@ function plexAccountCard(p, linking = null, connect = false) {
   return `<div class="${connect ? 'howto' : 'card'}" id="plexAccount">
     ${connect ? `${connectTitle('Plex', t('Se connecter depuis une app Plex'))}
       ${rows ? `<p class="small muted" style="margin:10px 0 0">${t('Apps Plex : connecte-toi avec le compte Plex lié, Stremfin apparaît dans les serveurs.')}</p>` : `<ol style="margin-bottom:12px"><li>${p.self ? t('Lie ton compte Plex avec le bouton ci-dessous.') : t('Lie le compte Plex de la personne avec le bouton ci-dessous : il rejoint ton foyer Plex.')}</li>
-        <li>${t('Dans l’app Plex, connecte-toi avec ce compte : Stremfin apparaît dans les serveurs.')}</li></ol>`}` : `<div class="card-head"><div><h2>${t('Compte Plex')}</h2><p>${p.self ? t('Lie ton compte Plex : Stremfin apparaîtra dans tes apps Plex, avec ce profil.') : t('Le compte Plex qui regarde avec ce profil dans les apps Plex. Il rejoint ton foyer Plex.')}</p></div></div>`}
+        <li>${t('Dans l’app Plex, connecte-toi avec ce compte : Stremfin apparaît dans les serveurs.')}</li></ol>`}` : `<div class="card-head plex-head"><img class="connection-logo" src="/stremfin/ui/logo-plex.png" alt="${esc(t('Logo {name}', { name: 'Plex' }))}"><div><h2>${t('Compte Plex')}</h2><p>${p.self ? t('Lie ton compte Plex : Stremfin apparaîtra dans tes apps Plex, avec ce profil.') : t('Le compte Plex qui regarde avec ce profil dans les apps Plex. Il rejoint ton foyer Plex.')}</p></div></div>`}
     ${rows || `<p class="small muted">${t('Aucun compte Plex lié.')}</p>`}
     ${wait}
     <div class="row end" style="margin-top:8px;gap:8px;flex-wrap:wrap">

@@ -460,6 +460,8 @@ button.col-mini:hover, button.col-mini:focus-visible { border-color: var(--accen
 /* ---- Fenetre d'avatar : galerie Xperience (reprise de Nuvio Manager) ---- */
 .avatar-dialog { display: grid; gap: 14px; }
 .avatar-upload { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+/* Largeur minimale du texte : sur telephone, les boutons passent dessous au lieu de l'ecraser. */
+.avatar-upload > .grow { flex: 1 1 140px; }
 .avatar-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 14px; max-height: 336px; overflow: auto; padding: 6px; }
 .avatar-choice { width: 82px; height: 82px; padding: 0; border-radius: 50%; overflow: hidden; background: var(--input); border: 2px solid var(--line); justify-self: center; cursor: pointer; }
 .avatar-choice:hover { border-color: var(--accent); }
@@ -481,6 +483,10 @@ button.col-mini:hover, button.col-mini:focus-visible { border-color: var(--accen
 .connection-card .card-head { margin-bottom: 8px; }
 .connection-logo { width: 52px; height: 52px; border-radius: 13px; display: block; object-fit: cover; background: var(--input); border: 1px solid var(--line); }
 .connection-logo.contain { object-fit: contain; padding: 7px; }
+/* Compte Plex (configuration guidee) : logo a cote du titre, a la taille de ceux du suivi. */
+.plex-head { justify-content: flex-start; align-items: flex-start; gap: 12px; flex-wrap: nowrap; }
+.plex-head .connection-logo { flex: none; width: 40px; height: 40px; border-radius: 10px; }
+.plex-head > div { min-width: 0; }
 .connection-ok { color: var(--ok); font-weight: 650; }
 /* Sources de suivi d'un profil : 4 cartes cote a cote, plus compactes. Le logo flotte a cote du
    nom et du bouton ; les reglages passent dessous, sur toute la largeur de la carte. */
