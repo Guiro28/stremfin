@@ -3,6 +3,23 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
+## 0.5.2 — 2027-01-01
+
+### Ajouts
+- **Icône d'une source TV** : un clic sur l'icône d'un abonnement IPTV permet d'envoyer une image ou de donner son adresse.
+- **Voyant des addons** : vert *En ligne* ou rouge *Hors ligne* avec la cause, sur la page *Addons* et dans l'onglet *Addons* d'un
+  profil.
+- **Origine des addons et des sources TV** : dans un profil et dans la configuration guidée, ceux proposés par le serveur sont en
+  violet, avec son nom, et ceux ajoutés par l'utilisateur en turquoise.
+
+### Modifications
+- **TV en direct** : la page a la même présentation que celle des addons. Un clic sur les avatars d'une source change le
+  mode de lecture de chaque profil ou le retire.
+- **Profil et configuration guidée** : *TV en direct* vient juste après *Addons*, avant *Bibliothèques*.
+
+### Corrections
+- **Page d'une source TV** : sur téléphone, elle ne dépasse plus de l'écran.
+
 ## 0.5.1 — 2027-01-01
 
 ### Modifications

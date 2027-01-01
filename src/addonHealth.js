@@ -1,4 +1,4 @@
-// Etat des addons pour le tableau de bord : un addon est en panne quand son manifest ne repond pas
+// Etat des addons (tableau de bord, page Addons, onglet Addons d'un profil) : un addon est en panne quand son manifest ne repond pas
 // (relu quand l'admin regarde la page, au plus toutes les 10 min), ou quand ses dernieres demandes
 // (catalogue, fiche, sources) ont toutes echoue. En memoire, sans adresse ni jeton dans les reponses.
 const config = require('./config');
@@ -51,21 +51,29 @@ async function check(addon) {
   checks.set(addon.url, { at: Date.now(), error, running: false });
 }
 
+/** Le manifest vient d'etre lu pour une autre raison (ajout, bouton Recharger) : inutile de le redemander. */
+const answered = (url) => void checks.set(url, { at: Date.now(), error: null, running: !!checks.get(url)?.running });
+/** Il vient d'echouer : a verifier tout de suite (deux essais), sans attendre le prochain passage. */
+const recheck = (url) => void (checks.get(url)?.running || checks.delete(url));
+
+/** Etat d'un addon de la bibliotheque : { checking, error }, ou null (pas un addon HTTP). Ne fait jamais attendre. */
+function state(l) {
+  if (!/^https?:/i.test(l?.url || '')) return null;
+  check(l).catch(() => {});
+  const c = checks.get(l.url);
+  const k = calls.get(l.url);
+  const failing = k && k.fails >= FAILS && Date.now() - k.at < FRESH ? k.error : null;
+  return { checking: !c?.at, error: c?.error || failing || null };
+}
+
 /** Addons utilises par au moins un profil : [{ name, logo, profiles, checking, error }]. Ne fait jamais attendre. */
 function list() {
   const { addons, profiles } = config.get();
-  const now = Date.now();
   return addons
     .filter((l) => /^https?:/i.test(l.url))
     .map((l) => ({ l, users: profiles.filter((p) => p.addons.some((a) => a.lib === l.id && a.enabled !== false)).length }))
     .filter((x) => x.users)
-    .map(({ l, users }) => {
-      check(l).catch(() => {});
-      const c = checks.get(l.url);
-      const k = calls.get(l.url);
-      const failing = k && k.fails >= FAILS && now - k.at < FRESH ? k.error : null;
-      return { name: l.name || l.manifest?.name || 'Addon', profiles: users, checking: !c?.at, error: c?.error || failing || null };
-    });
+    .map(({ l, users }) => ({ name: l.name || l.manifest?.name || 'Addon', profiles: users, ...state(l) }));
 }
 
-module.exports = { note, list, reason };
+module.exports = { note, answered, recheck, state, list, reason };

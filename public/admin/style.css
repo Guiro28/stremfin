@@ -270,6 +270,9 @@ select option { background: var(--panel-solid); color: var(--text); }
 .badge.ok { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
 .badge.warn { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
 .badge.bad { color: var(--bad); background: var(--bad-soft); border-color: transparent; }
+/* Voyant en ligne / hors ligne d'un addon. */
+.badge.health i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.badge.health.ok i { box-shadow: 0 0 6px currentColor; }
 .badge.accent { color: var(--accent-ink); background: var(--accent-soft); border-color: transparent; }
 
 /* ---- Avatars ---- */
@@ -326,6 +329,16 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--input); pa
 .item:hover { border-color: var(--line-2); }
 .item.off { opacity: .55; }
 .item.dragging { opacity: .95; border-color: var(--accent); box-shadow: var(--shadow); position: relative; z-index: 5; }
+/* Origine d'un addon ou d'une source TV : proposee par le serveur (violet), ajoutee par l'utilisateur (turquoise). */
+.item.from-admin { --origin: var(--accent); --origin-ink: var(--accent-ink); }
+.item.from-user { --origin: var(--accent-2); --origin-ink: var(--accent-2); }
+.item.from-admin, .item.from-user { box-shadow: inset 4px 0 0 var(--origin); }
+.item.from-admin.dragging, .item.from-user.dragging { box-shadow: inset 4px 0 0 var(--origin), var(--shadow); }
+.badge.origin { color: var(--origin-ink); background: color-mix(in srgb, var(--origin) 16%, transparent); border-color: color-mix(in srgb, var(--origin) 45%, transparent); }
+.badge.origin { max-width: 100%; min-width: 0; }
+.badge.origin svg { flex: none; width: 13px; height: 13px; }
+/* Long nom de serveur ou de profil : coupe proprement (entier au survol). */
+.badge.origin span { overflow: hidden; text-overflow: ellipsis; }
 .item .handle { cursor: grab; color: var(--faint); padding: 4px; touch-action: none; display: grid; place-items: center; border-radius: 6px; border: 0; background: none; font: inherit; }
 .item .handle:focus-visible { outline: 2px solid var(--accent); }
 .item .handle:hover { color: var(--text); background: var(--line); }

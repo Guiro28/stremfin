@@ -18,6 +18,7 @@ const ICONS = {
   film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
   tv: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 2l4 4 4-4"/>',
   wrench: '<path d="M14.5 6.5a4 4 0 0 0 5.2 5.2L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 0-5.2-5.2l2.8 2.8-2 2-2.8-2.8"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.7-4 3.8-6.5 7.5-6.5s6.8 2.5 7.5 6.5"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -651,8 +652,8 @@ function invitesCard(list, fresh) {
 /** Listes a proposer dans une invitation : addons, bibliotheques et sources du serveur. */
 const OFFERS = [
   ['addons', 'Addons', 'Addons du serveur, avec leur compte (debrid…). Leur adresse n’est pas montrée dans son espace.'],
-  ['collections', 'Bibliothèques', ''],
-  ['iptv', 'TV en direct', 'Les connexions simultanées du compte sont partagées.']
+  ['iptv', 'TV en direct', 'Les connexions simultanées du compte sont partagées.'],
+  ['collections', 'Bibliothèques', '']
 ];
 
 async function inviteDialog() {
@@ -741,8 +742,8 @@ const PROFILE_TABS = [
   { id: 'prefs', label: 'Préférences', icon: 'sliders' },
   { id: 'home', label: 'Accueil', icon: 'dashboard' },
   { id: 'addons', label: 'Addons', icon: 'puzzle' },
-  { id: 'libraries', label: 'Bibliothèques', icon: 'layers' },
   { id: 'iptv', label: 'TV en direct', icon: 'tv' },
+  { id: 'libraries', label: 'Bibliothèques', icon: 'layers' },
   { id: 'tracking', label: 'Source de suivi', icon: 'refresh' },
   { id: 'downloads', label: 'Téléchargements', icon: 'download' },
   { id: 'devices', label: 'Appareils', icon: 'devices' }
@@ -1269,16 +1270,71 @@ function tabHome(host, p) {
   plexHomeEditor(host.querySelector('#plexHomeBox'), p.id);
 }
 
+/**
+ * D'ou vient un addon ou une source TV d'un profil : du serveur (violet, avec son nom) ou de l'utilisateur (turquoise).
+ * source : les textes d'une source TV. Va avec la classe originClass() de la ligne.
+ */
+function originBadge(mine, name, source = false) {
+  const self = state.role !== 'admin';
+  const server = state.info?.serverName || 'Stremfin';
+  const text = !mine ? (source ? t('Proposée par {name}', { name: server }) : t('Proposé par {name}', { name: server }))
+    : self ? (source ? t('Ajoutée par toi') : t('Ajouté par toi'))
+      : source ? t('Ajoutée par {name}', { name }) : t('Ajouté par {name}', { name });
+  const hint = mine && source ? `${text}. ${t('Source privée : seul ce profil l’utilise.')}` : text;
+  return `<span class="badge origin" title="${esc(hint)}">${icon(mine ? 'user' : 'server')}<span>${esc(text)}</span></span>`;
+}
+const originClass = (mine) => (mine ? 'from-user' : 'from-admin');
+
+/** Panne d'un addon, en clair. */
+function addonTrouble(e) {
+  if (e.code === 'refused') return t('accès refusé (HTTP {n})', { n: e.http });
+  if (e.code === 'limited') return t('trop de demandes, il fait patienter');
+  if (e.code === 'missing') return t('adresse introuvable (HTTP 404)');
+  if (e.code === 'http') return t('erreur de l’addon (HTTP {n})', { n: e.http });
+  if (e.code === 'timeout') return t('ne répond pas à temps');
+  if (e.code === 'invalid') return t('réponse illisible');
+  return t('injoignable');
+}
+
+/** Voyant d'un addon : vert en ligne, rouge hors ligne (avec la cause), gris tant qu'on ne sait pas. */
+function healthLight(h) {
+  if (!h) return '';
+  if (h.error) return `<span class="badge health bad"><i></i>${t('Hors ligne')}</span> <span class="small faint">${addonTrouble(h.error)}</span>`;
+  return h.checking ? `<span class="badge health"><i></i>${t('Vérification…')}</span>` : `<span class="badge health ok"><i></i>${t('En ligne')}</span>`;
+}
+const healthHtml = (id, h) => `<span class="addon-health" data-health="${esc(id)}">${healthLight(h)}</span>`;
+
+/** Tient les voyants de `root` a jour (adresse qui rend { id: etat }) tant qu'il est a l'ecran. */
+function watchHealth(root, url, states) {
+  if (!root) return;
+  const pending = (list) => Object.values(list).some((h) => h?.checking);
+  const later = (list) => setTimeout(tick, pending(list) ? 2500 : 60e3);
+  async function tick() {
+    if (!root.isConnected) return;
+    if (!document.hidden) {
+      try {
+        states = await api('GET', url);
+        for (const el of $$('[data-health]', root)) {
+          const html = healthLight(states[el.dataset.health]);
+          if (el.dataset.html !== html) el.innerHTML = el.dataset.html = html;
+        }
+      } catch {}
+    }
+    later(states);
+  }
+  later(states);
+}
+
 function tabAddons(el, p) {
   el.innerHTML = `<div class="card">
     <div class="card-head"><div><h2>${t('Addons Stremio')}</h2><p>${t("L'ordre compte : pour une fiche, le premier addon capable de la fournir est utilisé (après TMDB).")} ${p.self ? '' : t('Un addon ajouté ici rejoint aussi la bibliothèque du serveur (page Addons).')}</p></div>
       <div class="row">${p.self ? '' : `<button class="btn sm" id="pickAddons">${icon('puzzle')}${t('Depuis la bibliothèque')}</button><button class="btn sm" id="copyAddons">${icon('copy')}${t('Copier depuis…')}</button>`}<button class="btn sm" id="refreshAddons">${icon('refresh')}${t('Recharger')}</button></div></div>
     <form class="row" id="addAddon" style="margin-bottom:16px"><input class="grow" name="url" type="url" placeholder="${esc(t('https://…/manifest.json ou stremio://…'))}" style="width:auto" required>
       <button class="btn primary" type="submit">${icon('plus')}${t('Ajouter')}</button></form>
-    ${p.addons.length ? `<div class="list" id="addonList">${p.addons.map((a) => `<div class="item ${a.enabled ? '' : 'off'}" data-key="${esc(a.url)}">
+    ${p.addons.length ? `<div class="list" id="addonList">${p.addons.map((a) => `<div class="item ${originClass(a.mine)} ${a.enabled ? '' : 'off'}" data-key="${esc(a.url)}">
         ${handleBtn(p.addons.length < 2)}
         <div class="logo">${a.logo ? `<img src="${esc(a.logo)}" alt="" loading="lazy" onerror="this.remove()">` : icon('puzzle')}</div>
-        <div class="body"><div class="title">${esc(a.name)} ${a.version ? `<span class="faint small">v${esc(a.version)}</span>` : ''} ${a.ok ? '' : `<span class="badge bad">${t('Injoignable')}</span>`}</div>
+        <div class="body"><div class="title">${esc(a.name)} ${a.version ? `<span class="faint small">v${esc(a.version)}</span>` : ''} ${originBadge(a.mine, p.name)} ${healthHtml(a.lib, a.health)}</div>
           <div class="meta">${a.resources.map((r) => `<span class="badge">${esc(r)}</span>`).join('')}${a.description ? `<span class="small">${esc(a.description.slice(0, 120))}</span>` : ''}</div></div>
         <div class="actions">
           ${a.catalogCount ? `<button class="btn sm ${a.catalogsHidden ? '' : 'ghost'}" data-cats="${a.index}" title="${esc(a.catalogsHidden ? t('Ses catalogues ne sont pas proposés comme bibliothèques') : t('Ses catalogues sont proposés dans Bibliothèques'))}">${icon('layers')}${a.catalogsHidden ? t('Catalogues masqués') : t('{n} catalogue(s)', { n: a.catalogCount })}</button>` : ''}
@@ -1301,6 +1357,7 @@ function tabAddons(el, p) {
     refresh(await busy($('#addAddon button'), () => api('POST', `/profiles/${p.id}/addons`, { url: e.target.url.value }), t('Addon ajouté')));
   };
   if ($('#pickAddons')) $('#pickAddons').onclick = async () => refresh(await window.StremfinLibrary.pickForProfile(p));
+  watchHealth($('#addonList'), `/profiles/${p.id}/addons/health`, p.addons.map((a) => a.health));
   $('#refreshAddons').onclick = async (e) => refresh(await busy(e.currentTarget, () => api('POST', `/profiles/${p.id}/addons/refresh`), t('Manifests rechargés')));
   if ($('#copyAddons')) $('#copyAddons').onclick = async () => {
     const others = (await api('GET', '/profiles')).filter((o) => o.id !== p.id);
@@ -1536,7 +1593,11 @@ PAGES.devices = async (main) => {
 /** Enregistre une partie des reglages et met a jour l'etat local. */
 async function saveSettings(btn, patch) {
   const s = await busy(btn, () => api('PUT', '/settings', patch), t('Réglages enregistrés'));
-  if (s) state.settings = s;
+  if (s) {
+    state.settings = s;
+    // Nom du serveur change : repris tout de suite par les pages des profils.
+    if (state.info) state.info.serverName = s.serverName;
+  }
   return s;
 }
 

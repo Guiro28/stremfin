@@ -72,6 +72,7 @@ function view(p, admin) {
     const on = new Set(onProfile[kind](p));
     return list.filter((x) => visible(p, admin, kind, x.id, x.owner)).map((x) => ({ id: x.id, on: on.has(x.id), own: !!x.owner, can: can(kind, x.id, x.owner) }));
   };
+  const mine = new Set(p.addons.filter((a) => a.own).map((a) => a.lib));
   const libs = new Map(addons.list().map((a) => [a.id, a]));
   const byId = (list) => new Map(list.map((x) => [x.id, x]));
   const cols = byId(collections.list());
@@ -87,7 +88,7 @@ function view(p, admin) {
     addons: pick('addons', c.addons).sort(order('addons')).map((x) => {
       const a = libs.get(x.id);
       // Un addon du profil se retire toujours (onglet Addons).
-      return { ...x, can: x.can || x.on, name: a.name === a.url ? 'Addon' : a.name, logo: a.logo, description: a.description, ok: a.ok, resources: a.resources };
+      return { ...x, mine: mine.has(x.id), can: x.can || x.on, name: a.name === a.url ? 'Addon' : a.name, logo: a.logo, description: a.description, ok: a.ok, resources: a.resources };
     }),
     // Celle dont le profil a sa propre version n'est pas proposee en plus.
     collections: pick('collections', themes().filter((x) => !collections.versionOf(p.id, x.id))).sort(order('collections')).map((x) => {
@@ -96,7 +97,7 @@ function view(p, admin) {
     }),
     iptv: pick('iptv', c.iptv).sort(order('iptv')).map((x) => {
       const s = srcs.get(x.id);
-      return { ...x, can: x.can || x.on, name: s.name, kind: s.kind, channels: require('./iptv/store').counts(s.id).shown };
+      return { ...x, can: x.can || x.on, name: s.name, image: s.image || null, kind: s.kind, channels: require('./iptv/store').counts(s.id).shown };
     })
   };
 }

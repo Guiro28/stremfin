@@ -66,27 +66,35 @@ function accountLine(s) {
   return parts.join(' · ');
 }
 
-function sourceCard(s, admin) {
-  const err = s.error ? `<p class="small" style="color:var(--bad)">${icon('alert')} ${esc(t(s.error))}</p>` : '';
-  return `<article class="card iptv-source">
-    <div class="iptv-source-top">
-      <div class="iptv-source-icon">${icon('tv')}</div>
-      <div class="grow" style="min-width:0">
-        <div class="iptv-source-name">${esc(s.name)} <span class="badge neutral">${esc(kindLabel(s.kind))}</span>
-          ${s.private ? `<span class="badge accent" title="${esc(t('Ajoutée par un utilisateur : seul son profil l’utilise'))}">${esc(s.ownerName ? t('Privée · {name}', { name: s.ownerName }) : t('Privée'))}</span>` : ''}
-          ${s.refreshing ? `<span class="badge warn">${esc(t('Téléchargement…'))}</span>` : ''}</div>
-        <p class="small muted">${esc(s.host)}${s.mac ? ' · ' + esc(s.mac) : ''}${s.username ? ' · ' + esc(s.username) : ''}${accountLine(s) ? ' · ' + esc(accountLine(s)) : ''}</p>
-        <p class="small muted">${t('{shown} chaîne(s) affichée(s) sur {total}', { shown: num(s.counts.shown), total: num(s.counts.channels) })}${s.counts.archive ? ' · ' + t('{n} avec replay', { n: num(s.counts.archive) }) : ''} · ${t('mise à jour {when}', { when: ago(s.lastRefresh) })}</p>
-        ${err}
-      </div>
-      <div class="iptv-source-actions">
-        ${admin && !s.private ? `<span class="badge neutral">${esc(s.users.length === 1 ? t('1 profil') : t('{n} profils', { n: s.users.length }))}</span>` : ''}
+/** Icone choisie pour une source, sinon une television. */
+const sourceImg = (s) => (s.image ? `<img src="${esc(s.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '');
+/** La meme, en bouton : un clic la change. */
+const sourceLogo = (s, size = '') =>
+  `<button type="button" class="addon-logo iptv-logo ${size}" data-icon="${esc(s.id)}" title="${esc(t('Changer l’icône'))}" aria-label="${esc(t('Changer l’icône'))}">${icon('tv')}${sourceImg(s)}<i class="iptv-logo-edit">${icon('camera')}</i></button>`;
+
+/** Carte d'une source, avec la presentation de la page Addons (library.js, library.css). */
+function sourceCard(s) {
+  const account = [s.host, s.mac, s.username].filter(Boolean).join(' · ');
+  const counts = `${t('{shown} chaîne(s) affichée(s) sur {total}', { shown: num(s.counts.shown), total: num(s.counts.channels) })}${s.counts.archive ? ' · ' + t('{n} avec replay', { n: num(s.counts.archive) }) : ''}`;
+  return `<article class="addon library-addon"><div class="addon-top">
+    <div class="library-addon-identity">${sourceLogo(s)}
+      <div class="library-addon-copy">
+        <div class="addon-name iptv-name">${esc(s.name)} <span class="faint small">${esc(kindLabel(s.kind))}</span>
+          ${s.private ? `<span class="badge" title="${esc(t('Ajoutée par un utilisateur : seul son profil l’utilise'))}">${esc(s.ownerName ? t('Privée · {name}', { name: s.ownerName }) : t('Privée'))}</span>` : ''}
+          ${s.refreshing ? `<span class="badge neutral">${esc(t('Téléchargement…'))}</span>` : ''}</div>
+        <p class="url" title="${esc(account)}">${esc(account)}</p>
+        <p class="iptv-info">${counts} · ${t('mise à jour {when}', { when: ago(s.lastRefresh) })}</p>
+        ${accountLine(s) ? `<p class="iptv-info">${esc(accountLine(s))}</p>` : ''}
+        ${s.error ? `<p class="iptv-info iptv-error">${icon('alert')}<span>${esc(t(s.error))}</span></p>` : ''}
+      </div></div>
+    <div class="lib-row-right">${s.private ? '' : window.StremfinLibrary.usageControl(s.id, s.users)}
+      <div class="actions">
         <a class="btn sm primary" href="${baseHash()}/${s.id}">${esc(t('Gérer'))}</a>
-        <button class="btn sm" data-refresh="${s.id}" title="${esc(t('Télécharger à nouveau la liste'))}">${icon('refresh')}</button>
-        ${admin && !s.private ? `<button class="btn sm" data-assign="${s.id}">${esc(t('Attribuer'))}</button>` : ''}
-        <button class="btn sm ghost" data-remove="${s.id}" title="${esc(t('Retirer'))}">${icon('trash')}</button>
-      </div>
-    </div></article>`;
+        ${s.private ? '' : `<button class="btn sm" data-assign="${s.id}">${esc(t('Attribuer'))}</button>`}
+        <button class="btn sm" data-refresh="${s.id}" title="${esc(t('Télécharger à nouveau la liste'))}" aria-label="${esc(t('Télécharger à nouveau la liste'))}">${icon('refresh')}</button>
+        <button class="btn sm ghost" data-remove="${s.id}">${esc(t('Retirer'))}</button>
+      </div></div>
+  </div></article>`;
 }
 
 /** Fenetre d'ajout en deux etapes : le compte, puis ce qu'on importe et les groupes. */
@@ -212,33 +220,47 @@ document.addEventListener('click', (e) => {
   $$('.iptv-group-pick:not([hidden]) input', visiblePane(e.target.closest('form'))).forEach((b) => (b.checked = all));
 });
 
-async function assignDialog(s, view) {
-  const profiles = view.profiles || [];
-  const r = await modal({
+// Lecture des chaines par profil : libelles courts des boutons (memes modes que MODE_LABELS).
+const USAGE_MODES = [['none', 'À la source'], ['direct', 'Via le serveur'], ['proxy', 'Proxy externe']];
+
+/** Attribution a des profils : fenetre de la page Addons. */
+const assignDialog = (s, view) =>
+  window.StremfinLibrary.assignToProfiles(s, view, {
+    path: '/iptv',
     title: t('Attribuer « {name} »', { name: s.name }),
-    okLabel: t('Attribuer'),
-    body: `<div class="stack">
-      <div class="iptv-group-list">${profiles.map((p) => `<label class="check-label"><input type="checkbox" value="${p.id}" ${s.users.some((u) => u.profileId === p.id) ? 'checked disabled' : ''}> ${esc(p.name)}</label>`).join('')}</div>
-      <div class="field"><label>${t('Lecture des chaînes')}</label><select name="mode">${modeOptions(view.defaultMode === 'proxy' && view.external ? 'proxy' : 'direct', s.kind, s.hasBackups)}</select>
-        ${view.external ? '' : `<span class="help">${t('Proxy externe : à configurer dans Réglages → Lecture et réseau.')}</span>`}</div>
-    </div>`,
-    onOk: (f) => {
-      const ids = $$('input[type=checkbox]:not(:disabled)', f).filter((b) => b.checked).map((b) => b.value);
-      if (!ids.length) throw new Error(t('Sélectionne au moins un profil.'));
-      return api('POST', `/iptv/${s.id}/assign`, { profiles: ids, mode: f.mode.value });
+    modeLabel: t('Lecture des chaînes'),
+    modeOptions: modeOptions(view.defaultMode === 'proxy' && view.external ? 'proxy' : 'direct', s.kind, s.hasBackups),
+    help: t('Les profils qui ont déjà cette source prennent le mode choisi.')
+  });
+
+/** Profils d'une source (clic sur les avatars) : mode de lecture de chacun, ou retrait. */
+const sourceUsage = (s, view) =>
+  window.StremfinLibrary.usageDialog(s, view, {
+    modes: USAGE_MODES.filter(([m]) => !(s.hasBackups && m === 'none')),
+    help: t('Choisis comment chaque profil lit les chaînes, puis enregistre. « À la source » : l’app lit le flux elle-même et voit tes identifiants.'),
+    save: async (changes) => {
+      const results = [];
+      for (const { profileId, mode } of changes) {
+        try {
+          await api('PATCH', `/profiles/${profileId}/iptv/${s.id}`, mode === 'remove' ? { remove: true } : { mode });
+          results.push({ ok: true });
+        } catch {
+          results.push({ ok: false });
+        }
+      }
+      return { ...(await api('GET', '/iptv')), results, applied: results.filter((r) => r.ok).length };
     }
   });
-  if (r) toast(t('{n} profil(s) mis à jour.', { n: r.applied }));
-  return r;
-}
 
 function bindSourceList(root, view, rerender) {
   root.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-refresh],[data-assign],[data-remove]');
+    const b = e.target.closest('[data-icon],[data-usage],[data-refresh],[data-assign],[data-remove]');
     if (!b) return;
-    const s = view.sources.find((x) => x.id === (b.dataset.refresh || b.dataset.assign || b.dataset.remove));
+    const s = view.sources.find((x) => x.id === (b.dataset.icon || b.dataset.usage || b.dataset.refresh || b.dataset.assign || b.dataset.remove));
     if (!s) return;
-    if (b.dataset.refresh) rerender(await busy(b, () => api('POST', `/iptv/${s.id}/refresh`), t('Liste téléchargée')));
+    if (b.dataset.icon) sourceIcon(s, rerender);
+    else if (b.dataset.refresh) rerender(await busy(b, () => api('POST', `/iptv/${s.id}/refresh`), t('Liste téléchargée')));
+    else if (b.dataset.usage) rerender(await sourceUsage(s, view));
     else if (b.dataset.assign) rerender(await assignDialog(s, view));
     else if (await confirmDialog(t('Retirer « {name} » ?', { name: s.name }), t('Ses chaînes, groupes et modifications disparaissent de tous les profils.'), t('Retirer'), true)) {
       rerender(await busy(null, () => api('DELETE', `/iptv/${s.id}`), t('Source retirée')));
@@ -254,12 +276,13 @@ async function renderSources(main, view = null) {
   const server = view.sources.filter((s) => !s.private);
   const priv = view.sources.filter((s) => s.private);
   main.innerHTML = `${head(t('TV en direct'), t('Comptes Xtream Codes, listes M3U et portails Stalker : leurs chaînes deviennent la TV en direct des apps, et les films et séries des comptes Xtream et des listes M3U, des bibliothèques.'), `<button class="btn primary" id="iptvAdd">${icon('plus')}${t('Ajouter une source')}</button>`)}
-    <div class="card"><div class="setting" style="border:0;padding:0"><div class="text"><b>${t('Mise à jour des listes et des guides')}</b><span>${t('Toutes les combien d’heures les listes, les guides et la VOD sont téléchargés à nouveau (1 à 168).')} ${t('Un abonnement à la fois, avec 5 minutes de pause entre deux. Les abonnements de secours sont vérifiés une fois par jour.')}</span></div>
-      <div class="control"><div class="row"><input id="iptvHours" type="number" min="1" max="168" step="1" value="${view.refreshHours}" style="width:90px"><span class="muted">h</span></div></div></div></div>
-    <div class="stack" id="iptvList">
-      ${server.length ? server.map((s) => sourceCard(s, true)).join('') : `<div class="card empty">${icon('tv')}<p>${t('Aucune source IPTV. Ajoute un compte Xtream ou une liste M3U.')}</p></div>`}
-      ${priv.length ? `<h2 style="margin-top:12px">${t('Sources privées des utilisateurs')}</h2><p class="small muted">${t('Ajoutées par les utilisateurs eux-mêmes : chacune ne sert qu’à son profil.')}</p>${priv.map((s) => sourceCard(s, true)).join('')}` : ''}
-    </div>`;
+    <div class="nm-lib" id="iptvList">
+      ${server.length ? `<div class="list">${server.map(sourceCard).join('')}</div>` : `<div class="empty"><div class="empty-symbol">${icon('tv')}</div><h2>${t('Aucune source pour le moment.')}</h2><p class="muted">${t('Ajoute un compte Xtream, une liste M3U ou un portail Stalker, puis attribue-le aux profils.')}</p></div>`}
+      ${priv.length ? `<div class="iptv-private"><h2>${t('Sources privées des utilisateurs')}</h2><p class="muted">${t('Ajoutées par les utilisateurs eux-mêmes : chacune ne sert qu’à son profil.')}</p></div><div class="list">${priv.map(sourceCard).join('')}</div>` : ''}
+    </div>
+    <div class="card iptv-hours"><div class="setting" style="border:0;padding:0"><div class="text"><b>${t('Mise à jour des listes et des guides')}</b><span>${t('Toutes les combien d’heures les listes, les guides et la VOD sont téléchargés à nouveau (1 à 168).')} ${t('Un abonnement à la fois, avec 5 minutes de pause entre deux. Les abonnements de secours sont vérifiés une fois par jour.')}</span></div>
+      <div class="control"><div class="row"><input id="iptvHours" type="number" min="1" max="168" step="1" value="${view.refreshHours}" style="width:90px"><span class="muted">h</span></div></div></div></div>`;
+  window.StremfinLibrary.dropBrokenImages(main);
   $('#iptvAdd').onclick = async () => {
     const r = await addSourceDialog(view);
     if (r) {
@@ -292,10 +315,11 @@ async function sourcePage(main, id, section = 'summary', back = '') {
   }
   const base = `${baseHash()}/${s.id}`;
   main.innerHTML = `<div class="row" style="margin-bottom:14px"><a class="btn ghost sm" href="${back || baseHash()}">${t('← TV en direct')}</a></div>
-    ${head(`${esc(s.name)} <span class="badge neutral">${esc(kindLabel(s.kind))}</span>`, `${esc(s.host)}${s.mac ? ' · ' + esc(s.mac) : ''}${s.username ? ' · ' + esc(s.username) : ''}`, `<button class="btn" id="srcRefresh">${icon('refresh')}${t('Télécharger à nouveau')}</button><button class="btn" id="srcEdit">${t('Modifier le compte')}</button>`)}
+    ${head(`<span class="iptv-title"><span class="nm-lib">${sourceLogo(s, 'addon-logo-md')}</span><span>${esc(s.name)} <span class="badge neutral">${esc(kindLabel(s.kind))}</span></span></span>`, `${esc(s.host)}${s.mac ? ' · ' + esc(s.mac) : ''}${s.username ? ' · ' + esc(s.username) : ''}`, `<button class="btn" id="srcRefresh">${icon('refresh')}${t('Télécharger à nouveau')}</button><button class="btn" id="srcEdit">${t('Modifier le compte')}</button>`)}
     <nav class="tabs">${SECTIONS.map(([k, l]) => `<a class="tab ${k === section ? 'active' : ''}" href="${base}/${k}">${esc(t(l))}</a>`).join('')}</nav>
     <div id="srcBody"></div>`;
   $('#srcRefresh').onclick = async (e) => (await busy(e.currentTarget, () => api('POST', `/iptv/${s.id}/refresh`), t('Liste téléchargée'))) && render();
+  $('[data-icon]', main).onclick = () => sourceIcon(s, () => render());
   $('#srcEdit').onclick = async () => (await editAccount(s)) && render();
   const body = $('#srcBody');
   if (section === 'groups') return groupsSection(body, s);
@@ -732,11 +756,23 @@ function bindNames(list, max, find, read, send, apply) {
 }
 
 /** Image d'un groupe : celle de son tag dans les apps Emby (onglet Tags de la TV en direct). */
-function groupImage(s, g, again, path = 'groups') {
-  const url = `/iptv/${s.id}/${path}/image?key=${encodeURIComponent(g.key)}`;
-  modal({
+const groupImage = (s, g, again, path = 'groups') =>
+  imageDialog(g, `/iptv/${s.id}/${path}/image?key=${encodeURIComponent(g.key)}`, again, {
     title: t('Image de « {name} »', { name: g.name || t('Sans groupe') }),
-    lead: t('Image du groupe dans les apps Emby (TV en direct, onglet Tags), pour tous les profils. PNG, JPEG, WebP ou GIF, 3 Mo max.'),
+    lead: t('Image du groupe dans les apps Emby (TV en direct, onglet Tags), pour tous les profils. PNG, JPEG, WebP ou GIF, 3 Mo max.')
+  });
+
+/** Icone d'une source : clic sur celle de sa carte ou de sa page. */
+const sourceIcon = (s, again) =>
+  imageDialog(s, `/iptv/${s.id}/image`, again, {
+    title: t('Icône de « {name} »', { name: s.name }),
+    lead: t('Affichée dans Stremfin à côté de la source. Une image carrée rend mieux. PNG, JPEG, WebP ou GIF, 3 Mo max.')
+  });
+
+/** Fenetre commune : envoyer une image, donner son adresse ou la retirer. again(reponse) apres un changement. */
+function imageDialog(g, url, again, texts) {
+  modal({
+    ...texts,
     okLabel: t("Enregistrer l'adresse"),
     body: `<div class="stack">
       ${g.image ? `<img src="${esc(g.image)}" alt="" style="max-width:100%;max-height:220px;border-radius:10px;object-fit:contain;background:var(--input)">` : ''}
@@ -748,7 +784,7 @@ function groupImage(s, g, again, path = 'groups') {
     onOk: async (f) => {
       if (!f.url.value.trim()) throw new Error(t('Indique une adresse, ou envoie une image'));
       const r = await api('PUT', url, { url: f.url.value.trim() });
-      if (r) again();
+      if (r) again(r);
       return r;
     }
   });
@@ -759,15 +795,17 @@ function groupImage(s, g, again, path = 'groups') {
     ev.target.value = '';
     if (!file) return;
     if (file.size > 3 * 1024 * 1024) return toast(t('Image trop lourde (3 Mo max.)'), true);
-    if (await busy($('#gImgUpload'), () => api('PUT', url, file), t('Image enregistrée'))) {
+    const r = await busy($('#gImgUpload'), () => api('PUT', url, file), t('Image enregistrée'));
+    if (r) {
       close();
-      again();
+      again(r);
     }
   };
   if ($('#gImgDel')) $('#gImgDel').onclick = async () => {
-    if (await busy($('#gImgDel'), () => api('DELETE', url), t('Image retirée'))) {
+    const r = await busy($('#gImgDel'), () => api('DELETE', url), t('Image retirée'));
+    if (r) {
       close();
-      again();
+      again(r);
     }
   };
 }
@@ -1518,10 +1556,10 @@ async function profileTab(el, p, sub = []) {
   el.innerHTML = `<div class="card">
     <div class="card-head"><div><h2>${t('TV en direct')}</h2><p>${t('Les chaînes des sources actives apparaissent dans « TV en direct » des apps Jellyfin, dans cet ordre.')}</p></div>
       <div class="row">${p.self ? `<button class="btn sm primary" id="iptvAddMine">${icon('plus')}${t('Ajouter ma source')}</button>` : `<a class="btn sm" href="#/iptv">${t('Gérer les sources')}</a>`}</div></div>
-    ${fresh.iptv.length ? `<div class="list" id="iptvProfileList">${fresh.iptv.map((a) => `<div class="item ${a.enabled ? '' : 'off'}" data-key="${esc(a.id)}">
+    ${fresh.iptv.length ? `<div class="list" id="iptvProfileList">${fresh.iptv.map((a) => `<div class="item ${originClass(a.private)} ${a.enabled ? '' : 'off'}" data-key="${esc(a.id)}">
       ${handleBtn(fresh.iptv.length < 2)}
-      <div class="logo">${icon('tv')}</div>
-      <div class="body"><div class="title">${esc(a.name)} <span class="badge neutral">${esc(kindLabel(a.kind))}</span>${a.private ? ` <span class="badge accent">${t('Privée')}</span>` : ''}</div>
+      <div class="logo">${a.image ? sourceImg(a) : icon('tv')}</div>
+      <div class="body"><div class="title">${esc(a.name)} <span class="badge neutral">${esc(kindLabel(a.kind))}</span> ${originBadge(a.private, p.name, true)}</div>
         <div class="meta"><span class="small muted">${t('{n} chaîne(s)', { n: num(a.channels) })}</span></div></div>
       <div class="actions">
         <select data-mode="${esc(a.id)}" style="width:auto;max-width:100%" title="${esc(t('Lecture des chaînes'))}">${modeOptions(a.mode, a.kind, a.relayed)}</select>

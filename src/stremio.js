@@ -37,6 +37,7 @@ function log(...args) {
 async function fetchManifest(url) {
   const m = await getJson(url, { upstream: upstream(), timeout: 15000 });
   if (!m || !m.id) throw new Error('Manifest invalide');
+  addonHealth.answered(url);
   return m;
 }
 
@@ -57,6 +58,7 @@ async function refreshManifests(profile = null, force = false) {
           l.manifest = await fetchManifest(l.url);
           changed = true;
         } catch (e) {
+          addonHealth.recheck(l.url);
           log(`[addon] manifest KO ${l.url}: ${e.message}`);
         }
       })

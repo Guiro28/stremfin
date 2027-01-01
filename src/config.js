@@ -647,7 +647,10 @@ function removeProfile(id) {
   if (orphans.length) {
     state.iptv = state.iptv.filter((s) => s.owner !== id);
     try {
-      for (const s of orphans) require('./iptv/store').drop(s.id);
+      for (const s of orphans) {
+        require('./iptv/store').drop(s.id);
+        require('./libraryImages').dropFile(s.image);
+      }
     } catch {}
   }
   if (state.profiles.length !== before) save();

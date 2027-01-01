@@ -341,6 +341,7 @@ function describe(s, viewer) {
     id: s.id,
     kind: s.kind,
     name: s.name,
+    image: s.image || null,
     host: fetch.redact(addressOf(s)),
     username: s.kind === 'm3u' ? undefined : s.username,
     hasPassword: s.kind === 'm3u' ? undefined : !!s.password,
@@ -671,6 +672,7 @@ function remove(id) {
   c.iptv = c.iptv.filter((x) => x !== s);
   for (const p of c.profiles) p.iptv = (p.iptv || []).filter((a) => a.lib !== s.id);
   config.save();
+  require('./libraryImages').dropFile(s.image);
   store.drop(s.id);
   vod.drop(s.id);
   if (s.kind === 'stalker') {

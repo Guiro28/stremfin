@@ -110,18 +110,19 @@ function bindSelectAll(root, button, boxes) {
   };
 }
 
+// Les avatars + le nombre de profils ouvrent la fenetre des modes par profil (usageDialog).
+const avatarStack = (users) =>
+  `<span class="lib-avatar-stack">${users.slice(0, 5).map((u) => profileAvatar(u)).join("")}${users.length > 5 ? `<span class="lib-avatar-more">+${users.length - 5}</span>` : ""}</span>`;
+const usageControl = (id, users) =>
+  users.length
+    ? `<button type="button" class="lib-usage btn sm" data-usage="${esc(id)}" title="${esc(t("Gérer les profils"))}">${avatarStack(users)}<span class="badge neutral lib-count">${esc(users.length === 1 ? t("1 profil") : t("{n} profils", { n: users.length }))}</span></button>`
+    : `<span class="badge neutral lib-count lib-count-empty">${esc(t("Aucun profil"))}</span>`;
+
 async function renderLibrary(main, lib = null) {
   lib = lib || (await api("GET", "/library"));
   const rerender = (next) => next && renderLibrary(main, next);
-  // Les avatars + le nombre de profils ouvrent la fenetre des modes par profil.
-  const stack = (users) =>
-    `<span class="lib-avatar-stack">${users.slice(0, 5).map((u) => profileAvatar(u)).join("")}${users.length > 5 ? `<span class="lib-avatar-more">+${users.length - 5}</span>` : ""}</span>`;
-  const usageControl = (a, users) =>
-    users.length
-      ? `<button type="button" class="lib-usage btn sm" data-usage="${esc(a.id)}" title="${esc(t("Gérer les profils"))}">${stack(users)}<span class="badge neutral lib-count">${esc(users.length === 1 ? t("1 profil") : t("{n} profils", { n: users.length }))}</span></button>`
-      : `<span class="badge neutral lib-count lib-count-empty">${esc(t("Aucun profil"))}</span>`;
   const card = (a) =>
-    `<article class="addon library-addon"><div class="addon-top"><div class="library-addon-identity">${addonLogoHtml(a)}<div class="library-addon-copy"><div class="addon-name">${esc(a.name)} ${a.version ? `<span class="faint small">v${esc(a.version)}</span>` : ""} ${a.ok ? "" : `<span class="badge bad">${esc(t("Injoignable"))}</span>`}</div><p class="url" title="${esc(a.url)}">${esc(a.url)}</p></div></div><div class="lib-row-right">${usageControl(a, a.users)}<div class="actions"><button class="btn sm" data-edit="${a.id}">${esc(t("Modifier"))}</button><button data-assign="${a.id}" class="btn sm primary">${esc(t("Attribuer à un profil"))}</button><button class="btn sm" data-assign-many="${a.id}">${esc(t("À plusieurs profils"))}</button><button data-delete="${a.id}" class="btn sm ghost">${esc(t("Retirer"))}</button></div></div></div></article>`;
+    `<article class="addon library-addon"><div class="addon-top"><div class="library-addon-identity">${addonLogoHtml(a)}<div class="library-addon-copy"><div class="addon-name">${esc(a.name)} ${a.version ? `<span class="faint small">v${esc(a.version)}</span>` : ""} ${healthHtml(a.id, a.health)}</div><p class="url" title="${esc(a.url)}">${esc(a.url)}</p></div></div><div class="lib-row-right">${usageControl(a.id, a.users)}<div class="actions"><button class="btn sm" data-edit="${a.id}">${esc(t("Modifier"))}</button><button data-assign="${a.id}" class="btn sm primary">${esc(t("Attribuer à un profil"))}</button><button class="btn sm" data-assign-many="${a.id}">${esc(t("À plusieurs profils"))}</button><button data-delete="${a.id}" class="btn sm ghost">${esc(t("Retirer"))}</button></div></div></div></article>`;
 
   main.innerHTML =
     head(
@@ -135,6 +136,7 @@ async function renderLibrary(main, lib = null) {
         : `<div class="empty"><div class="empty-symbol">⊞</div><h2>${esc(t("Votre catalogue commence ici."))}</h2><p class="muted">${esc(t("Ajoutez l’URL du manifest d’un addon. Son attribution aux profils reste manuelle."))}</p></div>`
     }</div>`;
   dropBrokenImages(main);
+  watchHealth($("#library-list"), "/library/health", lib.addons.map((a) => a.health));
 
   $("#new-addon").onclick = async () => rerender(await addonForm());
   if ($("#bulk-assign")) $("#bulk-assign").onclick = async () => rerender(await bulkAssign(lib));
@@ -160,16 +162,16 @@ async function renderLibrary(main, lib = null) {
 }
 
 // Fenetre ouverte depuis le nombre de profils : modes par profil et retraits, appliques ensemble
-// a l'enregistrement.
-function usageDialog(addon, lib) {
+// a l'enregistrement. opts : textes, modes et enregistrement des sources TV en direct (iptv.js).
+function usageDialog(addon, lib, opts = {}) {
   if (!addon) return null;
   const users = addon.users;
   const row = (u) =>
-    `<div class="lib-profile" data-ref="${esc(u.profileId)}" data-original="${esc(u.mode)}" data-mode="${esc(u.mode)}">${profileAvatar(u)}<div class="lib-profile-meta"><span class="lib-profile-name">${esc(u.name)}</span><span class="muted">${u.enabled === false ? esc(t("désactivé")) : esc(t("actif"))}</span></div><div class="mode-toggle" role="group">${MODES.map(([m, label]) => `<button type="button" class="${u.mode === m ? "active" : ""}" data-set-mode="${m}">${esc(t(label))}</button>`).join("")}</div><button type="button" class="icon-btn" data-remove-toggle aria-label="${esc(t("Retirer de ce profil"))}" title="${esc(t("Retirer de ce profil"))}">✕</button></div>`;
+    `<div class="lib-profile" data-ref="${esc(u.profileId)}" data-original="${esc(u.mode)}" data-mode="${esc(u.mode)}">${profileAvatar(u)}<div class="lib-profile-meta"><span class="lib-profile-name">${esc(u.name)}</span><span class="muted">${u.enabled === false ? esc(t("désactivé")) : esc(t("actif"))}</span></div><div class="mode-toggle" role="group">${(opts.modes || MODES).map(([m, label]) => `<button type="button" class="${u.mode === m ? "active" : ""}" data-set-mode="${m}">${esc(t(label))}</button>`).join("")}</div><button type="button" class="icon-btn" data-remove-toggle aria-label="${esc(t("Retirer de ce profil"))}" title="${esc(t("Retirer de ce profil"))}">✕</button></div>`;
   const { done, root } = openDialog({
     title: t("Profils utilisant « {name} »", { name: addon.name }),
     wide: true,
-    body: `<div class="form lib-usage-list">${users.length ? users.map(row).join("") : `<p class="muted">${esc(t("Aucun profil n’utilise cet addon pour le moment."))}</p>`}</div>${users.length ? `<p class="muted">${esc(t("Modifiez le mode de chaque profil puis enregistrez."))}</p>` : ""}${externalNote(lib)}`,
+    body: `<div class="form lib-usage-list">${users.length ? users.map(row).join("") : `<p class="muted">${esc(t("Aucun profil n’utilise cet addon pour le moment."))}</p>`}</div>${users.length ? `<p class="muted">${esc(opts.help || t("Modifiez le mode de chaque profil puis enregistrez."))}</p>` : ""}${externalNote(lib)}`,
     okLabel: users.length ? t("Enregistrer") : "",
     cancelLabel: t("Fermer"),
     onOk: async () => {
@@ -182,7 +184,7 @@ function usageDialog(addon, lib) {
         toast(t("Aucune modification à appliquer."));
         return false;
       }
-      const result = await api("POST", `/library/${addon.id}/modes`, { changes });
+      const result = opts.save ? await opts.save(changes) : await api("POST", `/library/${addon.id}/modes`, { changes });
       resultToast(result);
       return result;
     },
@@ -263,12 +265,12 @@ function bulkAssign(lib) {
 }
 
 // Un addon vers plusieurs profils, avec un meme mode. Les profils l'ayant deja voient leur mode mis a jour.
-function assignToProfiles(addon, lib) {
+function assignToProfiles(addon, lib, opts = {}) {
   if (!addon) return null;
   const group = `<div class="assign-group">${lib.profiles.map((p) => `<label class="check-label lib-pick"><input type="checkbox" data-ref="${esc(p.id)}" ${addon.users.some((u) => u.profileId === p.id) ? "checked" : ""}>${profileAvatar(p)}<span class="lib-pick-name">${esc(p.name)}${p.disabled ? " · " + esc(t("désactivé")) : ""}</span></label>`).join("")}</div>`;
   const { done, root } = openDialog({
-    title: t("Attribuer « {name} » à plusieurs profils", { name: addon.name }),
-    body: `<div class="form"><label>${esc(t("Mode de connexion"))}<select name="mode">${modeOptions(lib.defaultMode)}</select></label><div class="lib-pick-head"><span class="muted">${esc(t("Profils cibles"))}</span><button type="button" id="multi-all" class="btn sm ghost">${esc(t("Tout sélectionner"))}</button></div><div class="lib-picklist">${group}</div><p class="muted">${esc(t("Les profils ayant déjà cet addon verront leur mode mis à jour."))}</p>${externalNote(lib)}</div>`,
+    title: opts.title || t("Attribuer « {name} » à plusieurs profils", { name: addon.name }),
+    body: `<div class="form"><label>${esc(opts.modeLabel || t("Mode de connexion"))}<select name="mode">${opts.modeOptions || modeOptions(lib.defaultMode)}</select></label><div class="lib-pick-head"><span class="muted">${esc(t("Profils cibles"))}</span><button type="button" id="multi-all" class="btn sm ghost">${esc(t("Tout sélectionner"))}</button></div><div class="lib-picklist">${group}</div><p class="muted">${esc(opts.help || t("Les profils ayant déjà cet addon verront leur mode mis à jour."))}</p>${externalNote(lib)}</div>`,
     okLabel: t("Attribuer"),
     wide: true,
     onOk: async (f) => {
@@ -277,7 +279,7 @@ function assignToProfiles(addon, lib) {
         toast(t("Sélectionne au moins un profil."), true);
         return false;
       }
-      const result = await api("POST", `/library/${addon.id}/assign`, { profiles: refs, mode: f.mode.value });
+      const result = await api("POST", `${opts.path || "/library"}/${addon.id}/assign`, { profiles: refs, mode: f.mode.value });
       resultToast(result);
       return result;
     },
@@ -320,5 +322,5 @@ async function pickForProfile(p) {
 }
 
 PAGES.library = (main) => renderLibrary(main);
-window.StremfinLibrary = { MODES, pickForProfile };
+window.StremfinLibrary = { MODES, pickForProfile, usageControl, usageDialog, assignToProfiles, dropBrokenImages };
 })();

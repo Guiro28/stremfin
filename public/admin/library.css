@@ -34,6 +34,11 @@
 .nm-lib .addon:hover { border-color: rgba(59, 217, 231, 0.32); box-shadow: 0 15px 34px rgba(0, 5, 18, 0.18); }
 .nm-lib .addon-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
 .nm-lib .addon-name { font-weight: 600; }
+/* Voyant en ligne / hors ligne : sur sa ligne, avec ses propres couleurs. */
+.nm-lib .addon-health { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-weight: 400; }
+.nm-lib .badge.health { padding: 2px 8px; color: var(--text-muted); background: transparent; border: 1px solid var(--line-2); }
+.nm-lib .badge.health.ok { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+.nm-lib .badge.health.bad { color: var(--bad); background: var(--bad-soft); border-color: transparent; }
 .nm-lib .library-addon-identity { display: flex; align-items: center; gap: 16px; flex: 1 1 0; min-width: 0; overflow: hidden; }
 .nm-lib .library-addon-copy { flex: 1 1 0; min-width: 0; overflow: hidden; }
 .nm-lib .library-addon-identity .url { margin: 6px 0 0; }

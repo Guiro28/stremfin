@@ -18,6 +18,7 @@ const backup = require('./backup');
 const nuvio = require('./nuvio');
 const collections = require('./collections');
 const setup = require('./setup');
+const addonHealth = require('./addonHealth');
 const libraries = require('./libraries');
 const layout = require('./layout');
 const home = require('./home');
@@ -87,7 +88,7 @@ router.put('/api/profiles/:id/avatar', express.raw({ type: () => true, limit: av
 router.put('/api/branding/logo', express.raw({ type: () => true, limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/backups/upload', express.raw({ type: () => true, limit: '1gb' }));
 router.put('/api/no-source', express.raw({ type: () => true, limit: '51mb' }));
-router.put('/api/iptv/:id/groups/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
+router.put(['/api/iptv/:id/image', '/api/iptv/:id/groups/image'], express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/iptv/:id/merged/groups/image', express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
 router.put('/api/downloads/:id/banner', express.raw({ type: () => true, limit: avatars.MAX_BYTES + 1024 }));
 router.put(['/api/collections/:id/image', '/api/profiles/:id/collections/:cid/image'], express.raw({ type: (req) => !String(req.headers['content-type'] || '').includes('json'), limit: avatars.MAX_BYTES + 1024 }));
@@ -222,7 +223,9 @@ function profileDetail(p) {
       lib: a.lib,
       url: a.url,
       mode: a.mode,
-      ok: !!a.manifest,
+      health: addonHealth.state(a),
+      // Ajoute par l'utilisateur lui-meme (sinon : par l'admin).
+      mine: !!a.own,
       enabled: a.enabled !== false,
       catalogsHidden: !!a.catalogsHidden,
       catalogCount: (a.manifest?.catalogs || []).length,
@@ -239,7 +242,7 @@ function profileDetail(p) {
     iptv: (p.iptv || [])
       .map((a) => ({ a, s: require('./iptvSources').byId(a.lib) }))
       .filter((x) => x.s)
-      .map(({ a, s }) => ({ id: s.id, name: s.name, kind: s.kind, enabled: a.enabled !== false, mode: require('./iptvSources').modeFor(p, s.id), relayed: require('./iptv/accounts').hasBackups(s), private: !!s.owner, channels: require('./iptv/store').counts(s.id).shown })),
+      .map(({ a, s }) => ({ id: s.id, name: s.name, image: s.image || null, kind: s.kind, enabled: a.enabled !== false, mode: require('./iptvSources').modeFor(p, s.id), relayed: require('./iptv/accounts').hasBackups(s), private: !!s.owner, channels: require('./iptv/store').counts(s.id).shown })),
     catalogs: catalog
       .allCatalogs(p)
       .map((c, i) => ({ c, i }))
@@ -1601,6 +1604,7 @@ function libraryView() {
   return {
     addons: addons.list().map((a) => ({
       ...a,
+      health: addonHealth.state(a),
       users: a.users.map((u) => ({ ...u, avatarUrl: avatarUrl(config.getProfile(u.profileId)) }))
     })),
     profiles: profiles.map((p) => ({ id: p.id, name: p.name, avatarUrl: avatarUrl(p), disabled: !!p.disabled })),
@@ -1611,6 +1615,13 @@ function libraryView() {
 }
 
 router.get('/api/library', adminOnly, (req, res) => res.json(libraryView()));
+// Voyants en ligne / hors ligne seuls, relus par la page ouverte : { id de l'addon: { checking, error } }.
+const healthOf = (list) => Object.fromEntries(list.map((a) => [a.lib || a.id, addonHealth.state(a)]));
+router.get('/api/library/health', adminOnly, (req, res) => res.json(healthOf(config.get().addons)));
+router.get('/api/profiles/:id/addons/health', (req, res) => {
+  const p = profileOr404(req, res);
+  if (p) res.json(healthOf(p.addons));
+});
 
 const libraryAction = (fn) => async (req, res) => {
   try {
@@ -1647,6 +1658,8 @@ function iptvView(req) {
     external: s.upstream.mode !== 'direct' && !!s.upstream.url,
     refreshHours: s.iptvRefreshHours || 12
   };
+  // Avatars des profils qui utilisent chaque source, comme pour les addons (libraryView).
+  if (req.role === 'admin') view.sources = view.sources.map((x) => ({ ...x, users: x.users.map((u) => ({ ...u, avatarUrl: avatarUrl(config.getProfile(u.profileId)) })) }));
   if (req.role === 'admin') view.profiles = config.get().profiles.map((p) => ({ id: p.id, name: p.name, avatarUrl: avatarUrl(p), disabled: !!p.disabled }));
   return view;
 }
@@ -1729,6 +1742,21 @@ router.delete('/api/iptv/:id/backups/:bid', iptvAction((req, res) => {
 router.post('/api/iptv/:id/assign', adminOnly, iptvAction((req) => {
   const r = iptv.assignToProfiles(req.params.id, req.body?.profiles, req.body?.mode);
   return { ...iptvView(req), ...r };
+}));
+
+// Icone d'une source dans l'interface : fichier envoye (corps binaire) ou adresse (JSON { url }).
+router.put('/api/iptv/:id/image', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  if (Buffer.isBuffer(req.body)) libraryImages.storeFile(s, `iptv-${s.id}`, req.body);
+  else libraryImages.storeUrl(s, req.body?.url);
+}));
+router.delete('/api/iptv/:id/image', iptvAction((req, res) => {
+  const s = iptvSourceOr404(req, res);
+  if (!s) return;
+  libraryImages.dropFile(s.image);
+  delete s.image;
+  config.save();
 }));
 
 // Groupes d'une source.

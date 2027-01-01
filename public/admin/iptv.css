@@ -1,10 +1,27 @@
 /* TV en direct (IPTV) : sources, groupes, chaines. */
-.iptv-source { padding: 16px; }
-.iptv-source-top { display: flex; gap: 14px; align-items: flex-start; }
-.iptv-source-icon { width: 44px; height: 44px; border-radius: 11px; background: var(--input); display: grid; place-items: center; flex: none; color: var(--accent); }
-.iptv-source-name { font-weight: 660; font-size: 15.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.iptv-source p { margin-top: 3px; }
-.iptv-source-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+/* Cartes des sources : presentation de la page Addons (.nm-lib, library.css), avec plus de details. */
+.nm-lib .addon-logo > svg { width: 38px; height: 38px; }
+.nm-lib .addon-logo-md > svg { width: 28px; height: 28px; }
+/* Icone d'une source : un clic la change (appareil photo au survol, ou tant qu'il n'y a pas d'image). */
+.nm-lib .iptv-logo { padding: 0; font: inherit; cursor: pointer; transition: border-color .18s ease; }
+.nm-lib .iptv-logo:hover, .nm-lib .iptv-logo:focus-visible { border-color: var(--accent); }
+.nm-lib .iptv-logo-edit { position: absolute; right: 5px; bottom: 5px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: rgba(8, 12, 24, .74); color: #fff; transition: opacity .18s ease; }
+.nm-lib .iptv-logo-edit svg { width: 14px; height: 14px; }
+.nm-lib .addon-logo-md .iptv-logo-edit { right: 3px; bottom: 3px; width: 20px; height: 20px; border-radius: 6px; }
+.nm-lib .addon-logo-md .iptv-logo-edit svg { width: 12px; height: 12px; }
+@media (hover: hover) {
+  .nm-lib .iptv-logo:has(> img) .iptv-logo-edit { opacity: 0; }
+  .nm-lib .iptv-logo:hover .iptv-logo-edit, .nm-lib .iptv-logo:focus-visible .iptv-logo-edit { opacity: 1; }
+}
+.iptv-title { display: flex; align-items: center; gap: 16px; }
+.nm-lib .iptv-name { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+.nm-lib .iptv-name .badge { padding: 2px 8px; }
+.nm-lib .iptv-info { margin: 4px 0 0; font-size: 0.8rem; line-height: 1.45; color: var(--text-muted); }
+.nm-lib .iptv-error { display: flex; align-items: flex-start; gap: 6px; color: var(--bad); }
+.nm-lib .iptv-error svg { width: 15px; height: 15px; flex: none; margin-top: 1px; }
+.nm-lib .empty-symbol svg { width: 34px; height: 34px; }
+.nm-lib .iptv-private { margin: 28px 0 12px; }
+.iptv-hours { margin-top: 20px; }
 .big-number { font-size: 30px; font-weight: 720; margin: 6px 0 2px; }
 .check-label { display: flex; gap: 10px; align-items: center; line-height: 1.6; cursor: pointer; }
 .iptv-group-list { max-height: 320px; overflow: auto; display: grid; gap: 2px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); }
@@ -18,8 +35,7 @@
 .ch-pick { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
 .iptv-filters select, .iptv-filters input[type=search] { min-height: 34px; }
 @media (max-width: 760px) {
-  .iptv-source-top { flex-wrap: wrap; }
-  .iptv-source-actions { width: 100%; justify-content: flex-start; }
+  #srcBody .setting .control, #srcBody .setting .control select { max-width: 100%; min-width: 0; }
   #chList .item, #iptvProfileList .item, #bkList .item { flex-wrap: wrap; }
   #chList .item .actions, #iptvProfileList .item .actions, #bkList .item .actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
 }

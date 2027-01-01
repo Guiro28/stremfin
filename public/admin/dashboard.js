@@ -13,16 +13,7 @@ const meter = (used) => `<div class="meter ${level(used)}"><i style="width:${Mat
 const two = (a, b) => `${a}<br>${b}`;
 const stat = (ic, label, value, bar, hint) => `<div class="label">${icon(ic)} ${label}</div><div class="value">${value}</div>${bar}<div class="hint">${hint}</div>`;
 
-/** Panne d'un addon, en clair. */
-function why(e) {
-  if (e.code === 'refused') return t('accès refusé (HTTP {n})', { n: e.http });
-  if (e.code === 'limited') return t('trop de demandes, il fait patienter');
-  if (e.code === 'missing') return t('adresse introuvable (HTTP 404)');
-  if (e.code === 'http') return t('erreur de l’addon (HTTP {n})', { n: e.http });
-  if (e.code === 'timeout') return t('ne répond pas à temps');
-  if (e.code === 'invalid') return t('réponse illisible');
-  return t('injoignable');
-}
+const why = addonTrouble;
 
 function warning(x) {
   const name = esc(x.name || '');

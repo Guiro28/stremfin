@@ -10,8 +10,8 @@ const STEPS = [
   { id: 'avatar', label: 'Avatar', icon: 'camera' },
   { id: 'prefs', label: 'Langues et lecture', icon: 'sliders' },
   { id: 'addons', label: 'Addons', icon: 'puzzle' },
-  { id: 'collections', label: 'Bibliothèques', icon: 'layers' },
   { id: 'iptv', label: 'TV en direct', icon: 'tv' },
+  { id: 'collections', label: 'Bibliothèques', icon: 'layers' },
   { id: 'accounts', label: 'Comptes liés', icon: 'link' },
   { id: 'done', label: 'Récapitulatif', icon: 'check' },
   { id: 'apps', label: 'Applications', icon: 'download' }
@@ -201,9 +201,9 @@ const choices = (p) => api('GET', `/profiles/${p.id}/setup`);
 async function addonsStep(el, p, base, view = null) {
   view ||= await choices(p);
   if (!el.isConnected) return;
-  const row = (a) => `<div class="item ${a.on ? '' : 'off'}">
+  const row = (a) => `<div class="item ${originClass(a.mine)} ${a.on ? '' : 'off'}">
     <div class="logo">${a.logo ? `<img src="${esc(a.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : icon('puzzle')}</div>
-    <div class="body"><div class="title">${esc(a.name)} ${a.resources.includes('stream') ? `<span class="badge ok">${t('Sources')}</span>` : ''} ${a.ok ? '' : `<span class="badge bad">${t('Injoignable')}</span>`}</div>
+    <div class="body"><div class="title">${esc(a.name)} ${originBadge(a.mine, p.name)} ${a.resources.includes('stream') ? `<span class="badge ok">${t('Sources')}</span>` : ''} ${a.ok ? '' : `<span class="badge bad">${t('Injoignable')}</span>`}</div>
       ${a.description ? `<div class="meta"><span class="small">${esc(a.description.slice(0, 140))}</span></div>` : ''}</div>
     <div class="actions">${pickControl('addons', a, a.name)}</div></div>`;
   el.innerHTML = `<div class="card">
@@ -269,9 +269,9 @@ async function iptvStep(el, p, base, view = null) {
   view ||= await choices(p);
   if (!el.isConnected) return;
   const { addSourceDialog, kindLabel } = window.StremfinIptv;
-  const row = (s) => `<div class="item ${s.on ? '' : 'off'}">
-    <div class="logo">${icon('tv')}</div>
-    <div class="body"><div class="title">${esc(s.name)} <span class="badge neutral">${esc(kindLabel(s.kind))}</span>${s.own ? ` <span class="badge accent">${t('Privée')}</span>` : ''}</div>
+  const row = (s) => `<div class="item ${originClass(s.own)} ${s.on ? '' : 'off'}">
+    <div class="logo">${s.image ? `<img src="${esc(s.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : icon('tv')}</div>
+    <div class="body"><div class="title">${esc(s.name)} <span class="badge neutral">${esc(kindLabel(s.kind))}</span> ${originBadge(s.own, p.name, true)}</div>
       <div class="meta"><span class="small muted">${t('{n} chaîne(s)', { n: Number(s.channels).toLocaleString(UI.locale) })}</span></div></div>
     <div class="actions">${s.own ? `<button type="button" class="btn ghost icon-only" data-rm="${esc(s.id)}" title="${esc(t('Supprimer la source'))}" aria-label="${esc(t('Supprimer la source'))}">${icon('trash')}</button>` : ''}${pickControl('iptv', s, s.name)}</div></div>`;
   el.innerHTML = `<div class="card">
@@ -326,8 +326,8 @@ async function doneStep(el, p, base) {
       <div class="row" style="gap:12px;margin-bottom:12px">${avatar(p)}<div><b>${esc(p.name)}</b><div class="small muted">${t('Mot de passe défini')}</div></div><span class="grow"></span><a class="btn sm ghost" href="${base}avatar">${t("Changer l'avatar")}</a></div>
       ${line('prefs', esc(p.preferredLanguages.map((v) => t(LANGS.find(([x]) => x === v)?.[1] || v)).join(', ')))}
       ${line('addons', esc(names(view.addons, 'name')))}
-      ${line('collections', esc(names(view.collections, 'title')))}
       ${line('iptv', esc(names(view.iptv, 'name')))}
+      ${line('collections', esc(names(view.collections, 'title')))}
       ${line('accounts', esc([...new Set(linked)].join(', ')))}
     </div>
     <div class="stack">${connectCards(p)}</div>
