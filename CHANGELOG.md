@@ -11,6 +11,8 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 ### Corrections
 - **Configuration guidée** : sur téléphone, à l'étape de l'avatar, le texte n'est plus écrasé quand le profil n'a pas
   encore d'avatar.
+- **Mises à jour derrière un proxy** : les nouveautés de l'interface s'affichent tout de suite, même si le proxy garde les
+  fichiers en mémoire (*Cache Assets* de Nginx Proxy Manager).
 
 ## 0.5.0 — 2026-12-31
 

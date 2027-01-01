@@ -1,6 +1,7 @@
 // Nom et logo de l'interface web de Stremfin (admin, espace utilisateur, connexion, invitation, /pin),
 // choisis par l'admin. Le nom affiche dans les apps reste le "nom du serveur" (settings.serverName).
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const config = require('./config');
 const avatars = require('./avatars');
@@ -47,9 +48,33 @@ function removeLogo() {
 
 const attr = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// Empreinte des fichiers de public/, ajoutee a l'adresse des scripts et des styles (?v=...). Un proxy
+// qui garde ces fichiers (Nginx Proxy Manager, « Cache Assets ») servait sinon les anciens apres une
+// mise a jour. Calculee a chaque page : public/ est relu sans redemarrer.
+const PUBLIC = path.join(__dirname, '..', 'public');
+const STAMPED = ['.', 'admin', 'admin/i18n', 'pin', 'invite'];
+
+function stamp() {
+  const hash = crypto.createHash('sha1');
+  for (const dir of STAMPED) {
+    for (const f of fs.readdirSync(path.join(PUBLIC, dir)).sort()) {
+      if (!/\.(js|css)$/.test(f)) continue;
+      const s = fs.statSync(path.join(PUBLIC, dir, f));
+      hash.update(`${dir}/${f}:${s.size}:${Math.round(s.mtimeMs)};`);
+    }
+  }
+  return hash.digest('hex').slice(0, 10);
+}
+
+/** Ajoute l'empreinte aux scripts et aux styles d'une page. */
+function versioned(html) {
+  const v = stamp();
+  return html.replace(/((?:src|href)="[^"?:]+\.(?:js|css))"/g, (m, url) => `${url}?v=${v}"`);
+}
+
 /** Page HTML de l'interface avec le nom et le logo choisis (lus ensuite par public/admin/prefs.js). */
 function page(file) {
-  const html = fs.readFileSync(file, 'utf8');
+  const html = versioned(fs.readFileSync(file, 'utf8'));
   const n = attr(name());
   const l = logo();
   let out = html;
@@ -82,4 +107,4 @@ function routes(app) {
   });
 }
 
-module.exports = { name, logo, saveLogo, removeLogo, send, routes };
+module.exports = { name, logo, saveLogo, removeLogo, versioned, send, routes };

@@ -114,7 +114,7 @@ app.get('/web/manifest.json', (req, res, next) => {
 if (hasWeb) {
   // Page du client web : on y ajoute le theme (Abyss par defaut) et le script qui applique
   // le CSS du profil connecte (apres le theme, pour pouvoir le surcharger).
-  const webIndex = fs.readFileSync(path.join(WEB_DIR, 'index.html'), 'utf8').replace('</head>', '<script defer src="/stremfin/web-css.js"></script><script defer src="/stremfin/web-programs.js"></script></head>');
+  const webIndex = fs.readFileSync(path.join(WEB_DIR, 'index.html'), 'utf8').replace('</head>', `${branding.versioned('<script defer src="/stremfin/web-css.js"></script><script defer src="/stremfin/web-programs.js"></script>')}</head>`);
   const webCss = fs.readFileSync(path.join(__dirname, 'public', 'web-css.js'), 'utf8');
   app.get(['/web/', '/web/index.html'], (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');

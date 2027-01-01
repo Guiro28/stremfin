@@ -22,6 +22,8 @@
     return 'fr';
   }
 
+  // Meme empreinte que ce fichier (src/branding.js) : un proxy ne sert pas une ancienne traduction.
+  var version = document.currentScript ? new URL(document.currentScript.src).search : '';
   var lang = resolveLang();
   var dict = {};
   document.documentElement.lang = lang;
@@ -38,7 +40,7 @@
     ? Promise.resolve()
     : new Promise(function (resolve) {
         var s = document.createElement('script');
-        s.src = '/stremfin/ui/i18n/' + lang + '.js';
+        s.src = '/stremfin/ui/i18n/' + lang + '.js' + version;
         s.onload = s.onerror = function () { resolve(); };
         document.head.appendChild(s);
       });
