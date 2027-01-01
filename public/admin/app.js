@@ -19,6 +19,7 @@ const ICONS = {
   tv: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 2l4 4 4-4"/>',
   wrench: '<path d="M14.5 6.5a4 4 0 0 0 5.2 5.2L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 0-5.2-5.2l2.8 2.8-2 2-2.8-2.8"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.7-4 3.8-6.5 7.5-6.5s6.8 2.5 7.5 6.5"/>',
+  captions: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 11h4M14 11h3M7 15h2M12 15h5"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -858,7 +859,6 @@ function bindAvatarGallery(root, p, after) {
       list = r.avatars || [];
       const cats = r.categories || [];
       category.innerHTML = `<option value="__all__">${t('Toutes les catégories')}</option>${cats.map((c) => `<option value="${esc(c)}">${esc(c)} (${list.filter((a) => a.category === c).length})</option>`).join('')}`;
-      category.value = cats[0] || '__all__';
       category.disabled = search.disabled = false;
       category.onchange = show;
       search.oninput = show;
@@ -1285,6 +1285,20 @@ function originBadge(mine, name, source = false) {
 }
 const originClass = (mine) => (mine ? 'from-user' : 'from-admin');
 
+/** Ce qu'un addon fournit : [type Stremio, icone, nom, explication de la legende]. */
+const ADDON_TYPES = [
+  ['stream', 'play', 'Streaming', 'fichiers à lire'],
+  ['catalog', 'layers', 'Catalogues', 'listes de films et séries'],
+  ['subtitles', 'captions', 'Sous-titres', 'textes à afficher']
+];
+const addonType = (type, ic, label) => `<span class="addon-type type-${type}">${icon(ic)}${esc(t(label))}</span>`;
+/** Types d'un addon. Un addon qui annonce des catalogues sans en avoir n'en montre pas. */
+function addonTypes(a) {
+  const has = (type) => (type === 'catalog' ? a.catalogCount > 0 : a.resources.includes(type));
+  return ADDON_TYPES.filter(([type]) => has(type)).map(([type, ic, label]) => addonType(type, ic, label)).join('');
+}
+const addonLegend = () => `<div class="addon-legend" role="note" aria-label="${esc(t('Types d’addons'))}">${ADDON_TYPES.map(([type, ic, label, help]) => `<span>${addonType(type, ic, label)} ${esc(t(help))}</span>`).join('')}</div>`;
+
 /** Panne d'un addon, en clair. */
 function addonTrouble(e) {
   if (e.code === 'refused') return t('accès refusé (HTTP {n})', { n: e.http });
@@ -1331,11 +1345,11 @@ function tabAddons(el, p) {
       <div class="row">${p.self ? '' : `<button class="btn sm" id="pickAddons">${icon('puzzle')}${t('Depuis la bibliothèque')}</button><button class="btn sm" id="copyAddons">${icon('copy')}${t('Copier depuis…')}</button>`}<button class="btn sm" id="refreshAddons">${icon('refresh')}${t('Recharger')}</button></div></div>
     <form class="row" id="addAddon" style="margin-bottom:16px"><input class="grow" name="url" type="url" placeholder="${esc(t('https://…/manifest.json ou stremio://…'))}" style="width:auto" required>
       <button class="btn primary" type="submit">${icon('plus')}${t('Ajouter')}</button></form>
-    ${p.addons.length ? `<div class="list" id="addonList">${p.addons.map((a) => `<div class="item ${originClass(a.mine)} ${a.enabled ? '' : 'off'}" data-key="${esc(a.url)}">
+    ${p.addons.length ? `${addonLegend()}<div class="list" id="addonList">${p.addons.map((a) => `<div class="item ${originClass(a.mine)} ${a.enabled ? '' : 'off'}" data-key="${esc(a.url)}">
         ${handleBtn(p.addons.length < 2)}
         <div class="logo">${a.logo ? `<img src="${esc(a.logo)}" alt="" loading="lazy" onerror="this.remove()">` : icon('puzzle')}</div>
         <div class="body"><div class="title">${esc(a.name)} ${a.version ? `<span class="faint small">v${esc(a.version)}</span>` : ''} ${originBadge(a.mine, p.name)} ${healthHtml(a.lib, a.health)}</div>
-          <div class="meta">${a.resources.map((r) => `<span class="badge">${esc(r)}</span>`).join('')}${a.description ? `<span class="small">${esc(a.description.slice(0, 120))}</span>` : ''}</div></div>
+          <div class="meta">${addonTypes(a)}${a.description ? `<span class="small">${esc(a.description.slice(0, 120))}</span>` : ''}</div></div>
         <div class="actions">
           ${a.catalogCount ? `<button class="btn sm ${a.catalogsHidden ? '' : 'ghost'}" data-cats="${a.index}" title="${esc(a.catalogsHidden ? t('Ses catalogues ne sont pas proposés comme bibliothèques') : t('Ses catalogues sont proposés dans Bibliothèques'))}">${icon('layers')}${a.catalogsHidden ? t('Catalogues masqués') : t('{n} catalogue(s)', { n: a.catalogCount })}</button>` : ''}
           ${a.configureUrl ? `<a class="btn ghost icon-only" href="${esc(a.configureUrl)}" target="_blank" rel="noopener noreferrer" title="${esc(t("Configurer l'addon"))}">${icon('settings')}</a>` : ''}

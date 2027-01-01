@@ -203,11 +203,11 @@ async function addonsStep(el, p, base, view = null) {
   if (!el.isConnected) return;
   const row = (a) => `<div class="item ${originClass(a.mine)} ${a.on ? '' : 'off'}">
     <div class="logo">${a.logo ? `<img src="${esc(a.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : icon('puzzle')}</div>
-    <div class="body"><div class="title">${esc(a.name)} ${originBadge(a.mine, p.name)} ${a.resources.includes('stream') ? `<span class="badge ok">${t('Sources')}</span>` : ''} ${a.ok ? '' : `<span class="badge bad">${t('Injoignable')}</span>`}</div>
-      ${a.description ? `<div class="meta"><span class="small">${esc(a.description.slice(0, 140))}</span></div>` : ''}</div>
+    <div class="body"><div class="title">${esc(a.name)} ${originBadge(a.mine, p.name)} ${a.ok ? '' : `<span class="badge bad">${t('Injoignable')}</span>`}</div>
+      <div class="meta">${addonTypes(a)}${a.description ? `<span class="small">${esc(a.description.slice(0, 140))}</span>` : ''}</div></div>
     <div class="actions">${pickControl('addons', a, a.name)}</div></div>`;
   el.innerHTML = `<div class="card">
-    ${view.addons.length ? `<div class="list">${view.addons.map(row).join('')}</div>` : `<div class="empty">${icon('puzzle')}<p>${t('Aucun addon pour l’instant : ajoute le premier avec son adresse.')}</p></div>`}
+    ${view.addons.length ? `${addonLegend()}<div class="list">${view.addons.map(row).join('')}</div>` : `<div class="empty">${icon('puzzle')}<p>${t('Aucun addon pour l’instant : ajoute le premier avec son adresse.')}</p></div>`}
     <form class="row" id="wzAddon" style="margin-top:16px" novalidate><input class="grow" name="url" type="url" placeholder="${esc(t('https://…/manifest.json ou stremio://…'))}" aria-label="${esc(t("Adresse de l'addon"))}" style="width:auto">
       <button class="btn" type="submit">${icon('plus')}${t('Ajouter')}</button></form>
     <p class="small faint" style="margin-top:10px">${t("L'ordre des addons et leurs catalogues se règlent ensuite dans l'onglet Addons.")}</p>

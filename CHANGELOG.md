@@ -3,6 +3,17 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
+## 0.5.3 — 2027-01-01
+
+### Ajouts
+- **Types d'addons** : chaque addon indique ce qu'il fournit (streaming, catalogues, sous-titres),
+  chaque type avec sa couleur, et une légende les explique.
+
+### Modifications
+- **Choix de l'avatar** : la galerie s'ouvre sur *Toutes les catégories*.
+- **Lien d'invitation expiré** : un bouton *Retour à l'accueil*, et un retour automatique au bout de
+  10 secondes, avec un décompte.
+
 ## 0.5.2 — 2027-01-01
 
 ### Ajouts

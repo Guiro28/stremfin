@@ -16,7 +16,7 @@ async function api(method, path, body) {
   });
   let data = null;
   try { data = await r.json(); } catch {}
-  if (!r.ok) throw new Error(data?.error ? t(data.error) : t('Erreur {n}', { n: r.status }));
+  if (!r.ok) throw Object.assign(new Error(data?.error ? t(data.error) : t('Erreur {n}', { n: r.status })), { status: r.status });
   return data;
 }
 
@@ -38,6 +38,38 @@ function tools() {
 }
 
 let info = null;
+const HOME_DELAY = 10; // secondes avant le retour automatique a l'accueil
+
+/**
+ * Invitation inutilisable : message et bouton de retour. Lien expire, deja utilise ou revoque (410) :
+ * retour automatique a l'accueil. Autre erreur (reseau, trop d'essais) : la page reste, pour reessayer.
+ */
+function deadView(e) {
+  const gone = e.status === 410;
+  $('#view').innerHTML = `<div class="stack"><h1>${t('Invitation')}</h1><p class="lead">${esc(e.message)}</p>
+    ${gone ? `<p class="small muted" style="text-align:center">${t('Demande un nouveau lien à la personne qui t’a invité.')}</p>` : ''}
+    <a class="btn primary" href="/" id="home">${t('Retour à l’accueil')}</a>
+    ${gone ? `<div class="countdown"><p id="count"></p><div class="countdown-bar" aria-hidden="true"><span id="countBar"></span></div></div>` : ''}</div>`;
+  const home = () => location.replace('/'); // sans garder la page du lien mort dans l'historique
+  $('#home').onclick = (ev) => {
+    ev.preventDefault();
+    home();
+  };
+  if (!gone) return;
+  const end = Date.now() + HOME_DELAY * 1000;
+  const tick = () => {
+    const left = end - Date.now();
+    const n = Math.ceil(left / 1000);
+    if (n <= 0) {
+      clearInterval(timer);
+      return home();
+    }
+    $('#count').innerHTML = t('Retour automatique dans {n} s', { n: `<b>${n}</b>` });
+    $('#countBar').style.width = `${left / HOME_DELAY / 10}%`;
+  };
+  const timer = setInterval(tick, 250);
+  tick();
+}
 
 async function start() {
   await UI.ready;
@@ -46,9 +78,7 @@ async function start() {
   try {
     info = await api('GET', `/auth/invite/${encodeURIComponent(token)}`);
   } catch (e) {
-    $('#view').innerHTML = `<div class="stack"><h1>${t('Invitation')}</h1><p class="lead">${esc(e.message)}</p>
-      <p class="small muted">${t('Demande un nouveau lien à la personne qui t’a invité.')}</p></div>`;
-    return;
+    return deadView(e);
   }
   profileView();
 }
@@ -76,6 +106,7 @@ function profileView() {
       await api('POST', `/auth/invite/${encodeURIComponent(token)}`, { username: $('#u').value.trim(), password: $('#p').value });
       location.replace('/#/setup/me/avatar');
     } catch (ex) {
+      if (ex.status === 410) return deadView(ex); // expire ou utilise entre-temps
       $('#err').textContent = ex.message;
       setBusy(btn, false);
     }

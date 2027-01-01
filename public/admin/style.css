@@ -329,6 +329,20 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--input); pa
 .item:hover { border-color: var(--line-2); }
 .item.off { opacity: .55; }
 .item.dragging { opacity: .95; border-color: var(--accent); box-shadow: var(--shadow); position: relative; z-index: 5; }
+/* Types d'un addon (sources, catalogues...) et leur legende. */
+.addon-type { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--type) 42%, transparent); border-radius: 7px; background: color-mix(in srgb, var(--type) 14%, transparent); color: var(--type); font-size: 11.5px; font-weight: 620; white-space: nowrap; }
+.addon-type svg { flex: none; width: 13px; height: 13px; }
+/* Une couleur par type, loin du vert / rouge (voyant) et du violet / turquoise (origine). */
+.type-stream { --type: #6cb0ff; }
+.type-catalog { --type: #ff9d52; }
+.type-subtitles { --type: #ecd45c; }
+:root[data-theme="light"] .type-stream { --type: #0f54a8; }
+:root[data-theme="light"] .type-catalog { --type: #963c00; }
+:root[data-theme="light"] .type-subtitles { --type: #665400; }
+.addon-types { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.addon-types:empty { display: none; }
+.addon-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 14px; color: var(--muted); font-size: 12.5px; }
+.addon-legend > span { display: inline-flex; align-items: center; gap: 7px; }
 /* Origine d'un addon ou d'une source TV : proposee par le serveur (violet), ajoutee par l'utilisateur (turquoise). */
 .item.from-admin { --origin: var(--accent); --origin-ink: var(--accent-ink); }
 .item.from-user { --origin: var(--accent-2); --origin-ink: var(--accent-2); }
@@ -720,3 +734,10 @@ button.col-mini:hover, button.col-mini:focus-visible { border-color: var(--accen
   .wiz-foot { position: sticky; bottom: 0; margin-inline: -6px; padding: 12px 6px; background: var(--bg); }
   .wiz-warn { flex-wrap: wrap; }
 }
+
+/* Retour automatique (page d'un lien d'invitation expire) */
+.countdown { text-align: center; color: var(--text-2); font-size: 14px; }
+.countdown p { margin: 0 0 8px; }
+.countdown b { display: inline-block; min-width: 1.3em; color: var(--text); font-size: 22px; font-variant-numeric: tabular-nums; }
+.countdown-bar { height: 4px; border-radius: 4px; background: var(--line-2); overflow: hidden; }
+.countdown-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s linear; }

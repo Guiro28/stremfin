@@ -88,7 +88,7 @@ function view(p, admin) {
     addons: pick('addons', c.addons).sort(order('addons')).map((x) => {
       const a = libs.get(x.id);
       // Un addon du profil se retire toujours (onglet Addons).
-      return { ...x, mine: mine.has(x.id), can: x.can || x.on, name: a.name === a.url ? 'Addon' : a.name, logo: a.logo, description: a.description, ok: a.ok, resources: a.resources };
+      return { ...x, mine: mine.has(x.id), can: x.can || x.on, name: a.name === a.url ? 'Addon' : a.name, logo: a.logo, description: a.description, ok: a.ok, resources: a.resources, catalogCount: a.catalogCount };
     }),
     // Celle dont le profil a sa propre version n'est pas proposee en plus.
     collections: pick('collections', themes().filter((x) => !collections.versionOf(p.id, x.id))).sort(order('collections')).map((x) => {

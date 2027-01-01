@@ -2009,5 +2009,13 @@ UI.add({
   "Ajoutée par toi": "Añadida por ti",
   "Ajouté par {name}": "Añadido por {name}",
   "Ajoutée par {name}": "Añadida por {name}",
-  "Source privée : seul ce profil l’utilise.": "Fuente privada: solo la usa este perfil."
+  "Source privée : seul ce profil l’utilise.": "Fuente privada: solo la usa este perfil.",
+  "Types d’addons": "Tipos de addons",
+  "fichiers à lire": "archivos para ver",
+  "Catalogues": "Catálogos",
+  "listes de films et séries": "listas de películas y series",
+  "Sous-titres": "Subtítulos",
+  "textes à afficher": "textos en pantalla",
+  "Retour à l’accueil": "Volver al inicio",
+  "Retour automatique dans {n} s": "Vuelta automática en {n} s"
 });

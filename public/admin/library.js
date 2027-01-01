@@ -122,7 +122,7 @@ async function renderLibrary(main, lib = null) {
   lib = lib || (await api("GET", "/library"));
   const rerender = (next) => next && renderLibrary(main, next);
   const card = (a) =>
-    `<article class="addon library-addon"><div class="addon-top"><div class="library-addon-identity">${addonLogoHtml(a)}<div class="library-addon-copy"><div class="addon-name">${esc(a.name)} ${a.version ? `<span class="faint small">v${esc(a.version)}</span>` : ""} ${healthHtml(a.id, a.health)}</div><p class="url" title="${esc(a.url)}">${esc(a.url)}</p></div></div><div class="lib-row-right">${usageControl(a.id, a.users)}<div class="actions"><button class="btn sm" data-edit="${a.id}">${esc(t("Modifier"))}</button><button data-assign="${a.id}" class="btn sm primary">${esc(t("Attribuer à un profil"))}</button><button class="btn sm" data-assign-many="${a.id}">${esc(t("À plusieurs profils"))}</button><button data-delete="${a.id}" class="btn sm ghost">${esc(t("Retirer"))}</button></div></div></div></article>`;
+    `<article class="addon library-addon"><div class="addon-top"><div class="library-addon-identity">${addonLogoHtml(a)}<div class="library-addon-copy"><div class="addon-name">${esc(a.name)} ${a.version ? `<span class="faint small">v${esc(a.version)}</span>` : ""} ${healthHtml(a.id, a.health)}</div><div class="addon-types">${addonTypes(a)}</div><p class="url" title="${esc(a.url)}">${esc(a.url)}</p></div></div><div class="lib-row-right">${usageControl(a.id, a.users)}<div class="actions"><button class="btn sm" data-edit="${a.id}">${esc(t("Modifier"))}</button><button data-assign="${a.id}" class="btn sm primary">${esc(t("Attribuer à un profil"))}</button><button class="btn sm" data-assign-many="${a.id}">${esc(t("À plusieurs profils"))}</button><button data-delete="${a.id}" class="btn sm ghost">${esc(t("Retirer"))}</button></div></div></div></article>`;
 
   main.innerHTML =
     head(
@@ -132,7 +132,7 @@ async function renderLibrary(main, lib = null) {
     ) +
     `<div class="nm-lib">${
       lib.addons.length
-        ? `<div class="list" id="library-list">${lib.addons.map(card).join("")}</div>`
+        ? `${addonLegend()}<div class="list" id="library-list">${lib.addons.map(card).join("")}</div>`
         : `<div class="empty"><div class="empty-symbol">⊞</div><h2>${esc(t("Votre catalogue commence ici."))}</h2><p class="muted">${esc(t("Ajoutez l’URL du manifest d’un addon. Son attribution aux profils reste manuelle."))}</p></div>`
     }</div>`;
   dropBrokenImages(main);
