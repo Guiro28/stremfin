@@ -3,7 +3,7 @@
 Numérotation [SemVer](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`. Chaque version a son
 tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et `X.Y`.
 
-## Non publié
+## 0.5.1 — 2027-01-01
 
 ### Modifications
 - **Configuration guidée** : la carte *Compte Plex* de l'étape *Comptes liés* a son logo, comme les sources de suivi.
