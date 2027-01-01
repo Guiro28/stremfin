@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const auth = require('./auth');
+const upgrade = require('../upgrade');
 
 const PATH = /^\/:\/websockets\/notifications\/?$/;
 
@@ -32,27 +33,26 @@ function timerChanged(profileId, type, id) {
     };
     for (const c of [change, activity('started', 0), activity('ended', 100)]) {
       const msg = JSON.stringify({ NotificationContainer: c });
-      for (const ws of list) ws.send(msg);
+      for (const ws of list) {
+        try {
+          ws.send(msg);
+        } catch {}
+      }
     }
     console.debug(new Date().toISOString(), `[plex-tv] ${type} annoncé à ${list.length} app(s) Plex`);
   }, 300).unref();
 }
 
 function attach(server) {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, ...upgrade.LIMITS });
+  upgrade.watch(server, wss, 1);
 
-  server.on('upgrade', async (req, socket, head) => {
-    const u = new URL(req.url, 'http://x');
-    if (!PATH.test(u.pathname)) return socket.destroy();
+  upgrade.listen(server, 'plex', async (u, req, socket, head) => {
+    if (!PATH.test(u.pathname)) return upgrade.refuse(socket, 404);
     const token = u.searchParams.get('X-Plex-Token') || req.headers['x-plex-token'];
-    let profile;
-    try {
-      const acc = await auth.accountOf(token);
-      profile = acc && auth.profileFor(acc);
-      if (!profile) return socket.destroy();
-    } catch {
-      return socket.destroy();
-    }
+    const acc = await auth.accountOf(token);
+    const profile = acc && auth.profileFor(acc);
+    if (!profile) return upgrade.refuse(socket, 401);
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.profileId = profile.id;
       wss.emit('connection', ws);
@@ -60,26 +60,8 @@ function attach(server) {
   });
 
   wss.on('connection', (ws) => {
-    ws.isAlive = true;
-    ws.on('pong', () => (ws.isAlive = true));
-    ws.on('error', () => {});
     open.add(ws);
     ws.on('close', () => open.delete(ws));
-  });
-
-  const timer = setInterval(() => {
-    for (const ws of wss.clients) {
-      if (!ws.isAlive) {
-        ws.terminate();
-        continue;
-      }
-      ws.isAlive = false;
-      ws.ping();
-    }
-  }, 30000).unref();
-  server.on('close', () => {
-    clearInterval(timer);
-    for (const ws of wss.clients) ws.terminate();
   });
 }
 

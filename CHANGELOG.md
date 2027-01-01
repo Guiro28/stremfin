@@ -14,6 +14,11 @@ tag `vX.Y.Z` ; l'image Docker est alors publiée avec les étiquettes `X.Y.Z` et
 - **Mises à jour derrière un proxy** : les nouveautés de l'interface s'affichent tout de suite, même si le proxy garde les
   fichiers en mémoire (*Cache Assets* de Nginx Proxy Manager).
 
+### Sécurité
+- **Connexions en direct des apps (WebSocket)** : une adresse mal formée, un message invalide ou une app qui raccroche ne
+  ferme plus que sa propre connexion, jamais le serveur. Messages limités à 64 Ko, connexions muettes fermées, profil
+  désactivé refusé. Bibliothèque `ws` en 8.23.4.
+
 ## 0.5.0 — 2026-12-31
 
 ### Ajouts

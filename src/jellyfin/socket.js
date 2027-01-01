@@ -2,7 +2,9 @@
 // On le maintient ouvert (KeepAlive) et on y annonce les changements de lecture (UserDataChanged) :
 // reprise, vu / pas vu et favoris se mettent a jour dans les apps sans recharger.
 const { WebSocketServer } = require('ws');
+const config = require('../config');
 const { st } = require('../db');
+const upgrade = require('../upgrade');
 
 // Id de chaque message, comme Jellyfin : le SDK des apps (Android TV 0.20) le rend obligatoire.
 const messageId = () => require('crypto').randomUUID().replace(/-/g, '');
@@ -11,16 +13,19 @@ const messageId = () => require('crypto').randomUUID().replace(/-/g, '');
 const clients = new Map();
 
 function attach(server) {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, ...upgrade.LIMITS });
+  // Deux pings : une app en veille sur un telephone peut en manquer un.
+  upgrade.watch(server, wss, 2);
 
-  server.on('upgrade', (req, socket, head) => {
-    const u = new URL(req.url, 'http://x');
+  upgrade.listen(server, 'socket', (u, req, socket, head) => {
     // Jellyfin : /socket ; apps Emby : /emby/embywebsocket.
-    if (!/^\/(emby\/)?(socket|embywebsocket)\/?$/i.test(u.pathname)) return socket.destroy();
+    if (!/^\/(emby\/)?(socket|embywebsocket)\/?$/i.test(u.pathname)) return upgrade.refuse(socket, 404);
     // Jeton dans l'adresse, ou dans l'en-tete Authorization (app Android TV 0.20 et SDK recents).
     const token = u.searchParams.get('api_key') || u.searchParams.get('ApiKey') || u.searchParams.get('apiKey') || require('./auth').parseAuth({ headers: req.headers, query: {} }).token;
     const row = token && st.tokenGet.get(token);
-    if (!row) return socket.destroy();
+    const profile = row && config.getProfile(row.profile);
+    // Profil desactive : refuse, comme pour les autres demandes (src/jellyfin/auth.js).
+    if (!profile || profile.disabled) return upgrade.refuse(socket, 401);
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.emby = /embywebsocket/i.test(u.pathname);
       wss.emit('connection', ws, row.profile, row.device_id || row.token);
@@ -31,13 +36,17 @@ function attach(server) {
     ws.device = device;
     if (!clients.has(profileId)) clients.set(profileId, new Set());
     clients.get(profileId).add(ws);
-    ws.on('close', () => clients.get(profileId)?.delete(ws));
+    ws.on('close', () => {
+      const open = clients.get(profileId);
+      open?.delete(ws);
+      if (open && !open.size) clients.delete(profileId);
+    });
     const send = (MessageType, Data) => ws.send(JSON.stringify({ MessageType, MessageId: messageId(), Data }));
     send('ForceKeepAlive', 60);
     ws.on('message', (raw) => {
       let msg;
       try { msg = JSON.parse(raw.toString()); } catch { return; }
-      if (msg.MessageType === 'KeepAlive') send('KeepAlive');
+      if (msg?.MessageType === 'KeepAlive') send('KeepAlive');
     });
   });
 }
